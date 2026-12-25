@@ -73,6 +73,13 @@ export function Notifications() {
                 },
             });
 
+            if (response.status === 401) {
+                // Logged out from another device, for example by a password reset
+                clearAuth();
+                window.location.href = '/login';
+                return;
+            }
+
             if (response.ok) {
                 const result = await response.json();
                 const newNotifications = result.data || [];

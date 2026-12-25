@@ -46,6 +46,8 @@ export async function POST(req) {
     user.password = newPassword;
     user.resetOTP = undefined;
     user.resetOTPExpiry = undefined;
+    user.isVerified = true; // the code proved they own this email
+    user.logOutEverywhere();
     await user.save();
 
     await sendAccountAlert(user, "Your password was changed", [

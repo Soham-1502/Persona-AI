@@ -148,6 +148,9 @@ const userSchema = new mongoose.Schema({
     default: 0,
   },
 
+  // Raised to log out every device. A token made before the raise is refused.
+  tokenVersion: { type: Number, default: 0 },
+
   // Password reset
   resetPasswordToken: { type: String },
   resetPasswordExpires: { type: Date },
@@ -226,10 +229,17 @@ userSchema.statics.getLeaderboard = async function (limit = 10) {
     .limit(limit);
 };
 
+// Logs out every device, and stops push messages to them. Call save() afterwards.
+userSchema.methods.logOutEverywhere = function () {
+  this.tokenVersion = (this.tokenVersion || 0) + 1;
+  this.pushSubscriptions = [];
+  this.settings.push = false;
+};
+
 // ✅ Generate auth token
 userSchema.methods.generateAuthToken = function (expiresIn = "7d") {
   const token = jwt.sign(
-    { userId: this._id, email: this.email },
+    { userId: this._id, email: this.email, v: this.tokenVersion || 0 },
     process.env.JWT_SECRET,
     { expiresIn },
   );

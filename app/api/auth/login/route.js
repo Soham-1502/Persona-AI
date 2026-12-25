@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import User from "@/models/User";
 import Joi from "joi";
+import { clientIp, takeSlot } from "@/lib/api";
 import connectDB from "@/lib/db";
+
+const MINUTES = 60;
 
 export async function POST(req) {
   try {
@@ -13,6 +16,22 @@ export async function POST(req) {
     if (error) {
       console.log("❌ Validation error:", error.details[0].message);
       return NextResponse.json({ message: error.details[0].message }, { status: 400 });
+    }
+
+    // Slows down password guessing. The tightest limit is per email and address together,
+    // so a stranger's wrong guesses don't quickly lock out the real owner.
+    const email = body.email.trim().toLowerCase();
+    const ip = clientIp(req);
+    const allowed = await Promise.all([
+      takeSlot(`login:${email}:${ip}`, 10, 15 * MINUTES),
+      takeSlot(`login-ip:${ip}`, 100, 15 * MINUTES),
+      takeSlot(`login-email:${email}`, 100, 60 * MINUTES),
+    ]);
+    if (allowed.includes(false)) {
+      return NextResponse.json(
+        { message: "Too many login attempts. Please wait 15 minutes or reset your password." },
+        { status: 429 },
+      );
     }
 
     const user = await User.findOne({ email: body.email });

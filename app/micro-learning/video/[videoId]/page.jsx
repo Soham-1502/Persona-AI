@@ -198,16 +198,14 @@ export default function VideoPlayerPage() {
         return;
       }
       try {
-        const apiKey = process.env.NEXT_PUBLIC_YOUTUBE_API_KEY;
-        const res = await fetch(
-          `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${playlistId}&key=${apiKey}`
-        );
+        // The server calls YouTube, so the API key never reaches the browser
+        const res = await authFetch(`/api/micro-learning/playlist-details?playlistId=${encodeURIComponent(playlistId)}`);
         if (!res.ok) throw new Error(`Playlist fetch failed: ${res.status}`);
         const data = await res.json();
-        const items = data.items?.map(item => ({
-          id: item.snippet.resourceId.videoId,
-          title: item.snippet.title,
-          thumbnail: item.snippet.thumbnails?.medium?.url || item.snippet.thumbnails?.default?.url
+        const items = data.videos?.map(({ id, snippet }) => ({
+          id,
+          title: snippet.title,
+          thumbnail: snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url
         })) || [];
         setVideos(items);
         setLoading(false);
@@ -225,17 +223,11 @@ export default function VideoPlayerPage() {
     setIsVideoEnded(false);
 
     async function fetchVideoDetails() {
-      const apiKey = process.env.NEXT_PUBLIC_YOUTUBE_API_KEY;
-      if (!apiKey) return;
-
       try {
-        const res = await fetch(
-          `https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}&key=${apiKey}`
-        );
+        const res = await authFetch(`/api/micro-learning/video-details?videoId=${encodeURIComponent(videoId)}`);
         if (!res.ok) throw new Error(`Video fetch failed: ${res.status}`);
-        const data = await res.json();
-        if (data.items?.[0]?.snippet) {
-          const item = data.items[0].snippet;
+        const item = await res.json();
+        if (item.title) {
           setVideoDetails({
             title: item.title,
             description: item.description || "No description available."
