@@ -183,6 +183,12 @@ userSchema.pre("save", async function () {
   }
 });
 
+// A usable password is a bcrypt hash. Google-only accounts have none, though old
+// ones may still hold a plain-text placeholder.
+userSchema.methods.hasPassword = function () {
+  return /^\$2[aby]\$/.test(this.password || "");
+};
+
 // ✅ Method to compare passwords
 userSchema.methods.comparePassword = async function (candidatePassword) {
   if (!this.password) return false; // Google-only accounts have no password
