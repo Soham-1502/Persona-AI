@@ -10,7 +10,11 @@ const view = (user) => ({
   settings: Object.fromEntries(SETTINGS.map((key) => [key, Boolean(user.settings[key])])),
 });
 
-export const GET = route(async (req) => NextResponse.json(view(await requireUser(req))));
+export const GET = route(async (req) => {
+  const { _id } = await requireUser(req);
+  const user = await User.findById(_id); // with the password, which requireUser leaves out
+  return NextResponse.json({ ...view(user), hasPassword: user.hasPassword() });
+});
 
 export const PATCH = route(async (req) => {
   const user = await requireUser(req, { name: "settings", limit: 200 });

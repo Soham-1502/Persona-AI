@@ -5,6 +5,7 @@ import { Mic, Send, Sparkles, Volume2, Square } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
 import { authFetch, getAuthToken } from "@/lib/auth-client";
+import { readEvents } from "@/lib/sse";
 
 export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
     const [input, setInput] = useState("");
@@ -205,9 +206,10 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             recognitionRef.current = recognition;
 
             return () => {
-                if (recognitionRef.current) {
-                    recognitionRef.current.stop();
-                }
+                // Without this, onend starts listening again after the user has left the page
+                isMicEnabledRef.current = false;
+                recognition.onend = null;
+                recognition.abort();
             };
         }
     }, []);
@@ -461,41 +463,18 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             }
 
             // Handle streaming
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
             let accumulatedText = "";
 
             onTalkingStateChange?.(true); // Start moving while streaming
 
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                const chunk = decoder.decode(value);
-                const lines = chunk.split('\n');
-
-                for (const line of lines) {
-                    if (line.startsWith('data: ')) {
-                        const data = line.slice(6);
-                        if (data === '[DONE]') break;
-
-                        try {
-                            const parsed = JSON.parse(data);
-                            if (parsed.content) {
-                                accumulatedText += parsed.content;
-                                setMessages((prev) =>
-                                    prev.map((msg) =>
-                                        msg.id === aiMsgId
-                                            ? { ...msg, text: accumulatedText }
-                                            : msg
-                                    )
-                                );
-                            }
-                        } catch (e) {
-                            // Skip invalid JSON
-                        }
-                    }
-                }
+            for await (const data of readEvents(response.body)) {
+                if (data === '[DONE]') break;
+                const { content } = JSON.parse(data);
+                if (!content) continue;
+                accumulatedText += content;
+                setMessages((prev) =>
+                    prev.map((msg) => (msg.id === aiMsgId ? { ...msg, text: accumulatedText } : msg))
+                );
             }
 
             setIsLoading(false);

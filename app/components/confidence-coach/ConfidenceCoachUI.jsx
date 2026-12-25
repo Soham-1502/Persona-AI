@@ -42,6 +42,7 @@ export function ConfidenceCoachUI() {
     // Video state
     const videoRef = useRef(null);
     const [stream, setStream] = useState(null);
+    const leftPageRef = useRef(false);
     const streamRef = useRef(null); // Ref to always hold the live stream — avoids stale closure on cleanup
 
     // Session state
@@ -188,6 +189,17 @@ export function ConfidenceCoachUI() {
         fetchHistoricalSession();
     }, [urlSessionId]);
 
+    // Like getUserMedia, but turns the camera off again if the user left while the browser was asking,
+    // or if another camera stream is already in use
+    const openCamera = async (constraints) => {
+        const media = await navigator.mediaDevices.getUserMedia(constraints);
+        if (leftPageRef.current || streamRef.current) {
+            media.getTracks().forEach(track => track.stop());
+            throw new DOMException("The camera is not needed any more", "AbortError");
+        }
+        return media;
+    };
+
     useEffect(() => {
         // Initialize camera for preview when idle
         const initCamera = async () => {
@@ -196,7 +208,7 @@ export function ConfidenceCoachUI() {
             console.log("🎥 Requesting Camera/Mic Access...");
             try {
                 // First get basic stream to trigger permission prompt so labels become visible
-                const tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                const tempStream = await openCamera({ video: true, audio: true });
 
                 const devices = await navigator.mediaDevices.enumerateDevices();
                 const videoInputs = devices.filter(d => d.kind === 'videoinput');
@@ -227,7 +239,7 @@ export function ConfidenceCoachUI() {
                     console.log(`⚠️ Specific camera not found, using generic constraints.`);
                 }
 
-                const mediaStream = await navigator.mediaDevices.getUserMedia({
+                const mediaStream = await openCamera({
                     video: videoConstraints,
                     audio: true
                 });
@@ -240,13 +252,15 @@ export function ConfidenceCoachUI() {
                     videoRef.current.srcObject = mediaStream;
                 }
             } catch (err) {
+                if (leftPageRef.current || streamRef.current) return;
                 console.error("❌ Failed to access camera/mic:", err);
                 try {
                     console.log("🔄 Retrying with absolute basic constraints...");
-                    const basicStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                    const basicStream = await openCamera({ video: true, audio: true });
                     streamRef.current = basicStream;
                     setStream(basicStream);
                 } catch (fallbackErr) {
+                    if (leftPageRef.current) return;
                     if (err.name === 'NotAllowedError') {
                         alert("Camera/Mic access was denied. Please enable permissions in your browser settings and refresh.");
                     } else if (err.name === 'NotFoundError') {
@@ -284,27 +298,22 @@ export function ConfidenceCoachUI() {
     // Intercept history.pushState / replaceState so camera stops the INSTANT
     // the user clicks a sidebar link — before React unmounts the component.
     useEffect(() => {
-        const origPush = history.pushState.bind(history);
-        const origReplace = history.replaceState.bind(history);
-
-        history.pushState = (...args) => {
+        leftPageRef.current = false;
+        const { pushState, replaceState } = history;
+        const stopFirst = (original) => function (...args) {
             immediateCleanup();
-            origPush(...args);
+            return original.apply(this, args);
         };
-        history.replaceState = (...args) => {
-            immediateCleanup();
-            origReplace(...args);
-        };
+        const ownPush = stopFirst(pushState);
+        const ownReplace = stopFirst(replaceState);
+        history.pushState = ownPush;
+        history.replaceState = ownReplace;
 
         return () => {
-            if (streamRef.current) {
-                console.log("🎥 Cleaning up media tracks on unmount");
-                streamRef.current.getTracks().forEach(track => {
-                    track.stop();
-                    console.log(`  - Stopped ${track.kind} track`);
-                });
-                streamRef.current = null;
-            }
+            leftPageRef.current = true;
+            immediateCleanup();
+            if (history.pushState === ownPush) history.pushState = pushState;
+            if (history.replaceState === ownReplace) history.replaceState = replaceState;
         };
     }, []);
 

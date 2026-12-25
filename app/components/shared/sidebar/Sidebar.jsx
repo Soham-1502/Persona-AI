@@ -1,6 +1,8 @@
 "use client";
 
+import { clearLocalData } from '@/lib/auth-client';
 import { forgetThisBrowser } from '@/lib/push-client';
+import { moveOldNotesToAccount } from '@/lib/video-notes';
 import {
   Sidebar,
   SidebarHeader,
@@ -128,15 +130,13 @@ export default function AppSidebar() {
   async function handleLogout() {
     setIsLoggingOut(true);
 
-    // At most one second, so logging out never hangs
+    // Needs the login, so it runs first. A few seconds at most, so logging out never hangs.
     await Promise.race([
-      forgetThisBrowser().catch(() => {}),
-      new Promise((resolve) => setTimeout(resolve, 1000)),
+      Promise.allSettled([forgetThisBrowser(), moveOldNotesToAccount()]),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
     ]);
 
-    // Clear authentication data directly
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    clearLocalData();
 
     // Show success message
     toast.success('Logged out successfully');

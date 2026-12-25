@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { User, Bell, Palette, Moon, Sun, Monitor, ShieldCheck, Mail, Smartphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import DeleteAccount from "./DeleteAccount";
 import { authFetch } from "@/lib/auth-client";
 import { disablePush, enablePush, pushEnabledHere, pushSupport } from "@/lib/push-client";
 
@@ -19,6 +20,7 @@ export default function SettingsModal({ isOpen, onClose }) {
     // null until loaded from the account
     const [settings, setSettings] = useState(null);
     const [username, setUsername] = useState("");
+    const [hasPassword, setHasPassword] = useState(true);
     const [savingKey, setSavingKey] = useState(null);
     const pushProblem = isOpen ? pushSupport() : null;
 
@@ -29,6 +31,7 @@ export default function SettingsModal({ isOpen, onClose }) {
             .then((data) => {
                 setSettings({ ...data.settings, push: data.settings.push && pushEnabledHere() });
                 setUsername(data.username);
+                setHasPassword(data.hasPassword);
             })
             .catch(() => toast.error("Your settings could not be loaded."));
     }, [isOpen]);
@@ -224,6 +227,8 @@ export default function SettingsModal({ isOpen, onClose }) {
                                         </div>
                                         <Switch {...switchProps("analytics")} aria-label="Data Sharing" />
                                     </div>
+
+                                    <DeleteAccount hasPassword={hasPassword} />
                                 </div>
                             </div>
                         </TabsContent>

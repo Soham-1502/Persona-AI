@@ -7,7 +7,7 @@ const sections = [
     heading: 'What we store',
     body: [
       'Your account: name, username, email, picture, and a protected (hashed) form of your password. If you use Google Sign-In, Google gives us your name, email and picture.',
-      'Your activity: quiz answers and scores, mentor chats, Confidence Coach answers and measurements, lesson results, reminders and settings.',
+      'Your activity: quiz answers and scores, mentor chats, Confidence Coach answers and measurements, lesson results, video notes, reminders and settings.',
       'Messages you send through the contact page or the Help & Feedback window.',
     ],
   },
@@ -30,7 +30,7 @@ const sections = [
     body: [
       'In Settings you can turn reminder emails, account emails, push notifications, your public profile and usage counts on or off. Public profile, reminder emails, push and usage counts are off until you turn them on.',
       'Usage counts are daily totals per section. They do not include your name or account.',
-      'To see, correct or delete your data, write to us through the contact page.',
+      'You can delete your account and its data yourself: Settings, Privacy, Delete account. To see or correct your data, write to us through the contact page.',
     ],
   },
   {
