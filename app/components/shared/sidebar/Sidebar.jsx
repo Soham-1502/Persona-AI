@@ -286,7 +286,7 @@ export default function AppSidebar() {
                   <div className="relative w-8 h-8 shrink-0">
                     <Avatar className="w-8 h-8 rounded-lg">
                       <AvatarImage
-                        src={user.picture || "https://github.com/shadcn.png"}
+                        src={user.picture || undefined}
                         alt={user.name}
                       />
                       <AvatarFallback>{getInitials(user.name)}</AvatarFallback>

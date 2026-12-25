@@ -1,0 +1,40 @@
+// Checks on the project's files. They need no database.
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const root = new URL("../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const sources = ["app", "lib", "models", "services"].flatMap((folder) =>
+  readdirSync(new URL(folder, root), { recursive: true })
+    .filter((file) => /\.jsx?$/.test(file))
+    .map((file) => `${folder}/${file.replaceAll("\\", "/")}`),
+);
+
+test("every environment variable is explained in .env.example", () => {
+  const example = read(".env.example");
+  // NODE_ENV is set by Next.js, and the price IDs belong to the hidden pricing section
+  const ignored = /^(NODE_ENV|NEXT_PUBLIC_(PLUS|PRO)_)/;
+  for (const file of sources) {
+    for (const [, name] of read(file).matchAll(/process\.env\.([A-Z_0-9]+)/g)) {
+      if (ignored.test(name)) continue;
+      assert.match(example, new RegExp(`^${name}=`, "m"), `${name} (used in ${file}) is missing in .env.example`);
+    }
+  }
+});
+
+test("secrets are never given a name that sends them to the browser", () => {
+  for (const file of sources) assert.doesNotMatch(read(file), /NEXT_PUBLIC_\w*(YOUTUBE|SECRET|PRIVATE|GROQ|GEMINI)/, file);
+});
+
+test("the face tracking files match the installed version", () => {
+  const { dependencies } = JSON.parse(read("package.json"));
+  const [, version] = read("app/components/confidence-coach/MediaPipeAnalyzer.js").match(/MEDIAPIPE_VERSION = '([\d.]+)'/);
+  assert.equal(version, dependencies["@mediapipe/tasks-vision"]);
+});
+
+test("the question bank is only used on the server", () => {
+  for (const file of sources.filter((name) => !name.startsWith("app/api/"))) {
+    assert.ok(!read(file).includes("question-bank"), `${file} would show the answers in the browser`);
+  }
+});

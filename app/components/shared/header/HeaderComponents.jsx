@@ -19,6 +19,7 @@ import { Bell, Sun, Moon, MonitorCog, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState, useRef } from "react";
 import { isAuthenticated, clearAuth } from "@/lib/auth-client";
+import { playBell } from "@/lib/bell";
 import { toast } from 'sonner';
 
 export function DateFilter({ value, onValueChange }) {
@@ -48,14 +49,12 @@ export function Notifications() {
     const [unreadCount, setUnreadCount] = useState(0);
     const [loading, setLoading] = useState(false);
     const lastNotificationCount = useRef(0);
-    const audioRef = useRef(null);
 
-    // Request notification permission & setup audio
+    // Request notification permission
     useEffect(() => {
         if ('Notification' in window && Notification.permission === 'default') {
             Notification.requestPermission();
         }
-        audioRef.current = new Audio('https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3');
     }, []);
 
     const fetchNotifications = async () => {
@@ -90,7 +89,7 @@ export function Notifications() {
                     const latest = newNotifications.find(n => !n.read);
 
                     // Play sound
-                    audioRef.current?.play().catch(() => { });
+                    playBell();
 
                     // Browser notification
                     if (Notification.permission === 'granted' && latest && !localStorage.getItem('pushEnabled')) {

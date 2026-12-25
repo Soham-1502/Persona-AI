@@ -337,7 +337,7 @@ export function AvatarExperience({ isTalking, avatarType = "male" }) {
                             ? <FemaleAvatar isTalking={isTalking} />
                             : <MaleAvatar isTalking={isTalking} />
                         }
-                        <Environment preset="city" />
+                        <Environment files="/hdri/potsdamer_platz_1k.hdr" />
                     </Suspense>
 
                     <OrbitControls

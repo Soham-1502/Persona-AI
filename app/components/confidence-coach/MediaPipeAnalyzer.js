@@ -1,6 +1,9 @@
 import { FilesetResolver, FaceLandmarker, PoseLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
 import { isLookingAtCamera } from '@/lib/speech-metrics';
 
+// Must be the same version as in package.json (tests/project.test.mjs checks this)
+const MEDIAPIPE_VERSION = '0.10.32';
+
 let faceLandmarker = null;
 let poseLandmarker = null;
 let handLandmarker = null;
@@ -39,7 +42,7 @@ export async function initMediaPipeModels() {
     isInitializing = true;
     try {
         const vision = await FilesetResolver.forVisionTasks(
-            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+            `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`
         );
 
         faceLandmarker = await FaceLandmarker.createFromOptions(vision, {

@@ -1,42 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# PersonaAI
 
-for starting this project run this commands :
-npm i 
-npm run dev
+A website for practising quizzes, speaking, social situations and short video lessons with AI.
 
-## Getting Started
+| Part | Address | What it does |
+|---|---|---|
+| InQuizzo | `/inquizzo` | Voice quizzes with AI questions |
+| Confidence Coach | `/confidence-coach` | Speaking practice with camera and microphone feedback |
+| Social Mentor | `/social-mentor` | Chat about social situations, with a talking avatar |
+| Micro-Learning | `/micro-learning` | YouTube lessons with a quiz and a speaking round |
+| Dashboard | `/dashboard` | Progress, streak and reminders |
 
-First, run the development server:
+Built with Next.js 16 (App Router), React 19, MongoDB (Mongoose) and Tailwind CSS.
+
+## Start it on your computer
+
+You need Node.js 22 or newer and a MongoDB database.
+
+```bash
+npm install
+```
+
+Copy `.env.example` to `.env.local` and fill it in. The file explains where each value comes from.
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Command | What it does |
+|---|---|
+| `npm run dev` | Starts the site for development |
+| `npm test` | Runs the automated tests |
+| `npm run build` | Makes the production version |
+| `npm start` | Runs the production version |
+| `npm run lint` | Checks the code style |
 
-## Learn More
+## Tests
 
-To learn more about Next.js, take a look at the following resources:
+`npm test` never touches your database. It starts its own temporary MongoDB, and Google, email and the
+AI services are replaced by stand-ins. The first run downloads MongoDB, so it takes longer.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+GitHub runs the tests and the build on every push (`.github/workflows/test.yml`).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Where things are
 
-## Deploy on Vercel
+| Folder | Contents |
+|---|---|
+| `app/` | Pages, and the server routes in `app/api/` |
+| `app/components/` | Parts of the pages |
+| `components/ui/` | Basic buttons, dialogs and inputs |
+| `lib/` | Shared code. `lib/api.js` has the login check, usage limits and input checks for routes |
+| `models/` | What is stored in MongoDB |
+| `services/reminders/` | Reminders and the daily summary email |
+| `tests/` | Automated tests |
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Rules worth knowing:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Wrap every new route in `route()`, and call `requireUser()` first unless guests may use it.
+- Answers and points are decided on the server. Never trust a score sent by the browser.
+- A new model with a `userId` must be added to `app/api/auth/account/route.js`, so deleting an account stays
+  complete. A test checks this.
 
+## Put it online
 
+The site runs on Vercel, which publishes the `main` branch. Add the values from `.env.example` under
+**Settings > Environment Variables** first. `vercel.json` sets the daily run for reminders, at 8:00 India time.
