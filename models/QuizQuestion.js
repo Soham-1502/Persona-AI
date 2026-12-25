@@ -6,6 +6,7 @@ const schema = new mongoose.Schema({
   question: { type: String, required: true },
   answer: { type: String, required: true },
   difficulty: { type: String, enum: ["easy", "medium", "hard"], default: "medium" },
+  topicPath: { type: String, default: null },
   answeredAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now, expires: "7d" },
 });

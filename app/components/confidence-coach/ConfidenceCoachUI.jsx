@@ -6,6 +6,7 @@ import { Mic, Video, Square, Play, CheckCircle, Loader2, Eye, Activity, Zap, Tre
 import { startMediaPipeStream } from "./MediaPipeAnalyzer";
 import { AudioAnalyzer } from "./AudioAnalyzer";
 import { authFetch, getAuthToken } from "@/lib/auth-client";
+import { dominantExpression, paceOf } from "@/lib/speech-metrics";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,7 +23,7 @@ const METRIC_TO_CATEGORY = {
 const METRIC_DISPLAY_NAMES = {
     eyeContact: 'Eye Contact',
     posture: 'Posture',
-    vocalStability: 'Vocal Pacing',
+    vocalStability: 'Voice Stability',
     pacing: 'Speaking Pace'
 };
 
@@ -64,8 +65,10 @@ export function ConfidenceCoachUI() {
     const mediaPipeCleanupRef = useRef(null);
     const [mlStats, setMlStats] = useState({
         faceFrames: 0,
-        visibleFaceFrames: 0,
+        lookingFrames: 0,
         postures: [],
+        postureTotal: 0,
+        postureFrames: 0,
         positiveFrames: 0,
         tenseFrames: 0,
         emotionMeasuredFrames: 0,
@@ -163,9 +166,11 @@ export function ConfidenceCoachUI() {
                     setSessionStatus("ended");
 
                     // Trigger AI Feedback synchronously so the UI loads it automatically
-                    fetchAiFeedback(mappedMetrics, s.userAnswer, s.question);
+                    if (s.scenario) setScenarioCategory(s.scenario);
+                    if (s.difficulty) setDifficulty(s.difficulty);
+                    fetchAiFeedback(mappedMetrics, s.userAnswer, s.question, s.scenario, s.difficulty);
                     fetchRecommendedTraining(mappedMetrics);
-                    fetchIdealAnswer(s.question, s.userAnswer, mappedMetrics);
+                    fetchIdealAnswer(s.question, s.userAnswer, s.scenario, s.difficulty);
                     
                     setIsLoadingTraining(false);
                 } else {
@@ -355,8 +360,8 @@ export function ConfidenceCoachUI() {
                 const currentMl = mlStatsRef.current;
 
                 // Real-time instantaneous metrics (last 10-30 frames ~ 1 second)
-                const recentFaces = currentMl.recentFaces || [];
-                const faceRatio = recentFaces.length > 0 ? (recentFaces.filter(Boolean).length / recentFaces.length) : 0;
+                const recentLooks = currentMl.recentLooks || [];
+                const lookRatio = recentLooks.length > 0 ? (recentLooks.filter(Boolean).length / recentLooks.length) : 0;
 
                 const recentPostures = currentMl.postures.slice(-20); // numeric scores, last 20 frames
                 let livePosture = 0;
@@ -368,12 +373,12 @@ export function ConfidenceCoachUI() {
 
                 setLiveMetrics(prev => ({
                     ...prev,
-                    eyeContact: Math.round(faceRatio * 100),
+                    eyeContact: Math.round(lookRatio * 100),
                     posture: livePosture,
                     pitch: Math.round(pitch),
                     energy: Math.min(100, Math.round(energy * 1.5)), // Added sensitivity boost for live bar
                     wpm: wpm,
-                    pace: wpm === 0 ? 0 : (wpm < 95 ? Math.round((wpm / 120) * 100) : (wpm > 170 ? Math.max(0, 100 - (wpm - 170)) : 100)),
+                    pace: Math.round(paceOf(wpm).score * 100),
                     isSpeaking: interimAnswerRef.current.length > 0 || (Date.now() - prev.lastSpeechTime < 2000),
                     lastSpeechTime: interimAnswerRef.current.length > 0 ? Date.now() : (prev.lastSpeechTime || 0)
                 }));
@@ -425,21 +430,6 @@ export function ConfidenceCoachUI() {
             let interimTranscript = '';
             let finalTranscriptParts = [];
 
-            const sanitize = (text) => {
-                return text
-                    .replace(/artificial integration/gi, "artificial intelligence")
-                    .replace(/deployment computer/gi, "diploma in computer")
-                    .replace(/deployment in computer/gi, "diploma in computer")
-                    .replace(/purchasing my/gi, "pursuing my")
-                    .replace(/purchasing the/gi, "pursuing a")
-                    .replace(/pulse parser/gi, "resume parser")
-                    .replace(/regiment pulse/gi, "resume")
-                    .replace(/80 score/gi, "ATS score")
-                    .replace(/within 80/gi, "with an ATS")
-                    .replace(/genital/gi, "generator")
-                    .replace(/Christmas/gi, "Kharpude");
-            };
-
             for (let i = 0; i < event.results.length; ++i) {
                 const result = event.results[i];
                 const rawText = result[0].transcript.toLowerCase().trim();
@@ -459,7 +449,7 @@ export function ConfidenceCoachUI() {
 
                 if (sessionStatus === "analyzing") {
                     if (result.isFinal) {
-                        const cleaned = sanitize(result[0].transcript);
+                        const cleaned = result[0].transcript;
                         if (result[0].confidence > 0.05 || cleaned.length > 5) {
                             finalTranscriptParts.push(cleaned.trim());
                         }
@@ -565,8 +555,10 @@ export function ConfidenceCoachUI() {
         setAudioStats(null);
         setMlStats({
             faceFrames: 0,
-            visibleFaceFrames: 0,
+            lookingFrames: 0,
             postures: [],
+            postureTotal: 0,
+            postureFrames: 0,
             positiveFrames: 0,
             tenseFrames: 0,
             emotionMeasuredFrames: 0,
@@ -597,24 +589,23 @@ export function ConfidenceCoachUI() {
                 // console.log("🧠 MediaPipe Frame processed:", results.focus, results.emotion);
 
                 setMlStats(prev => {
-                    const isFaceVisible = results.face && results.face.faceBlendshapes && results.face.faceBlendshapes.length > 0;
-                    const allPostures = [...prev.postures, results.postureScore !== undefined ? results.postureScore : -1];
-                    const recentFaces = [...(prev.recentFaces || []), isFaceVisible].slice(-30);
-
-                    // Cumulative ratio for final results (treat -1 as 0)
-                    const postureSum = allPostures.reduce((s, v) => s + Math.max(0, v), 0);
-                    const presenceRatio = allPostures.length > 0 ? (postureSum / (allPostures.length * 100)) : 0;
+                    // -1 means nobody was seen, which counts as 0
+                    const postureTotal = prev.postureTotal + Math.max(0, results.postureScore);
+                    const postureFrames = prev.postureFrames + 1;
+                    const recentLooks = [...(prev.recentLooks || []), results.looking].slice(-30);
 
                     return {
                         ...prev,
-                        recentFaces,
+                        recentLooks,
                         faceFrames: prev.faceFrames + 1,
-                        visibleFaceFrames: prev.visibleFaceFrames + (isFaceVisible ? 1 : 0),
-                        postures: allPostures.slice(-100), // numeric scores now
+                        lookingFrames: prev.lookingFrames + (results.looking ? 1 : 0),
+                        postures: [...prev.postures, results.postureScore].slice(-20), // only for the live bar
+                        postureTotal,
+                        postureFrames,
                         positiveFrames: prev.positiveFrames + (results.emotion === "positive" ? 1 : 0),
                         tenseFrames: prev.tenseFrames + (results.emotion === "tense" ? 1 : 0),
                         emotionMeasuredFrames: prev.emotionMeasuredFrames + (results.emotion !== "neutral" ? 1 : 0),
-                        currentPostureRatio: presenceRatio,
+                        currentPostureRatio: postureTotal / (postureFrames * 100), // the whole session
                         handFrames: prev.handFrames + 1,
                         visibleHandFrames: prev.visibleHandFrames + (results.handsVisible ? 1 : 0)
                     };
@@ -623,7 +614,7 @@ export function ConfidenceCoachUI() {
         }
     };
 
-    const fetchAiFeedback = async (metrics, transcript, questionText) => {
+    const fetchAiFeedback = async (metrics, transcript, questionText, scenario = scenarioCategory, level = difficulty) => {
         if (!metrics) return;
         setIsGeneratingFeedback(true);
         setAiFeedbackError(false);
@@ -634,8 +625,8 @@ export function ConfidenceCoachUI() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     metrics,
-                    scenarioType: scenarioCategory,
-                    difficulty: difficulty,
+                    scenarioType: scenario,
+                    difficulty: level,
                     question: questionText || question,
                     userTranscript: transcript || userAnswer
                 })
@@ -757,8 +748,8 @@ export function ConfidenceCoachUI() {
         // 1. Eye Contact (EC)
         // Beginner: 70% EC = 1.0 score. Expert: 90% EC = 1.0 score.
         const ecThreshold = difficulty === "Expert" ? 0.9 : (difficulty === "Intermediate" ? 0.8 : 0.7);
-        const faceVisRatio = mlStats.faceFrames > 0 ? (mlStats.visibleFaceFrames / mlStats.faceFrames) : 0;
-        const eyeContactScore = Math.min(1.0, faceVisRatio / ecThreshold);
+        const lookingRatio = mlStats.faceFrames > 0 ? (mlStats.lookingFrames / mlStats.faceFrames) : 0;
+        const eyeContactScore = Math.min(1.0, lookingRatio / ecThreshold);
         const eyeContactPts = eyeContactScore * weights.eyeContact;
 
         // 2. Presence & Posture (P)
@@ -779,13 +770,7 @@ export function ConfidenceCoachUI() {
         const vocalPts = (audioMetrics.pitchStability / 100) * weights.vocal;
 
         // 5. Pacing Performance (W)
-        // Adjusted range: 40 - 65 WPM is "Good/Very Good" (1.0)
-        let pacingScore = 0.5;
-        if (finalWPM >= 40 && finalWPM <= 65) pacingScore = 1.0;
-        else if (finalWPM > 65) pacingScore = 1.0;
-        else if (finalWPM >= 20) pacingScore = 0.8; // Moderate
-        else if (finalWPM >= 15) pacingScore = 0.5; // Slow
-        else pacingScore = 0.2; // Too Slow
+        const pacingScore = paceOf(finalWPM).score;
         const pacingPts = pacingScore * weights.pacing;
 
         // Deductions for fillers
@@ -805,17 +790,19 @@ export function ConfidenceCoachUI() {
             gameType: "voice",
             sessionId: sessionId || crypto.randomUUID(),
             question: question,
-            userAnswer: userAnswer.trim() || "(No transcript captured)",
+            userAnswer: finalTranscript || "(No transcript captured)",
             correctAnswer: "completed",
             isCorrect: true,
             score: finalCalculatedScore,
             timeTaken: timeTaken,
+            scenario: scenarioCategory,
+            difficulty,
             metrics: {
-                eyeContact: Math.round(eyeContactScore * 100),
+                eyeContact: Math.round(lookingRatio * 100),
                 posture: Math.round(mlStats.currentPostureRatio * 100),
-                emotion: emotionPts > 1.5 ? "Confident" : (emotionPts < 0.8 ? "Tense" : "Neutral"),
+                emotion: dominantExpression(mlStats),
                 vocalStability: audioMetrics.pitchStability,
-                pacing: Math.round((pacingPts / 0.8) * 100),
+                pacing: Math.round(pacingScore * 100),
                 wpm: Math.round(finalWPM),
                 fillers: fillerCount // Added fillers here
             },
@@ -845,7 +832,7 @@ export function ConfidenceCoachUI() {
         }).catch(err => console.error("❌ Failed to save session:", err));
     };
 
-    const fetchIdealAnswer = async (questionText, transcript) => {
+    const fetchIdealAnswer = async (questionText, transcript, scenario = scenarioCategory, level = difficulty) => {
         if (!questionText) return;
         setIsGeneratingIdeal(true);
         setIdealAnswer(null);
@@ -856,8 +843,8 @@ export function ConfidenceCoachUI() {
                 body: JSON.stringify({
                     question: questionText,
                     userTranscript: transcript || '',
-                    scenarioType: scenarioCategory,
-                    difficulty
+                    scenarioType: scenario,
+                    difficulty: level
                 })
             });
             const data = await res.json();
@@ -916,21 +903,14 @@ export function ConfidenceCoachUI() {
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Eye Contact</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
-                                                {mlStats.faceFrames > 0 ? Math.round((mlStats.visibleFaceFrames / mlStats.faceFrames * 100)) : 0}%
+                                                {finalDataPayload?.metrics?.eyeContact ?? 0}%
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Camera time</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Looking at camera</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Expression</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
-                                                {(() => {
-                                                    if (mlStats.faceFrames === 0) return 'Neutral';
-                                                    const posRatio = mlStats.positiveFrames / mlStats.faceFrames;
-                                                    const tenseRatio = mlStats.tenseFrames / mlStats.faceFrames;
-                                                    if (posRatio > 0.08) return 'Confident';
-                                                    if (tenseRatio > 0.1) return 'Tense';
-                                                    return 'Neutral';
-                                                })()}
+                                                {finalDataPayload?.metrics?.emotion || 'Neutral'}
                                             </span>
                                             <span className="text-[9px] text-muted-foreground font-bold opacity-60">Dominant emotion</span>
                                         </div>
@@ -942,17 +922,9 @@ export function ConfidenceCoachUI() {
                                             <span className="text-[9px] text-muted-foreground font-bold opacity-60">{Math.round(mlStats.currentPostureRatio * 100)}% avg</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
-                                            <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Vocal Energy</span>
+                                            <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Speaking Pace</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
-                                                {(() => {
-                                                    const wpm = finalDataPayload?.meta?.wpm || 0;
-                                                    if (wpm === 0) return 'No Speech';
-                                                    if (wpm < 15) return 'Too Slow';
-                                                    if (wpm < 20) return 'Slow';
-                                                    if (wpm < 40) return 'Moderate';
-                                                    if (wpm < 65) return 'Good';
-                                                    return 'Very Good';
-                                                })()}
+                                                {paceOf(finalDataPayload?.meta?.wpm).label}
                                             </span>
                                             <span className="text-[9px] text-muted-foreground font-bold opacity-60">{Math.round(finalDataPayload?.meta?.wpm || 0)} WPM</span>
                                         </div>

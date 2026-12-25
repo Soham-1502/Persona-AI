@@ -28,6 +28,7 @@ function QuizContent() {
   const [mounted, setMounted] = useState(false);
   const [videoId, setVideoId] = useState(() => searchParams.get('videoId'));
   const [results, setResults] = useState([]);
+  const [xpEarned, setXpEarned] = useState(0);
   const [startTime] = useState(() => Date.now());
 
   const [mcqs, setMcqs] = useState([]);
@@ -244,9 +245,10 @@ function QuizContent() {
 
       setSkipped(finalSkipped);
       setResults(data.results);
+      setXpEarned(data.xpEarned);
       setSubmitted(true);
       // For the articulation-results page
-      localStorage.setItem('mainMcqPoints', data.correctCount.toString());
+      localStorage.setItem('mainMcqPoints', data.xpEarned.toString());
 
       // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
       try {
@@ -420,7 +422,7 @@ function QuizContent() {
               fontSize: '1.5rem',
               fontWeight: '900',
               color: t.accent,
-            }}>+{correctCount} XP</span>
+            }}>{xpEarned > 0 ? `+${xpEarned} XP` : 'Already earned for this video'}</span>
           </div>
 
           {/* Detailed Review */}

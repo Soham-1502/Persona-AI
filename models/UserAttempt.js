@@ -48,6 +48,9 @@ const userAttemptSchema = new mongoose.Schema({
     default: 'quiz'
   },
 
+  // InQuizzo topic, as domain/category/subCategory/topic. Empty for a random quiz.
+  topicPath: String,
+
   // Question Details
   questionId: String,
   question: {

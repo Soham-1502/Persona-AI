@@ -750,7 +750,7 @@ const QuizDomainSelectionInner = () => {
       : saveActiveSession({
         questionsAnswered: answered,
         correctCount: correctCount + (result.isCorrect ? 1 : 0),
-        totalScore: score + (result.isCorrect ? result.score || 0 : 0),
+        totalScore: score + (result.score || 0),
         chatHistory: [...chatHistory, result].slice(-5),
       });
 
@@ -827,11 +827,10 @@ const QuizDomainSelectionInner = () => {
       setFeedback(result.explanation || result.feedback); setLastGainedScore(gained); setShowResult(true);
       setLastIsCorrect(!!result.isCorrect);
       setIsTimeout(isTimeoutCall);
-      if (result.isCorrect) {
-        setScore((p) => p + gained);
-        setSessionScore((p) => p + gained);
-        setCorrectCount((p) => p + 1);
-      }
+      // A close answer earns partial points on the server even when it isn't correct
+      setScore((p) => p + gained);
+      setSessionScore((p) => p + gained);
+      if (result.isCorrect) setCorrectCount((p) => p + 1);
       const newCount = sessionQCount + 1; setSessionQCount(newCount); setQuestionsAnswered((p) => p + 1);
       const resultData = { question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: result.correctAnswer, isCorrect: result.isCorrect, feedback: result.explanation || result.feedback, score: gained };
       setChatHistory((p) => [...p, resultData]);

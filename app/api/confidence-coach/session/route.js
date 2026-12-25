@@ -19,6 +19,8 @@ export const POST = route(async (req) => {
             userAnswer: text(longText(body.userAnswer, 20000), "userAnswer", { max: 20000 }),
             score,
             timeTaken,
+            scenario: text(body.scenario, "scenario", { max: 100, required: false }) || undefined,
+            difficulty: text(body.difficulty, "difficulty", { max: 30, required: false }) || undefined,
             metrics: body.metrics || {},
             meta: body.meta || {},
         });

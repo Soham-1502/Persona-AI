@@ -166,9 +166,9 @@ export const POST = route(async (req) => {
         difficulty: "hard",
       }),
     );
-    await doOnce(`ml-voice-xp:${user._id}:${videoId}`, () =>
+    const earned = await doOnce(`ml-voice-xp:${user._id}:${videoId}`, () =>
       User.updateOne({ _id: user._id }, { $inc: { "microLearningStats.totalXP": accuracy } }),
     );
 
-    return NextResponse.json({ success: true, analysis });
+    return NextResponse.json({ success: true, analysis, xpEarned: earned ? accuracy : 0 });
 });

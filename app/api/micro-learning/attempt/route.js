@@ -50,12 +50,13 @@ export const POST = route(async (req) => {
   });
 
   // Retakes are fine for practice, but each video gives XP and a completed lesson only once
-  await doOnce(`ml-quiz-xp:${user._id}:${videoId}`, () =>
+  const xp = scores.reduce((a, b) => a + b, 0);
+  const earned = await doOnce(`ml-quiz-xp:${user._id}:${videoId}`, () =>
     User.updateOne(
       { _id: user._id },
       {
         $inc: {
-          "microLearningStats.totalXP": scores.reduce((a, b) => a + b, 0),
+          "microLearningStats.totalXP": xp,
           "microLearningStats.lessonsCompleted": 1,
         },
         $set: { "microLearningStats.lastLessonDate": new Date() },
@@ -63,5 +64,5 @@ export const POST = route(async (req) => {
     ),
   );
 
-  return NextResponse.json({ success: true, results, correctCount });
+  return NextResponse.json({ success: true, results, correctCount, xpEarned: earned ? xp : 0 });
 });

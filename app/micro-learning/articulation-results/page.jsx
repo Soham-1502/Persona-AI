@@ -23,6 +23,7 @@ function ArticulationResultsContent() {
   const [loading, setLoading] = useState(true);
   const [diagnosticAnswers, setDiagnosticAnswers] = useState({});
   const [diagnosticSubmitted, setDiagnosticSubmitted] = useState(false);
+  const [articulationPoints, setArticulationPoints] = useState(0);
   const [mainMcqPoints, setMainMcqPoints] = useState(0);
 
   useEffect(() => {
@@ -63,6 +64,7 @@ function ArticulationResultsContent() {
           const parsed = JSON.parse(savedData);
           setAnalysisData(parsed.analysis);
           setUserText(parsed.userText || "");
+          setArticulationPoints(parsed.xpEarned || 0);
         } catch (err) {
           console.error("Failed to parse saved articulation result:", err);
         }
@@ -163,13 +165,6 @@ function ArticulationResultsContent() {
 
   const totalMCQs = diagnosticMCQs.length || 1;
   const diagnosticScore = (diagnosticCorrectCount / totalMCQs) * 100;
-
-  let articulationPoints = 5;
-  if (accuracy < 50) articulationPoints = 4;
-  else if (accuracy >= 90) articulationPoints = 8;
-  else if (accuracy >= 70) articulationPoints = 6;
-
-  const totalPoints = articulationPoints + mainMcqPoints;
 
   const getVerdict = () => {
     if (diagnosticScore < 40 && accuracy < 40) {

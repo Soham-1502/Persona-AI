@@ -281,7 +281,7 @@
 
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { AnimatedIcon } from '@/app/components/inquizzo/AnimatedIcon'
 import { motion } from 'framer-motion'
 import { useRouter } from 'next/navigation'
@@ -318,6 +318,10 @@ import {
 } from "@/components/ui/select"
 import { QUIZ_STRUCTURE } from '@/lib/quizData'
 import { cn } from "@/lib/utils"
+import { authFetch } from '@/lib/auth-client'
+
+// One full quiz on a topic counts as complete
+const QUIZ_LENGTH = 10
 
 export default function QuizBrowser() {
   const router = useRouter()
@@ -325,6 +329,14 @@ export default function QuizBrowser() {
   const [domainFilter, setDomainFilter] = useState('all')
   const [sortOption, setSortOption] = useState('recent')
   const [searchQuery, setSearchQuery] = useState('')
+  const [answered, setAnswered] = useState({}) // questions answered per topic
+
+  useEffect(() => {
+    authFetch('/api/inquizzo/topic-progress')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((data) => setAnswered(data.answered))
+      .catch((err) => console.error('Topic progress could not be loaded:', err))
+  }, [])
 
   const today = new Date().toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -339,9 +351,7 @@ export default function QuizBrowser() {
       Object.entries(domain.categories).forEach(([catKey, category]) => {
         Object.entries(category.subCategories).forEach(([subCatKey, subCategory]) => {
           Object.entries(subCategory.topics).forEach(([topicKey, topic]) => {
-            const mockProgress = Math.random() > 0.7
-              ? (Math.random() > 0.5 ? 100 : Math.floor(Math.random() * 90) + 10)
-              : 0
+            const path = [domainKey, catKey, subCatKey, topicKey].join('/')
             flattened.push({
               id: topicKey,
               name: topic.name,
@@ -349,7 +359,7 @@ export default function QuizBrowser() {
               domainId: domainKey,
               category: category.name,
               subCategory: subCategory.name,
-              progress: mockProgress,
+              progress: Math.min(100, Math.round(((answered[path] || 0) / QUIZ_LENGTH) * 100)),
               path: `/inquizzo/QuizDomainSelection?domain=${domainKey}&category=${catKey}&subCategory=${subCatKey}&topic=${topicKey}`
             })
           })
@@ -357,7 +367,7 @@ export default function QuizBrowser() {
       })
     })
     return flattened
-  }, [])
+  }, [answered])
 
   const filteredTopics = useMemo(() => {
     let result = [...allTopics]

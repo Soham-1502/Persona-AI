@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { ApiError, readJson, requireUser, route, text, longText } from '@/lib/api';
+import { PACE_GUIDE } from '@/lib/speech-metrics';
 import { withGroqFallback } from '@/lib/groq-keys';
 
 export const POST = route(async (req) => {
@@ -47,8 +48,8 @@ export const POST = route(async (req) => {
                     - Speaking Pace (WPM): ${metrics.wpm}
                     - Filler Words: ${metrics.fillers}
                     ${contentSection}
-                    CRITICAL: The user has a deliberate speaking style.
-                    WPM Thresholds: < 15 EXTREMELY SLOW, 20-65 IDEAL, > 80 TOO FAST.
+                    Speaking pace guide (words per minute): ${PACE_GUIDE}
+                    Eye Contact is the share of time the user looked towards the camera.
                     Focus on substance, presence, AND content quality.
 
                     You MUST generate exactly 3 specific "Areas for Improvement". Be critical but constructive.

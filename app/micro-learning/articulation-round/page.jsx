@@ -197,7 +197,8 @@ export default function ArticulationRound() {
         // For the results page. sessionStorage survives a refresh but ends with this tab.
         sessionStorage.setItem('articulationResult', JSON.stringify({
           analysis: data.analysis,
-          userText: text
+          userText: text,
+          xpEarned: data.xpEarned
         }));
 
         const token = localStorage.getItem('token');

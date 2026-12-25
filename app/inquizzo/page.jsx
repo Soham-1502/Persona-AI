@@ -18,83 +18,6 @@ import { toast } from "sonner";
 import { useTheme } from "next-themes";
 
 /* ────────────────────────────────────────────
-   DATA (Mapped from provided blueprint)
-   ──────────────────────────────────────────── */
-
-const stats = [
-  {
-    label: 'Total Score',
-    value: '12,450',
-    change: '+1.2k this week',
-    changeType: 'positive',
-    Icon: Medal,
-    iconColor: '#934def',
-    anim: 'bounce',
-  },
-  {
-    label: 'Quests Answered',
-    value: '842',
-    progress: 84,
-    Icon: FileCheck,
-    iconColor: '#934def',
-    anim: 'wiggle',
-  },
-  {
-    label: 'Accuracy Rate',
-    value: '94%',
-    tag: 'Top 2% of players',
-    Icon: Target,
-    iconColor: '#934def',
-    anim: 'pulse',
-  },
-  {
-    label: 'Highest Score',
-    value: '2,840',
-    tag: 'New Record!',
-    Icon: Award,
-    iconColor: '#934def',
-    anim: 'spin',
-  },
-];
-
-const activity = [
-  {
-    name: 'Advanced Quantum Theory',
-    Icon: Brain,
-    iconBg: 'bg-orange-500/20',
-    iconColor: '#f97316',
-    date: 'Oct 24, 2023',
-    score: '2,450 pts',
-    level: 'Level Gold',
-    status: 'Completed',
-    statusClass: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
-  },
-  {
-    name: 'Full-stack React Master',
-    Icon: Code,
-    iconBg: 'bg-blue-500/20',
-    iconColor: '#3b82f6',
-    date: 'Oct 23, 2023',
-    score: '1,820 pts',
-    level: 'Level Silver',
-    status: 'Completed',
-    statusClass: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
-  },
-  {
-    name: 'Modern UI/UX Principles',
-    Icon: Palette,
-    iconBg: 'bg-purple-500/20',
-    iconColor: '#934def',
-    date: 'Oct 21, 2023',
-    score: '-- pts',
-    level: 'In Progress',
-    status: 'Active',
-    statusClass: 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20',
-    showResume: true,
-  },
-];
-
-/* ────────────────────────────────────────────
    COMPONENTS
    ──────────────────────────────────────────── */
 
@@ -311,6 +234,13 @@ export default function InQuizzoDashboard() {
 
   if (!mounted) return null;
 
+  const answered = data.stats.questsAnswered;
+  const period = { today: 'today', last7: 'in the last 7 days', last30: 'in the last 30 days' }[selectedDate];
+  let summary = 'Answer your first question to get started.';
+  if (loading) summary = 'Loading your progress…';
+  else if (answered > 0) summary = `You answered ${answered} question${answered === 1 ? '' : 's'} ${period}.`;
+  else if (data.stats.highestScore > 0) summary = `No questions answered ${period} yet.`;
+
   const dashboardStats = [
     {
       label: 'Total Score',
@@ -393,7 +323,7 @@ export default function InQuizzoDashboard() {
               >
                 InQuizzo
               </h1>
-              <p className="text-lg" style={{ color: t.textMuted }}>Your knowledge conquest is 94% complete today.</p>
+              <p className="text-lg" style={{ color: t.textMuted }}>{summary}</p>
             </motion.div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">

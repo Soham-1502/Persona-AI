@@ -56,6 +56,7 @@ export const POST = route(async (req) => {
       score: result.score,
       similarity: result.similarity,
       difficulty: item.difficulty,
+      topicPath: item.topicPath || undefined,
       timeTaken,
     });
   return NextResponse.json({ result });

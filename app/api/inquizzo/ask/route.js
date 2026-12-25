@@ -42,16 +42,21 @@ export const POST = route(async (req) => {
   const body = await readJson(req);
 
   const difficulty = LEVELS.includes(body.difficulty) ? body.difficulty : "medium";
-  const selectedTopic =
-    ["subject", "category", "subCategory", "topic"]
-      .map((field) => text(body[field], field, { max: 150, required: false }))
-      .filter(Boolean)
-      .join(" > ") || "general knowledge";
+  const path = ["subject", "category", "subCategory", "topic"].map((field) =>
+    text(body[field], field, { max: 150, required: false }),
+  );
+  const selectedTopic = path.filter(Boolean).join(" > ") || "general knowledge";
 
   const { question, answer } = await generateQuestion(selectedTopic, difficulty, body.seenQuestions);
 
   // The answer stays on the server. /evaluate reveals it once the question is answered.
-  const saved = await QuizQuestion.create({ userId: user._id, question, answer, difficulty });
+  const saved = await QuizQuestion.create({
+    userId: user._id,
+    question,
+    answer,
+    difficulty,
+    topicPath: path.every(Boolean) ? path.join("/") : null,
+  });
   return NextResponse.json({ questionId: saved._id, question });
 });
 
