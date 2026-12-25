@@ -7,6 +7,9 @@ import connectDB from "@/lib/db";
 // With 5 guesses per code, this allows at most 25 guesses per account per hour
 const MAX_CODES_PER_HOUR = 5;
 
+// Same reply whether or not the account exists
+const SENT_MESSAGE = "If an account exists with this email, a reset code has been sent.";
+
 export async function POST(req) {
   try {
     await connectDB();
@@ -18,11 +21,14 @@ export async function POST(req) {
 
     const user = await User.findOne({ email });
     if (!user) {
-      return NextResponse.json({ message: "User not found" }, { status: 404 });
+      return NextResponse.json({ message: SENT_MESSAGE });
     }
 
-    if (user.fromGoogle && !user.password) {
-      return NextResponse.json({ message: "This account uses Google Sign-In" }, { status: 400 });
+    if (user.fromGoogle && !user.hasPassword()) {
+      return NextResponse.json(
+        { code: "GOOGLE_ACCOUNT", message: "You signed up with Google, so you don't need a password." },
+        { status: 400 },
+      );
     }
 
     const otp = String(randomInt(100000, 1000000));
@@ -107,7 +113,7 @@ export async function POST(req) {
       `,
     });
 
-    return NextResponse.json({ message: "OTP sent to your email" });
+    return NextResponse.json({ message: SENT_MESSAGE });
   } catch (error) {
     console.error("Forgot password error:", error);
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });

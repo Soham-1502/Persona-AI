@@ -125,7 +125,7 @@ const ResetPasswordForm = () => {
                 Reset Password
               </h1>
               <p className="text-muted-foreground text-sm">
-                We've sent a 6-digit code to <span className="text-foreground font-medium">{email}</span>. Enter it below with your new password.
+                If an account exists for <span className="text-foreground font-medium">{email}</span>, we've sent it a 6-digit code. Enter it below with your new password.
               </p>
             </div>
 

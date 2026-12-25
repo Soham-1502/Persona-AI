@@ -26,8 +26,14 @@ export async function POST(req) {
       return NextResponse.json({ message: "Invalid Email or Password" }, { status: 401 });
     }
 
-    if (user.fromGoogle && !user.password) {
-      return NextResponse.json({ message: "This account uses Google Sign-In" }, { status: 400 });
+    if (user.fromGoogle && !user.hasPassword()) {
+      return NextResponse.json(
+        {
+          code: "GOOGLE_ACCOUNT",
+          message: "This account uses Google Sign-In. Click 'Continue with Google' above to log in.",
+        },
+        { status: 400 },
+      );
     }
 
     const validPassword = await bcrypt.compare(body.password, user.password);
