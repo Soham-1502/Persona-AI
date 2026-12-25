@@ -25,24 +25,10 @@ export default function SignInPage() {
     onSuccess: async (tokenResponse) => {
       setIsGoogleLoading(true);
       try {
-        const userInfoResponse = await fetch(
-          'https://www.googleapis.com/oauth2/v3/userinfo',
-          {
-            headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-          }
-        );
-
-        const userInfo = await userInfoResponse.json();
-
         const res = await fetch('/api/auth/google', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: userInfo.email,
-            name: userInfo.name,
-            picture: userInfo.picture,
-            googleId: userInfo.sub,
-          }),
+          body: JSON.stringify({ accessToken: tokenResponse.access_token }),
         });
 
         const responseData = await res.json();

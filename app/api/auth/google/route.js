@@ -1,28 +1,69 @@
 import { NextResponse } from 'next/server';
 import jwt from 'jsonwebtoken';
+import { OAuth2Client } from 'google-auth-library';
 import User from '@/models/User';
 import connectDB from '@/lib/db';
 
+// Returns the profile Google vouches for, or null if the token is not valid for this app.
+// The profile is never taken from the request body.
+async function verifyGoogleProfile({ credential, accessToken }) {
+  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  if (!clientId) throw new Error('NEXT_PUBLIC_GOOGLE_CLIENT_ID is not set');
+
+  const client = new OAuth2Client(clientId);
+  let profile;
+
+  try {
+    if (typeof credential === 'string' && credential) {
+      // ID token (signup page)
+      const ticket = await client.verifyIdToken({ idToken: credential, audience: clientId });
+      profile = ticket.getPayload();
+    } else if (typeof accessToken === 'string' && accessToken) {
+      // Access token (login page): it must have been issued to this app
+      const info = await client.getTokenInfo(accessToken);
+      if (info.aud !== clientId) return null;
+
+      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) return null;
+      profile = await res.json();
+    }
+  } catch (err) {
+    console.warn('Google token verification failed:', err.message);
+    return null;
+  }
+
+  if (!profile?.sub || !profile.email || String(profile.email_verified) !== 'true') return null;
+
+  return {
+    googleId: profile.sub,
+    email: profile.email.toLowerCase(),
+    name: profile.name,
+    picture: profile.picture,
+  };
+}
+
 export async function POST(req) {
   try {
-    await connectDB();
-    
-    const body = await req.json();
-    console.log("📧 Google login attempt:", body.email);
+    const profile = await verifyGoogleProfile(await req.json());
 
-    // Find user by email OR googleId
-    let user = await User.findOne({ 
-      $or: [
-        { email: body.email },
-        { googleId: body.googleId }
-      ]
-    });
+    if (!profile) {
+      return NextResponse.json({ message: 'Google sign-in failed' }, { status: 401 });
+    }
+
+    await connectDB();
+
+    // Prefer the Google account ID, then fall back to the verified email
+    let user =
+      (await User.findOne({ googleId: profile.googleId })) ||
+      (await User.findOne({ email: profile.email }));
 
     if (user) {
       // Update existing user with Google info if missing
       if (!user.googleId) {
-        user.googleId = body.googleId;
-        user.picture = body.picture;
+        user.googleId = profile.googleId;
+        user.picture = profile.picture;
         user.fromGoogle = true;
         user.isVerified = true;
         await user.save();
@@ -30,7 +71,7 @@ export async function POST(req) {
       }
     } else {
       // Create new Google user
-      const username = body.email.split('@')[0].toLowerCase();
+      const username = profile.email.split('@')[0].toLowerCase();
       let finalUsername = username;
       let counter = 1;
       
@@ -39,19 +80,18 @@ export async function POST(req) {
         counter++;
       }
 
-      const nameParts = (body.name || '').split(' ');
+      const nameParts = (profile.name || '').split(' ');
       
       user = new User({
         username: finalUsername,
-        email: body.email,
+        email: profile.email,
         firstName: nameParts[0] || 'User',
         lastName: nameParts.slice(1).join(' ') || '',
-        picture: body.picture,
-        googleId: body.googleId,
+        picture: profile.picture,
+        googleId: profile.googleId,
         fromGoogle: true,
         isVerified: true,
-        isActive: true,
-        password: Math.random().toString(36).slice(-8)
+        isActive: true
       });
 
       await user.save();
@@ -81,7 +121,7 @@ export async function POST(req) {
   } catch (err) {
     console.error("❌ Google auth error:", err);
     return NextResponse.json({ 
-      message: err.message
+      message: 'Google sign-in failed'
     }, { status: 500 });
   }
 }

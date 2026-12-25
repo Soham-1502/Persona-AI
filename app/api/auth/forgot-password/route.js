@@ -1,14 +1,18 @@
 import { NextResponse } from "next/server";
 import { User } from "@/models/User";
 import nodemailer from "nodemailer";
+import { randomInt } from "node:crypto";
 import connectDB from "@/lib/db";
+
+// With 5 guesses per code, this allows at most 25 guesses per account per hour
+const MAX_CODES_PER_HOUR = 5;
 
 export async function POST(req) {
   try {
     await connectDB();
     const { email } = await req.json();
 
-    if (!email) {
+    if (typeof email !== "string" || !email) {
       return NextResponse.json({ message: "Email is required" }, { status: 400 });
     }
 
@@ -21,10 +25,34 @@ export async function POST(req) {
       return NextResponse.json({ message: "This account uses Google Sign-In" }, { status: 400 });
     }
 
-    const otp = String(Math.floor(100000 + Math.random() * 900000));
-    user.resetOTP = otp;
-    user.resetOTPExpiry = Date.now() + 10 * 60 * 1000;
-    await user.save();
+    const otp = String(randomInt(100000, 1000000));
+    const now = Date.now();
+    const code = { resetOTP: otp, resetOTPExpiry: now + 10 * 60 * 1000, resetOTPAttempts: 0 };
+
+    // Conditional updates, so concurrent requests cannot get past the limit.
+    // First try to open a new one-hour window, then to use a slot in the current one.
+    let update = await User.updateOne(
+      {
+        _id: user._id,
+        $or: [
+          { resetOTPWindowStart: null },
+          { resetOTPWindowStart: { $lte: now - 60 * 60 * 1000 } },
+        ],
+      },
+      { $set: { ...code, resetOTPWindowStart: now, resetOTPSendCount: 1 } },
+    );
+    if (!update.matchedCount) {
+      update = await User.updateOne(
+        { _id: user._id, resetOTPSendCount: { $lt: MAX_CODES_PER_HOUR } },
+        { $set: code, $inc: { resetOTPSendCount: 1 } },
+      );
+    }
+    if (!update.matchedCount) {
+      return NextResponse.json(
+        { message: "Too many reset codes requested. Please try again in an hour." },
+        { status: 429 },
+      );
+    }
 
     const transporter = nodemailer.createTransport({
       host: "smtp.gmail.com",
