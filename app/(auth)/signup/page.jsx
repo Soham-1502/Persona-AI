@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import SignUpForm from './signup-form';
 import { GoogleLogin } from '@react-oauth/google';
-import { jwtDecode } from 'jwt-decode';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -23,17 +22,10 @@ export default function SignUpPage() {
 
   const handleGoogleSignup = async (credentialResponse) => {
     try {
-      const decoded = jwtDecode(credentialResponse.credential);
-
       const res = await fetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: decoded.email,
-          name: decoded.name,
-          picture: decoded.picture,
-          googleId: decoded.sub,
-        }),
+        body: JSON.stringify({ credential: credentialResponse.credential }),
       });
 
       const responseData = await res.json();

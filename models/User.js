@@ -139,6 +139,9 @@ const userSchema = new mongoose.Schema({
   resetPasswordExpires: { type: Date },
   resetOTP: { type: String },
   resetOTPExpiry: { type: Date },
+  resetOTPAttempts: { type: Number, default: 0 },
+  resetOTPSendCount: { type: Number, default: 0 },
+  resetOTPWindowStart: { type: Date },
 
   // Timestamps
   createdAt: {
@@ -169,8 +172,8 @@ userSchema.pre("save", async function () {
   // Update timestamp
   this.updatedAt = new Date();
 
-  // Hash password if it's modified and not from Google
-  if (!this.isModified("password") || this.fromGoogle) return;
+  // Always hash a new password, including on accounts linked to Google
+  if (!this.isModified("password") || !this.password) return;
 
   try {
     const salt = await bcrypt.genSalt(12);
@@ -182,7 +185,7 @@ userSchema.pre("save", async function () {
 
 // ✅ Method to compare passwords
 userSchema.methods.comparePassword = async function (candidatePassword) {
-  if (this.fromGoogle) return false; // Google users don't have passwords
+  if (!this.password) return false; // Google-only accounts have no password
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
