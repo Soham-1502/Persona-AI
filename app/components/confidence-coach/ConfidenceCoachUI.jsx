@@ -1104,6 +1104,11 @@ export function ConfidenceCoachUI() {
 
                                     <button
                                         onClick={() => {
+                                            if (urlSessionId) {
+                                                // This was a review: leave it, so the camera starts for a new session
+                                                window.location.href = '/confidence-coach';
+                                                return;
+                                            }
                                             setSessionStatus('idle');
                                             setFinalScore(null);
                                             setAiFeedback([]);

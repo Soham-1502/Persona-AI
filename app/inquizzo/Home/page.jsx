@@ -20,14 +20,14 @@ const ShowcaseSection = () => {
     {
       title: "Quiz Game",
       subtitle: "Challenge Your Mind",
-      img: "https://img.freepik.com/free-vector/purple-background-with-quiz-word-colorful-people_52683-126.jpg?t=st=1753267959~exp=1753271559~hmac=ac1f06df21d513125e1acbef9a01e6f987f382258a6ce986fbf20fbeb261f323&w=996",
+      img: "/images/tab-image/inquizzo.jpeg",
       link: "/inquizzo/Quiz",
     },
     {
       title: "MCQ Practice",
       subtitle: "Test Your Knowledge",
-      img: "https://img.freepik.com/free-vector/flat-university-concept-background_23-2148189717.jpg?t=st=1753268087~exp=1753271687~hmac=8f99379caf53d56b195ca1bf8bd74a255f5bb9068824c75bc42b3c3a1f958a6b&w=996",
-      link: "/Mcq",
+      img: "/images/tab-image/microlearning.jpeg",
+      link: "/micro-learning",
     },
     {
       title: "Coming Soon",

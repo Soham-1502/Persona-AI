@@ -55,17 +55,14 @@ function ArticulationResultsContent() {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      // Load data from localStorage (saved by articulation-round page)
-      const savedData = localStorage.getItem('articulationResult');
+      // Load data from sessionStorage (saved by articulation-round page)
+      const savedData = sessionStorage.getItem('articulationResult');
 
       if (savedData) {
         try {
           const parsed = JSON.parse(savedData);
           setAnalysisData(parsed.analysis);
           setUserText(parsed.userText || "");
-
-          // Optional: clean up after loading to avoid stale data
-          localStorage.removeItem('articulationResult');
         } catch (err) {
           console.error("Failed to parse saved articulation result:", err);
         }

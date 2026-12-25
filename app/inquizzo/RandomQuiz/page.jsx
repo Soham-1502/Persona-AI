@@ -406,7 +406,7 @@ const QuizInner = () => {
         answers_map: [...chatHistory, resultData],
         questions_answered: questionsAnswered + 1,
       });
-      await saveActiveSession();
+      await syncActiveSession(newIdx, resultData);
       if (newIdx >= SESSION_LENGTH) { setShowSessionEnd(true); clearSession(); }
       return;
     }
@@ -437,7 +437,7 @@ const QuizInner = () => {
         session_score: sessionScore + (gainedScore > 0 ? gainedScore : 0),
       });
 
-      await saveActiveSession();
+      await syncActiveSession(newIdx, resultData);
       if (newIdx >= SESSION_LENGTH) { setShowSessionEnd(true); clearSession(); }
     } catch { setFeedback("Something went wrong during evaluation."); setShowResult(true); }
     finally { setIsAnswering(false); }
@@ -555,7 +555,7 @@ const QuizInner = () => {
       answers_map: [...chatHistory, timeoutResult],
       questions_answered: questionsAnswered + 1,
     });
-    await saveActiveSession();
+    await syncActiveSession(newIdx, timeoutResult);
 
     if (newIdx >= SESSION_LENGTH) {
       setShowSessionEnd(true);
@@ -625,13 +625,25 @@ const QuizInner = () => {
     }
   };
 
+  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
+  const syncActiveSession = (answered, result) =>
+    answered >= SESSION_LENGTH
+      ? deleteActiveSession()
+      : saveActiveSession({
+        questionsAnswered: answered,
+        correctCount: correctCount + (result.isCorrect ? 1 : 0),
+        totalScore: score + (result.score || 0),
+        chatHistory: [...chatHistory, result].slice(-5),
+      });
+
   const loadActiveSession = async () => {
     try {
       const token = getAuthToken();
       if (!token) return false;
 
       const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
-      if (data?.session) {
+      // A session with a domain belongs to the subject quiz
+      if (data?.session && !data.session.config?.domain) {
         const s = data.session;
         sessionIdRef.current = s.sessionId;
         setQuestionsAnswered(s.questionsAnswered);
@@ -706,34 +718,13 @@ const QuizInner = () => {
         saveSession({ questions: allQuestionsRef.current });
       } else throw new Error("Invalid data");
     } catch (err) {
-      console.warn("API failed or timed out. Initiating fallback...", err);
-      try {
-        const response = await fetch(`/fallback_${actualDifficulty}.json`);
-        if (!response.ok) throw new Error("Failed to load fallback JSON");
-        const fallbackQuestions = await response.json();
-
-        // 1. Get unseen questions
-        const unseen = fallbackQuestions.filter(q => !seenQuestionsRef.current.includes(q.question));
-
-        // 2. Pick a random question
-        const pool = unseen.length > 0 ? unseen : fallbackQuestions;
-        const randomQ = pool[Math.floor(Math.random() * pool.length)];
-
-        setError("Connection issue. Using emergency offline question bank.");
-        setQuestionId(null);
-        setCurrentQuestion(randomQ.question);
-        setCorrectAnswer(randomQ.answer);
-
-        saveSeenQuestion(randomQ.question);
-        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsAnswering(false);
-        questionStartTimeRef.current = Date.now();
-      } catch (fallbackErr) {
-        console.error("Fallback also failed:", fallbackErr);
-        setError("Critical Error: Unable to load any questions.");
-        setQuestionId(null);
-        setCurrentQuestion("What is the capital of India?");
-        setCorrectAnswer("New Delhi");
-      }
+      // The server already falls back to stored questions, so this means it could not be reached
+      // or refused the request. Show why, with the Retry button, instead of a made-up question.
+      console.warn("Could not get a question:", err);
+      setError(err.name === "AbortError" || err instanceof TypeError
+        ? "Can't reach the server. Check your connection and try again."
+        : err.message);
+      setQuestionId(null); setCurrentQuestion(""); setCorrectAnswer("");
     }
     finally { setIsLoading(false); }
   };

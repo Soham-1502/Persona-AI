@@ -594,41 +594,13 @@ const QuizDomainSelectionInner = () => {
         saveSession({ questions: allQuestionsRef.current });
       }
     } catch (err) {
-      console.warn("API failed or timed out. Initiating fallback...", err);
-      try {
-        const response = await fetch(`/fallback_${actualDifficulty}.json`);
-        if (!response.ok) throw new Error("Failed to load fallback JSON");
-        const fallbackQuestions = await response.json();
-
-        // 1. Try to filter by domain/topic strictly, and exclude seen
-        let unseen = fallbackQuestions.filter(q =>
-          !seenQuestionsRef.current.includes(q.question) &&
-          q.domain.toLowerCase() === domain.toLowerCase()
-        );
-
-        // 2. If no domain match, just get random unseen of this difficulty
-        if (unseen.length === 0) {
-          unseen = fallbackQuestions.filter(q => !seenQuestionsRef.current.includes(q.question));
-        }
-
-        const pool = unseen.length > 0 ? unseen : fallbackQuestions;
-        const randomQ = pool[Math.floor(Math.random() * pool.length)];
-
-        setError("Connection issue. Using offline question bank.");
-        setCurrentQuestion(randomQ.question);
-        setCorrectAnswer(randomQ.answer);
-        currentQuestionRef.current = { question: randomQ.question, answer: randomQ.answer };
-
-        saveSeenQuestion(randomQ.question);
-        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false);
-        questionStartTimeRef.current = Date.now();
-      } catch (fallbackErr) {
-        console.error("Fallback failed:", fallbackErr);
-        setError("Critical Error: Unable to load any questions.");
-        setCurrentQuestion("What represents the fundamental unit of life?");
-        setCorrectAnswer("The Cell");
-        currentQuestionRef.current = { question: "What represents the fundamental unit of life?", answer: "The Cell" };
-      }
+      // The server already falls back to stored questions, so this means it could not be reached
+      // or refused the request. Show why, with the Retry button, instead of a made-up question.
+      console.warn("Could not get a question:", err);
+      setError(err.name === "AbortError" || err instanceof TypeError
+        ? "Can't reach the server. Check your connection and try again."
+        : err.message);
+      setCurrentQuestion(""); setCorrectAnswer(""); currentQuestionRef.current = { question: "", answer: "" };
     }
     finally { setIsLoading(false); }
   };
@@ -771,6 +743,17 @@ const QuizDomainSelectionInner = () => {
     }
   };
 
+  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
+  const syncActiveSession = (answered, result) =>
+    answered >= SESSION_LENGTH
+      ? deleteActiveSession()
+      : saveActiveSession({
+        questionsAnswered: answered,
+        correctCount: correctCount + (result.isCorrect ? 1 : 0),
+        totalScore: score + (result.isCorrect ? result.score || 0 : 0),
+        chatHistory: [...chatHistory, result].slice(-5),
+      });
+
   const loadActiveSession = async () => {
     try {
       const token = getAuthToken();
@@ -779,6 +762,13 @@ const QuizDomainSelectionInner = () => {
       const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
       if (data?.session) {
         const s = data.session;
+        const { domain, category, subCategory, topic } = s.config || {};
+        if (!domain) {
+          router.replace('/inquizzo/RandomQuiz?resume=true');
+          return true;
+        }
+        // The saved topic may no longer exist
+        if (!QUIZ_STRUCTURE[domain]?.categories[category]?.subCategories[subCategory]?.topics[topic]) return false;
         sessionIdRef.current = s.sessionId;
         setQuestionsAnswered(s.questionsAnswered);
         setCorrectCount(s.correctCount);
@@ -842,7 +832,6 @@ const QuizDomainSelectionInner = () => {
         setSessionScore((p) => p + gained);
         setCorrectCount((p) => p + 1);
       }
-      await saveActiveSession();
       const newCount = sessionQCount + 1; setSessionQCount(newCount); setQuestionsAnswered((p) => p + 1);
       const resultData = { question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: result.correctAnswer, isCorrect: result.isCorrect, feedback: result.explanation || result.feedback, score: gained };
       setChatHistory((p) => [...p, resultData]);
@@ -861,8 +850,8 @@ const QuizDomainSelectionInner = () => {
         setShowSessionEnd(true);
         clearSession();
         stopListening(true); // CRITICAL: Stop mic immediately when session ends
-        await deleteActiveSession();
       }
+      await syncActiveSession(newCount, resultData);
     } catch { setError("Failed to check answer. Please try again."); }
     finally { setIsAnswering(false); }
   };
@@ -901,9 +890,8 @@ const QuizDomainSelectionInner = () => {
       setShowSessionEnd(true);
       clearSession();
       stopListening(true); // CRITICAL: Stop mic on timeout session end
-      deleteActiveSession();
     }
-    else await saveActiveSession();
+    await syncActiveSession(newCount, timeoutResult);
   };
   const nextQuestion = (diffOverride = null) => {
     isTransitioningRef.current = true;

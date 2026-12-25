@@ -265,7 +265,8 @@ export const GET = route(async (request) => {
                 activeSession: activeSession ? {
                     id: activeSession._id,
                     sessionId: activeSession.sessionId || activeSession._id,
-                    title: activeSession.title || (activeSession.moduleId === 'microLearning' ? 'Micro-Learning' : 'In-Progress Challenge'),
+                    title: activeSession.title || (activeSession.moduleId === 'microLearning' ? 'Micro-Learning' : activeSession.config?.domain ? 'Subject Quiz' : 'Random Quiz'),
+                    isRandom: !activeSession.config?.domain,
                     progress: activeSession.questionsAnswered || 0,
                     startTime: activeSession.startTime,
                     moduleId: activeSession.moduleId || 'inquizzo',

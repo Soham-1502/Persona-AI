@@ -100,12 +100,29 @@ export default function VideoPlayerPage() {
     isLight: isLight
   };
 
+  // Shown with a retry button when the transcript or the questions could not be made
+  const [quizError, setQuizError] = useState('');
+
+  const retryQuiz = () => {
+    // The timer below starts the failed step again within five seconds
+    setQuizError('');
+    if (transcriptStatus === 'error') {
+      hasTriggeredGladia.current = false;
+      setTranscriptStatus('not_started');
+    }
+    if (mcqStatus === 'error') {
+      hasSentToMCQ.current = false;
+      setMcqStatus('not_started');
+    }
+  };
+
   // Reset everything on video change
   useEffect(() => {
     hasTriggeredGladia.current = false;
     hasSentToMCQ.current = false;
     setTranscriptStatus('not_started');
     setMcqStatus('not_started');
+    setQuizError('');
   }, [videoId]);
 
   // Progress checking + Gladia + auto-MCQ
@@ -141,9 +158,8 @@ export default function VideoPlayerPage() {
                 body: JSON.stringify({ videoId }),
               });
 
-              if (!response.ok) throw new Error(`Transcript fetch failed: ${response.status}`);
-
               const data = await response.json();
+              if (!response.ok) throw new Error(data.message);
               if (data.transcript) {
                 localStorage.setItem(`transcript_${videoId}`, data.transcript);
                 setTranscriptStatus('ready');
@@ -153,6 +169,7 @@ export default function VideoPlayerPage() {
               }
             } catch (err) {
               console.error("Transcript error:", err);
+              setQuizError(err.message);
               setTranscriptStatus('error');
             }
           }
@@ -174,11 +191,11 @@ export default function VideoPlayerPage() {
                 setMcqStatus('ready');
                 console.log("MCQs generated and cached");
               } else {
-                console.error("MCQ fail:", mcqResponse.status);
-                setMcqStatus('error');
+                throw new Error((await mcqResponse.json()).message);
               }
             } catch (err) {
               console.error("MCQ generation error:", err);
+              setQuizError(err.message);
               setMcqStatus('error');
             }
           }
@@ -515,6 +532,18 @@ export default function VideoPlayerPage() {
                 }}>
                    <Loader2 size={16} strokeWidth={2.5} className="animate-spin" />
                   <span>Transcript Ready. Generating Questions...</span>
+                </div>
+              )}
+
+              {(transcriptStatus === 'error' || mcqStatus === 'error') && (
+                <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '12px', color: theme.textMuted, fontSize: '0.9rem' }}>
+                  <span>The quiz could not be prepared. {quizError}</span>
+                  <button
+                    onClick={retryQuiz}
+                    style={{ padding: '6px 16px', borderRadius: '999px', border: `1px solid ${theme.border}`, color: theme.accent, fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    Try again
+                  </button>
                 </div>
               )}
 

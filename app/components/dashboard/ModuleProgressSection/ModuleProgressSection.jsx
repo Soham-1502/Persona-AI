@@ -38,6 +38,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
             setLocalActive({
               sessionId: s.session_id || 'local',
               title: s.quiz_id === 'random' ? 'Random Quiz' : (s.topic || 'Subject Quiz'),
+              isRandom: s.quiz_id === 'random',
               progress: progress,
               moduleId: 'inquizzo'
             });
@@ -119,6 +120,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
             isVirtual: true,
             type: 'continue',
             sessionId: activeSess.sessionId || 'active',
+            isRandom: activeSess.isRandom,
             moduleId: 'inquizzo',
           });
         }

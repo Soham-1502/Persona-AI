@@ -1,13 +1,12 @@
 // This is in app/components/dashboard/Reminder/RemindersList.jsx
 
 import ReminderRow from "./ReminderRow";
+import { matchesFilter } from "./reminderStatus";
 import { Inbox, FilterX } from "lucide-react";
 
 export default function RemindersList({ selectedFilter, remindersData, onToggle, onReminderUpdated, handleReminderDeleted }) {
 
-    const filteredReminders = selectedFilter === 'all'
-        ? remindersData
-        : remindersData.filter((reminder) => reminder.status === selectedFilter);
+    const filteredReminders = remindersData.filter((reminder) => matchesFilter(reminder, selectedFilter));
 
     // No reminders at all
     if (remindersData.length === 0) {

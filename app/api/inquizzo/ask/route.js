@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { withGeminiFallback } from "@/lib/gemini-keys";
 import { readJson, requireUser, route, text } from "@/lib/api";
 import { runGroqAction } from "@/lib/ai-handler";
+import { bankQuestion } from "@/lib/question-bank";
 import FallbackQuestion from "@/models/FallbackQuestion";
 import QuizQuestion from "@/models/QuizQuestion";
 
@@ -35,14 +36,6 @@ function extractJSON(text) {
 }
 
 const LEVELS = ["easy", "medium", "hard"];
-
-const STATIC_POOL = [
-  { question: "What is the capital of France?", answer: "Paris" },
-  { question: "Who developed the theory of relativity?", answer: "Albert Einstein" },
-  { question: "What is the largest planet in our solar system?", answer: "Jupiter" },
-  { question: "Which element has the chemical symbol 'O'?", answer: "Oxygen" },
-  { question: "What is the power house of the cell?", answer: "Mitochondria" },
-];
 
 export const POST = route(async (req) => {
   const user = await requireUser(req, { name: "ask", limit: 200 });
@@ -161,7 +154,8 @@ ${avoidClause}`;
       { $match: { difficulty } },
       { $sample: { size: 1 } },
     ]).catch(() => []);
-    return stored?.question && stored?.answer
-      ? { question: stored.question, answer: stored.answer }
-      : STATIC_POOL[Math.floor(Math.random() * STATIC_POOL.length)];
+    if (stored?.question && stored?.answer) return { question: stored.question, answer: stored.answer };
+
+    const { question, answer } = bankQuestion(selectedTopic, difficulty, seenQuestions);
+    return { question, answer };
 }

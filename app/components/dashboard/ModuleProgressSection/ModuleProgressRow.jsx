@@ -60,7 +60,7 @@ export default function ModuleProgressRow({ submodule, parentModule }) {
           return;
         }
 
-        const route = submodule.name.toLowerCase().includes('random')
+        const route = submodule.isRandom
           ? '/inquizzo/RandomQuiz?resume=true&sessionId=' + submodule.sessionId
           : '/inquizzo/QuizDomainSelection?resume=true&sessionId=' + submodule.sessionId;
         window.location.href = route;
@@ -71,8 +71,7 @@ export default function ModuleProgressRow({ submodule, parentModule }) {
         }
 
         if (submodule.moduleId === 'confidenceCoach') {
-          // Future enhancement: Route to a specific results page if created
-          window.location.href = '/confidence-coach';
+          window.location.href = '/confidence-coach?sessionId=' + encodeURIComponent(submodule.sessionId);
           return;
         }
 

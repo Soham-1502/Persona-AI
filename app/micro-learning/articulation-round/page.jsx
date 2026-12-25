@@ -194,8 +194,8 @@ export default function ArticulationRound() {
       const data = await res.json();
 
       if (data.success) {
-        // Store analysis + user text for the results page (REQUIRED for /articulation-results page to show data)
-        localStorage.setItem('articulationResult', JSON.stringify({
+        // For the results page. sessionStorage survives a refresh but ends with this tab.
+        sessionStorage.setItem('articulationResult', JSON.stringify({
           analysis: data.analysis,
           userText: text
         }));
