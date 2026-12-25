@@ -5,6 +5,17 @@ import { sendPush } from "@/lib/push";
 import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
 
+const dueBefore = (now) => ({
+  date: { $lte: now },
+  status: "pending",
+  isDeleted: false,
+  notifiedAt: null, // a delivered reminder that was un-ticked stays quiet
+});
+
+export async function hasDueReminders(userId) {
+  return Boolean(await Reminder.exists({ userId, ...dueBefore(new Date()) }));
+}
+
 /**
  * Delivers due reminders, for one user or for everyone.
  * Each reminder is claimed before it is sent, so two runs at the same time never send it twice.
@@ -20,10 +31,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       {
         ...(userId && { userId }),
         ...(failed.length && { _id: { $nin: failed } }),
-        date: { $lte: now },
-        status: "pending",
-        isDeleted: false,
-        notifiedAt: null, // a delivered reminder that was un-ticked stays quiet
+        ...dueBefore(now),
       },
       { $set: { status: "completed", completedAt: now, notifiedAt: now } },
       { sort: { date: 1 }, returnDocument: "after" },

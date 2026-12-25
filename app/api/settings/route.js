@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, readJson, requireUser, route } from "@/lib/api";
+import { authenticateAndRead } from "@/lib/auth";
 import User from "@/models/User";
 
 const SETTINGS = ["reminderEmails", "accountEmails", "push", "publicProfile", "analytics"];
@@ -11,8 +12,8 @@ const view = (user) => ({
 });
 
 export const GET = route(async (req) => {
-  const { _id } = await requireUser(req);
-  const user = await User.findById(_id); // with the password, which requireUser leaves out
+  // With the password, which the login check leaves out
+  const [, user] = await authenticateAndRead(req, async (userId) => User.findById(userId));
   return NextResponse.json({ ...view(user), hasPassword: user.hasPassword() });
 });
 

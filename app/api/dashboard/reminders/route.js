@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { readJson, requireUser, route } from "@/lib/api";
+import { authenticateAndRead } from "@/lib/auth";
 import { createReminder, getUserReminders } from "@/services/reminders/reminder.service";
 import { reminderFields } from "@/services/reminders/reminderFields";
 
@@ -12,6 +13,6 @@ export const POST = route(async (req) => {
 
 // Get all reminders for the authenticated user
 export const GET = route(async (req) => {
-  const user = await requireUser(req);
-  return NextResponse.json({ success: true, data: await getUserReminders(user._id) });
+  const [, reminders] = await authenticateAndRead(req, getUserReminders);
+  return NextResponse.json({ success: true, data: reminders });
 });

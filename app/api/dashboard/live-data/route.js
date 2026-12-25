@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireUser, route } from "@/lib/api";
+import { route } from "@/lib/api";
+import { authenticateAndRead } from "@/lib/auth";
 import { dayOf, getStreak, startOfDay } from "@/lib/activity";
 import UserAttempt from "@/models/UserAttempt";
 import ActiveQuizSession from "@/models/ActiveQuizSession";
@@ -30,7 +31,6 @@ const score = (sessions) => {
 };
 
 export const GET = route(async (request) => {
-        const user = await requireUser(request);
         const range = new URL(request.url).searchParams.get('range') || 'last7';
 
         // The current period ends now. The previous one has the same length and ends where it starts.
@@ -39,11 +39,18 @@ export const GET = route(async (request) => {
         const prevEnd = currentStart;
         const prevStart = startOfDay(2 * days - 1);
 
-        const userId = user._id;
-        const baseFilter = { userId };
+        // --- Robust Statistics Aggregation (Range source of truth matching InQuizzo page) ---
+        let statsStart = new Date();
+        if (range === 'today') {
+            statsStart.setHours(statsStart.getHours() - 24);
+        } else if (range === 'last30') {
+            statsStart.setDate(statsStart.getDate() - 30);
+        } else {
+            statsStart.setDate(statsStart.getDate() - 7);
+        }
 
         // --- Fetch all queries in parallel ---
-        const [
+        const [user, [
             currentAttemptsRaw,
             previousAttemptsRaw,
             activeSession,
@@ -52,62 +59,87 @@ export const GET = route(async (request) => {
             previousMentorSessionsRaw,
             confidenceCoachSessionsRaw,
             previousCoachSessionsRaw,
-            streak
-        ] = await Promise.all([
-            // Current period attempts
-            UserAttempt.find({ ...baseFilter, ...buildDateFilter(currentStart) })
-                .select('_id timestamp gameType isCorrect timeTaken sessionId moduleId')
-                .sort({ timestamp: -1 })
-                .lean(),
+            streak,
+            statsAgg
+        ]] = await authenticateAndRead(request, (userId) => {
+            const baseFilter = { userId };
+            return Promise.all([
+                // Current period attempts
+                UserAttempt.find({ ...baseFilter, ...buildDateFilter(currentStart) })
+                    .select('_id timestamp gameType isCorrect timeTaken sessionId moduleId')
+                    .sort({ timestamp: -1 })
+                    .lean(),
 
-            // Previous period attempts
-            UserAttempt.find({ ...baseFilter, ...buildPrevDateFilter(prevStart, prevEnd) })
-                .select('_id timestamp gameType isCorrect timeTaken sessionId moduleId')
-                .sort({ timestamp: -1 })
-                .lean(),
+                // Previous period attempts
+                UserAttempt.find({ ...baseFilter, ...buildPrevDateFilter(prevStart, prevEnd) })
+                    .select('_id timestamp gameType isCorrect timeTaken sessionId moduleId')
+                    .sort({ timestamp: -1 })
+                    .lean(),
 
-            // Active session (if any)
-            ActiveQuizSession.findOne({ userId }).lean(),
+                // Active session (if any)
+                ActiveQuizSession.findOne({ userId }).lean(),
 
-            UserAttempt.aggregate([
-                { $match: baseFilter },
-                {
-                    $facet: {
-                        sessionData: [
-                            {
-                                $group: {
-                                    _id: '$sessionId',
-                                    sessionCorrect: { $sum: { $cond: ['$isCorrect', 1, 0] } },
-                                    sessionCount: { $sum: 1 },
-                                    lastTimestamp: { $max: '$timestamp' },
-                                    moduleId: { $first: '$moduleId' }
-                                }
-                            },
-                            { $sort: { lastTimestamp: -1 } },
-                            { $limit: 1 }
-                        ]
+                UserAttempt.aggregate([
+                    { $match: baseFilter },
+                    {
+                        $facet: {
+                            sessionData: [
+                                {
+                                    $group: {
+                                        _id: '$sessionId',
+                                        sessionCorrect: { $sum: { $cond: ['$isCorrect', 1, 0] } },
+                                        sessionCount: { $sum: 1 },
+                                        lastTimestamp: { $max: '$timestamp' },
+                                        moduleId: { $first: '$moduleId' }
+                                    }
+                                },
+                                { $sort: { lastTimestamp: -1 } },
+                                { $limit: 1 }
+                            ]
+                        }
                     }
-                }
-            ]),
+                ]),
 
-            // Current Social Mentor sessions
-            ChatSession.find({ ...baseFilter, ...buildChatDateFilter(currentStart) })
-                .select('_id updatedAt sessionId')
-                .lean(),
+                // Current Social Mentor sessions
+                ChatSession.find({ ...baseFilter, ...buildChatDateFilter(currentStart) })
+                    .select('_id updatedAt sessionId')
+                    .lean(),
 
-            // Previous Social Mentor sessions
-            ChatSession.find({ ...baseFilter, ...buildChatPrevDateFilter(prevStart, prevEnd) })
-                .select('_id updatedAt sessionId')
-                .lean(),
+                // Previous Social Mentor sessions
+                ChatSession.find({ ...baseFilter, ...buildChatPrevDateFilter(prevStart, prevEnd) })
+                    .select('_id updatedAt sessionId')
+                    .lean(),
                 
-            // All Confidence Coach Sessions in range
-            ConfidenceCoachSession.find({ userId, completedAt: { $gte: currentStart } }).sort({ completedAt: -1 }).lean(),
+                // All Confidence Coach Sessions in range
+                ConfidenceCoachSession.find({ userId, completedAt: { $gte: currentStart } }).sort({ completedAt: -1 }).lean(),
 
-            // Previous Confidence Coach sessions
-            ConfidenceCoachSession.find({ userId, completedAt: { $gte: prevStart, $lt: prevEnd } }).lean(),
+                // Previous Confidence Coach sessions
+                ConfidenceCoachSession.find({ userId, completedAt: { $gte: prevStart, $lt: prevEnd } }).lean(),
 
-            getStreak(userId),
-        ]);
+                getStreak(userId),
+
+                UserAttempt.aggregate([
+                    { $match: { userId: userId, moduleId: 'inQuizzo', timestamp: { $gte: statsStart } } },
+                    {
+                        $group: {
+                            _id: "$sessionId",
+                            sessionScore: { $sum: "$score" },
+                            sessionCorrect: { $sum: { $cond: ["$isCorrect", 1, 0] } },
+                            sessionCount: { $sum: 1 }
+                        }
+                    },
+                    {
+                        $group: {
+                            _id: null,
+                            count: { $sum: "$sessionCount" },
+                            correct: { $sum: "$sessionCorrect" },
+                            totalScore: { $sum: "$sessionScore" },
+                            totalSessions: { $sum: 1 }
+                        }
+                    }
+                ]),
+            ]);
+        });
 
         const mapAttempt = (a) => ({
             ...a,
@@ -173,37 +205,6 @@ export const GET = route(async (request) => {
         // null means there is nothing to score yet
         const confidenceScore = score(currentSessions);
         const prevConfidenceScore = score(previousSessions);
-
-        // --- Robust Statistics Aggregation (Range source of truth matching InQuizzo page) ---
-        let statsStart = new Date();
-        if (range === 'today') {
-            statsStart.setHours(statsStart.getHours() - 24);
-        } else if (range === 'last30') {
-            statsStart.setDate(statsStart.getDate() - 30);
-        } else {
-            statsStart.setDate(statsStart.getDate() - 7);
-        }
-
-        const statsAgg = await UserAttempt.aggregate([
-            { $match: { userId: user._id, moduleId: 'inQuizzo', timestamp: { $gte: statsStart } } },
-            {
-                $group: {
-                    _id: "$sessionId",
-                    sessionScore: { $sum: "$score" },
-                    sessionCorrect: { $sum: { $cond: ["$isCorrect", 1, 0] } },
-                    sessionCount: { $sum: 1 }
-                }
-            },
-            {
-                $group: {
-                    _id: null,
-                    count: { $sum: "$sessionCount" },
-                    correct: { $sum: "$sessionCorrect" },
-                    totalScore: { $sum: "$sessionScore" },
-                    totalSessions: { $sum: 1 }
-                }
-            }
-        ]);
 
         const rangeData = statsAgg[0] || { count: 0, correct: 0, totalScore: 0, totalSessions: 0 };
         const rangeCount = rangeData.count;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { test } from "node:test";
-import { aiRequests, api, load, newUser, setAiReply, together } from "./helpers/app.mjs";
+import { aiRequests, api, load, newUser, setAiReply, together, User } from "./helpers/app.mjs";
 
 // Routes that work without a login. Everything else must refuse guests.
 const FOR_GUESTS = [
@@ -26,6 +26,21 @@ test("every other route refuses guests and bad logins", async () => {
     }
   }
   assert.equal(aiRequests.length, 0);
+});
+
+test("the routes that read while the login is checked give nothing to a login that was ended", async () => {
+  const routes = ["notifications", "settings", "dashboard/insights", "dashboard/live-data", "dashboard/reminders"];
+  const { token, id } = await newUser();
+  for (const path of routes) assert.equal((await api("GET", path, { token })).status, 200, path);
+
+  for (const change of [{ $inc: { tokenVersion: 1 } }, { $set: { tokenVersion: 0, isActive: false } }]) {
+    await User.updateOne({ _id: id }, change);
+    for (const path of routes) {
+      const answer = await api("GET", path, { token });
+      assert.equal(answer.status, 401, path);
+      assert.deepEqual(Object.keys(answer).sort(), ["error", "message", "status", "success"], path);
+    }
+  }
 });
 
 test("a user's limit holds under many requests at once and doesn't affect others", async () => {

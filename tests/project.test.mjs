@@ -13,8 +13,8 @@ const sources = ["app", "lib", "models", "services"].flatMap((folder) =>
 
 test("every environment variable is explained in .env.example", () => {
   const example = read(".env.example");
-  // NODE_ENV is set by Next.js, and the price IDs belong to the hidden pricing section
-  const ignored = /^(NODE_ENV|NEXT_PUBLIC_(PLUS|PRO)_)/;
+  // NODE_ENV is set by Next.js and VERCEL by Vercel, and the price IDs belong to the hidden pricing section
+  const ignored = /^(NODE_ENV|VERCEL$|NEXT_PUBLIC_(PLUS|PRO)_)/;
   for (const file of sources) {
     for (const [, name] of read(file).matchAll(/process\.env\.([A-Z_0-9]+)/g)) {
       if (ignored.test(name)) continue;
