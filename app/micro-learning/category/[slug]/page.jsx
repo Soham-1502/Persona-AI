@@ -1,4 +1,5 @@
 "use client";
+import { authFetch } from "@/lib/auth-client";
 import { useEffect, useState, Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -49,7 +50,7 @@ function CategoryPlaylists() {
       return;
     }
 
-    fetch(`/api/micro-learning/playlists?ids=${ids}`)
+    authFetch(`/api/micro-learning/playlists?ids=${ids}`)
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         setPlaylists(Array.isArray(data) ? data : []);
@@ -228,7 +229,6 @@ const styles = {
     position: "absolute",
     bottom: 16,
     right: 16,
-    backdropFilter: "blur(12px)",
     padding: "4px 8px",
     borderRadius: "4px",
     fontSize: "10px",

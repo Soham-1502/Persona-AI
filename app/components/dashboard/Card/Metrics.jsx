@@ -27,35 +27,16 @@ export function getTotalSessionsBadge(current, previous) {
 }
 // Confidence Score Metric Card
 
-/**
- * Accepts a plain number (e.g. 78) directly from the API, or a session array
- * (falls back to delta-sum approach for backwards compatibility).
- */
-export function getConfidenceScore(scoreOrSessions) {
-    const BASE_SCORE = 70;
-    if (typeof scoreOrSessions === 'number') return scoreOrSessions;
-    if (!scoreOrSessions || !Array.isArray(scoreOrSessions)) return BASE_SCORE;
-
-    const deltaSum = scoreOrSessions.reduce(
-        (sum, session) => sum + (session.confidenceDelta || 0),
-        0
-    );
-
-    return Math.min(100, BASE_SCORE + deltaSum);
+/** The score from the API, or null when there is nothing to score yet. */
+export function getConfidenceScore(score) {
+    return score ?? null;
 }
 
-/**
- * Accepts either two plain number scores (from API) or two session arrays.
- */
-export function getConfidenceScoreBadge(currentScoreOrSessions, previousScoreOrSessions) {
-    let delta;
-    if (typeof currentScoreOrSessions === 'number' && typeof previousScoreOrSessions === 'number') {
-        delta = currentScoreOrSessions - previousScoreOrSessions;
-    } else {
-        const currentGain = (currentScoreOrSessions ?? []).reduce((sum, s) => sum + (s.confidenceDelta || 0), 0);
-        const previousGain = (previousScoreOrSessions ?? []).reduce((sum, s) => sum + (s.confidenceDelta || 0), 0);
-        delta = currentGain - previousGain;
-    }
+export function getConfidenceScoreBadge(current, previous) {
+    if (current === null) return { text: "No scored sessions yet", tone: "neutral" };
+    if (previous === null) return { text: "First scored period", tone: "neutral" };
+
+    const delta = current - previous;
     return {
         text: `${delta >= 0 ? "+" : "-"}${Math.abs(delta)}%`,
         tone: delta > 0 ? "positive" : delta < 0 ? "negative" : "neutral",

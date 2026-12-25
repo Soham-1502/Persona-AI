@@ -1,11 +1,22 @@
 import { NextResponse } from 'next/server';
+import { ApiError, readJson, requireUser, route, text, longText } from '@/lib/api';
+import { PACE_GUIDE } from '@/lib/speech-metrics';
 import { withGroqFallback } from '@/lib/groq-keys';
 
-export async function POST(req) {
-    try {
-        console.log("🤖 Received feedback generation request");
-        const body = await req.json();
-        const { metrics, scenarioType, difficulty, question, userTranscript } = body;
+export const POST = route(async (req) => {
+        await requireUser(req, { name: 'coach-feedback', limit: 40 });
+        const body = await readJson(req);
+        const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
+        const difficulty = text(body.difficulty, 'difficulty', { max: 30, required: false }) || 'Beginner';
+        const question = text(body.question, 'question', { max: 1000, required: false });
+        const userTranscript = longText(body.userTranscript, 10000);
+        if (!body.metrics || typeof body.metrics !== 'object') throw new ApiError(400, 'metrics are required');
+        const metrics = Object.fromEntries(
+            ['eyeContact', 'posture', 'emotion', 'vocalStability', 'wpm', 'fillers'].map((key) => [
+                key,
+                String(body.metrics[key] ?? 'unknown').slice(0, 30),
+            ])
+        );
 
         // Build optional content section
         const contentSection = question && userTranscript
@@ -37,8 +48,8 @@ export async function POST(req) {
                     - Speaking Pace (WPM): ${metrics.wpm}
                     - Filler Words: ${metrics.fillers}
                     ${contentSection}
-                    CRITICAL: The user has a deliberate speaking style.
-                    WPM Thresholds: < 15 EXTREMELY SLOW, 20-65 IDEAL, > 80 TOO FAST.
+                    Speaking pace guide (words per minute): ${PACE_GUIDE}
+                    Eye Contact is the share of time the user looked towards the camera.
                     Focus on substance, presence, AND content quality.
 
                     You MUST generate exactly 3 specific "Areas for Improvement". Be critical but constructive.
@@ -80,14 +91,5 @@ export async function POST(req) {
         const content = JSON.parse(rawContent);
         const feedback = content.feedback || [];
 
-        console.log("✅ Feedback generated successfully!");
         return NextResponse.json({ success: true, feedback: feedback.slice(0, 3) });
-
-    } catch (error) {
-        console.error('🛑 Fatal Error in generate-feedback route:', error);
-        return NextResponse.json(
-            { success: false, error: error.message || 'Internal Server Error' },
-            { status: 500 }
-        );
-    }
-}
+});

@@ -1,5 +1,8 @@
 "use client";
 
+import { clearLocalData } from '@/lib/auth-client';
+import { forgetThisBrowser } from '@/lib/push-client';
+import { moveOldNotesToAccount } from '@/lib/video-notes';
 import {
   Sidebar,
   SidebarHeader,
@@ -107,11 +110,8 @@ export default function AppSidebar() {
 
   const isDarkMode = resolvedTheme === "dark";
 
-  // Glassmorphism styles matching the header
   const glassStyle = {
     backgroundColor: isLight ? 'rgba(235, 230, 255, 1)' : 'rgba(10, 8, 16, 0.1)',
-    backdropFilter: 'blur(12px)',
-    WebkitBackdropFilter: 'blur(12px)',
   };
 
   // ✅ GET INITIALS FOR AVATAR FALLBACK
@@ -124,12 +124,16 @@ export default function AppSidebar() {
     return name.substring(0, 2).toUpperCase();
   };
 
-  function handleLogout() {
+  async function handleLogout() {
     setIsLoggingOut(true);
 
-    // Clear authentication data directly
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    // Needs the login, so it runs first. A few seconds at most, so logging out never hangs.
+    await Promise.race([
+      Promise.allSettled([forgetThisBrowser(), moveOldNotesToAccount()]),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
+
+    clearLocalData();
 
     // Show success message
     toast.success('Logged out successfully');
@@ -145,7 +149,8 @@ export default function AppSidebar() {
   return (
     <Sidebar
       data-sidebar="sidebar"
-      className="h-screen"
+      // The content keeps its place and is cut off by the moving edge, so nothing jumps
+      className="h-screen overflow-hidden"
       collapsible="icon"
       style={{
         ...glassStyle,
@@ -160,9 +165,9 @@ export default function AppSidebar() {
           background: 'transparent',
         }}
       >
-        <div className="h-full flex items-center justify-between px-2 group-data-[collapsible=icon]:px-0 relative">
+        <div className="h-full flex items-center relative">
           {/* Logo + text - hides on hover ONLY when collapsed */}
-          <div className="flex items-center gap-2 overflow-hidden transition-opacity duration-300 group-data-[collapsible=icon]:group-hover/header:opacity-0 group-data-[collapsible=icon]:mx-auto">
+          <div className="flex items-center gap-2 overflow-hidden transition-opacity duration-300 group-data-[collapsible=icon]:group-hover/header:opacity-0">
             {/* Logo icon - suppress hydration warning for theme-dependent rendering */}
             <div className="w-10 h-10 rounded-xl dark:bg-background flex items-center justify-center border border-primary shrink-0 group/logo" suppressHydrationWarning>
               {mounted ? (
@@ -182,7 +187,7 @@ export default function AppSidebar() {
 
             {/* Brand text – hide when collapsed */}
             <span className={cn(
-              "text-xl font-semibold tracking-tight whitespace-nowrap group-data-[collapsible=icon]:hidden",
+              "text-xl font-semibold tracking-tight whitespace-nowrap transition-opacity duration-200 group-data-[collapsible=icon]:opacity-0",
               isLight ? "text-foreground" : "text-white"
             )}>
               Persona
@@ -194,16 +199,16 @@ export default function AppSidebar() {
           <button
             onClick={toggleSidebar}
             className={cn(
-              "w-8 h-8 flex items-center justify-center rounded-lg hover:bg-black/20 dark:hover:bg-white/10 shrink-0 cursor-pointer transition-all duration-300",
+              "absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-black/20 dark:hover:bg-white/10 cursor-pointer transition-[opacity,background-color] duration-300",
               isLight ? "text-foreground" : "text-white",
-              "group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:left-1/2 group-data-[collapsible=icon]:-translate-x-1/2 group-data-[collapsible=icon]:opacity-0 group-data-[collapsible=icon]:group-hover/header:opacity-100"
+              "group-data-[collapsible=icon]:opacity-0 group-data-[collapsible=icon]:group-hover/header:opacity-100 focus-visible:opacity-100!"
             )}
             aria-label="Toggle sidebar"
           >
             {/* expanded icon */}
-            <PanelRightOpen className="w-5 h-5 group-data-[collapsible=icon]:hidden" />
+            <PanelRightOpen className="w-5 h-5 transition-opacity duration-200 group-data-[collapsible=icon]:opacity-0" />
             {/* collapsed icon */}
-            <PanelLeftOpen className="w-5 h-5 hidden group-data-[collapsible=icon]:inline-block" />
+            <PanelLeftOpen className="absolute w-5 h-5 opacity-0 transition-opacity duration-200 group-data-[collapsible=icon]:opacity-100" />
           </button>
         </div>
       </SidebarHeader>
@@ -219,14 +224,14 @@ export default function AppSidebar() {
                 return (
                   <SidebarMenuItem
                     key={item.href}
-                    className="h-9 group-data-[collapsible=icon]:h-8"
+                    className="h-9"
                   >
                     <SidebarMenuButton
                       asChild
                       isActive={isActive}
                       tooltip={item.title}
                       className={cn(
-                        "gap-3 relative rounded-lg transition-colors h-10 w-full flex items-center shadow-none",
+                        "gap-3 relative rounded-lg transition-colors h-10 group-data-[collapsible=icon]:h-10! w-full group-data-[collapsible=icon]:w-full! flex items-center shadow-none",
                         isActive
                           ? "bg-secondary hover:bg-secondary/90 text-white font-semibold"
                           : "font-medium hover:bg-primary/10 hover:text-primary dark:hover:bg-white/5 dark:hover:text-persona-cream text-muted-foreground dark:text-white/80"
@@ -234,12 +239,12 @@ export default function AppSidebar() {
                     >
                       <Link
                         href={item.href}
-                        className="flex w-fit items-center px-2"
+                        className="flex items-center px-2"
                       >
-                        <span className={cn(isCollapsed ? "-ml-1 scale-80" : "ml-0 scale-80")}>
+                        <span className="-ml-1 shrink-0 scale-80">
                           {item.icon}
                         </span>
-                        <span className={`text-[15px] font-medium truncate ${isActive ? "font-semibold" : "font-normal"} ${isCollapsed ? "hidden" : ""}`}>
+                        <span className={`text-[15px] shrink-0 transition-opacity duration-200 group-data-[collapsible=icon]:opacity-0 ${isActive ? "font-semibold" : "font-normal"}`}>
                           {item.title}
                         </span>
                       </Link>
@@ -260,26 +265,26 @@ export default function AppSidebar() {
           background: 'transparent',
         }}
       >
-        <SidebarMenu className="group-data-[collapsible=icon]:ml-1">
+        <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
               asChild
               className={cn(
-                "flex items-center h-auto rounded-lg transition-colors group-data-[collapsible=icon]:justify-center",
+                "flex items-center h-13 group-data-[collapsible=icon]:h-13! group-data-[collapsible=icon]:w-full! rounded-lg transition-colors",
                 "hover:bg-primary/10 dark:hover:bg-white/10 active:bg-primary/15 dark:active:bg-white/15",
                 isLight ? "text-foreground" : "text-white/80"
               )}
             >
-              <div className="relative flex items-center w-full rounded-lg cursor-pointer group-data-[collapsible=icon]:justify-center">
+              <div className="relative flex items-center w-full rounded-lg cursor-pointer">
 
                 {/* LEFT: Avatar + text */}
-                <div className="flex items-center gap-3 flex-1 min-w-0 group-data-[collapsible=icon]:hidden">
+                <div className="flex items-center gap-3 w-[calc(var(--sidebar-width)-5rem)] shrink-0 transition-opacity duration-200 group-data-[collapsible=icon]:opacity-0">
 
                   {/* Avatar (strict size, never shrink) */}
                   <div className="relative w-8 h-8 shrink-0">
                     <Avatar className="w-8 h-8 rounded-lg">
                       <AvatarImage
-                        src={user.picture || "https://github.com/shadcn.png"}
+                        src={user.picture || undefined}
                         alt={user.name}
                       />
                       <AvatarFallback>{getInitials(user.name)}</AvatarFallback>
@@ -312,7 +317,7 @@ export default function AppSidebar() {
                     <button
                       aria-label="User options"
                       className={cn(
-                        "w-9 h-9 shrink-0 rounded-lg flex items-center justify-center transition-colors",
+                        "absolute right-0.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center transition-colors",
                         "hover:bg-primary/10 dark:hover:bg-white/10 active:bg-primary/20 dark:active:bg-white/15",
                         isLight ? "text-foreground" : "text-white/70"
                       )}
@@ -325,7 +330,7 @@ export default function AppSidebar() {
                     className="w-56 border dark:border-white/10 dark:text-persona-cream shadow-xl backdrop-blur-[12px] bg-background/80"
                     side={isMobile ? "top" : "right"}
                     align={isMobile ? "center" : "end"}
-                    sideOffset={isMobile ? 26 : (isCollapsed ? 23 : 29)}
+                    sideOffset={isMobile ? 26 : 23}
                     alignOffset={isMobile ? 0 : (isCollapsed ? 0 : -12)}
                   >
                     <DropdownMenuLabel className="font-semibold text-foreground dark:text-persona-cream/90">

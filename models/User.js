@@ -28,7 +28,7 @@ const userSchema = new mongoose.Schema({
   },
   lastName: {
     type: String,
-    required: true,
+    default: "", // Google accounts can have a one-word name
     trim: true,
   },
 
@@ -114,6 +114,20 @@ const userSchema = new mongoose.Schema({
     bio: String,
   },
 
+  // Choices made in the Settings window. Anything that sends mail or makes data public is opt-in.
+  settings: {
+    reminderEmails: { type: Boolean, default: false },
+    accountEmails: { type: Boolean, default: true },
+    push: { type: Boolean, default: false },
+    publicProfile: { type: Boolean, default: false },
+    analytics: { type: Boolean, default: false },
+  },
+  // One entry per browser that turned on push notifications
+  pushSubscriptions: [
+    { _id: false, endpoint: String, keys: { p256dh: String, auth: String } },
+  ],
+  lastSummaryDay: { type: String }, // YYYY-MM-DD of the last daily summary email
+
   // Account status
   isVerified: {
     type: Boolean,
@@ -133,6 +147,9 @@ const userSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+
+  // Raised to log out every device. A token made before the raise is refused.
+  tokenVersion: { type: Number, default: 0 },
 
   // Password reset
   resetPasswordToken: { type: String },
@@ -195,51 +212,6 @@ userSchema.methods.comparePassword = async function (candidatePassword) {
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
-// ✅ Method to update game statistics
-userSchema.methods.updateGameStats = async function (scoreEarned, isCorrect) {
-  console.log(`🎮 Updating game stats for ${this.username}:`);
-  console.log(`   Score earned: ${scoreEarned}`);
-  console.log(`   Is correct: ${isCorrect}`);
-  console.log(`   Before update:`, this.gameStats);
-
-  try {
-    // Update basic stats
-    this.gameStats.totalScore += scoreEarned;
-    this.gameStats.gamesPlayed += 1;
-    this.gameStats.totalQuestions += 1;
-
-    if (isCorrect) {
-      this.gameStats.correctAnswers += 1;
-    }
-
-    // Update highest score if this game's score is higher
-    if (scoreEarned > this.gameStats.highestScore) {
-      this.gameStats.highestScore = scoreEarned;
-    }
-
-    // Calculate average score
-    this.gameStats.averageScore = Math.round(
-      this.gameStats.totalScore / this.gameStats.gamesPlayed,
-    );
-
-    // Update last game date
-    this.gameStats.lastGameDate = new Date();
-
-    // Save the updated user
-    await this.save();
-
-    console.log(`✅ Game stats updated successfully:`);
-    console.log(`   New total score: ${this.gameStats.totalScore}`);
-    console.log(`   Games played: ${this.gameStats.gamesPlayed}`);
-    console.log(`   Accuracy: ${this.accuracy}%`);
-
-    return this.gameStats;
-  } catch (error) {
-    console.error(`❌ Error updating game stats for ${this.username}:`, error);
-    throw error;
-  }
-};
-
 // ✅ Method to get user's rank
 userSchema.methods.getUserRank = async function () {
   const User = this.constructor;
@@ -257,12 +229,19 @@ userSchema.statics.getLeaderboard = async function (limit = 10) {
     .limit(limit);
 };
 
+// Logs out every device, and stops push messages to them. Call save() afterwards.
+userSchema.methods.logOutEverywhere = function () {
+  this.tokenVersion = (this.tokenVersion || 0) + 1;
+  this.pushSubscriptions = [];
+  this.settings.push = false;
+};
+
 // ✅ Generate auth token
-userSchema.methods.generateAuthToken = function () {
+userSchema.methods.generateAuthToken = function (expiresIn = "7d") {
   const token = jwt.sign(
-    { userId: this._id, email: this.email },
+    { userId: this._id, email: this.email, v: this.tokenVersion || 0 },
     process.env.JWT_SECRET,
-    { expiresIn: "7d" },
+    { expiresIn },
   );
   return token;
 };

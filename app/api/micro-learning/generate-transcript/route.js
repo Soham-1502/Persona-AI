@@ -3,30 +3,33 @@
 
 import { NextResponse } from 'next/server';
 import { YoutubeTranscript } from 'youtube-transcript-plus';
+import { ApiError, readJson, requireUser, route } from '@/lib/api';
+import { videoIdField } from '@/lib/micro-learning';
+import VideoQuiz from '@/models/VideoQuiz';
 
-export async function POST(req) {
-  try {
-    const body = await req.json();
-    const { videoId } = body;
+// The Gladia fallback can take several minutes
+export const maxDuration = 300;
 
-    if (!videoId) {
-      return NextResponse.json(
-        { error: 'Missing videoId in request body' },
-        { status: 400 }
-      );
-    }
+export const POST = route(async (req) => {
+  await requireUser(req, { name: 'transcript', limit: 30 });
+  const videoId = videoIdField((await readJson(req)).videoId);
 
+  const saved = await VideoQuiz.findOne({ videoId }).select('transcript').lean();
+  if (saved) return NextResponse.json({ transcript: saved.transcript });
+
+  const transcript = await fetchTranscript(videoId);
+  // Kept on the server, so quizzes and scores never depend on text sent by a browser.
+  // If two requests finish together, the first one saved wins.
+  const doc = await VideoQuiz.findOneAndUpdate(
+    { videoId },
+    { $setOnInsert: { transcript } },
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
+  );
+  return NextResponse.json({ transcript: doc.transcript });
+});
+
+async function fetchTranscript(videoId) {
     const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
-    const gladiaKey = process.env.GLADIA_API_KEY;
-
-    if (!gladiaKey) {
-      return NextResponse.json(
-        { error: 'Gladia API key not configured in environment variables' },
-        { status: 500 }
-      );
-    }
-
-    console.log(`[Transcript] Starting extraction/transcription for video: ${videoId}`);
 
     // ────────────────────────────────────────────────
     // 1. Try fetching transcript quickly directly from YouTube
@@ -52,7 +55,7 @@ export async function POST(req) {
           .trim();
 
         console.log(`[Transcript Success] Fast extracted for ${videoId} (${transcript.length} chars)`);
-        return NextResponse.json({ transcript });
+        if (transcript) return transcript;
       }
     } catch (ytError) {
       console.warn(`[Transcript] Fast extraction failed: ${ytError.message}. Falling back to Gladia...`);
@@ -61,6 +64,8 @@ export async function POST(req) {
     // ────────────────────────────────────────────────
     // 2. Gladia V2 Fallback (for videos without captions)
     // ────────────────────────────────────────────────
+    const gladiaKey = process.env.GLADIA_API_KEY;
+    if (!gladiaKey) throw new ApiError(502, 'No transcript is available for this video.');
     console.log(`[Transcript] Falling back to Gladia V2 for video: ${videoId}`);
 
     try {
@@ -125,26 +130,15 @@ export async function POST(req) {
           .join('\n');
 
         console.log(`[Transcript Success] Gladia processed ${videoId} (${formattedTranscript.length} chars)`);
-        return NextResponse.json({ transcript: formattedTranscript });
+        return formattedTranscript;
       } else if (resultData?.result?.transcription?.full_transcript) {
-        return NextResponse.json({ transcript: resultData.result.transcription.full_transcript });
+        return resultData.result.transcription.full_transcript;
       } else {
         throw new Error('Gladia returned no transcription content');
       }
 
     } catch (gladiaError) {
       console.error(`[Transcript] Gladia fallback failed: ${gladiaError.message}`);
-      return NextResponse.json(
-        { error: `Transcription failed: ${gladiaError.message}` },
-        { status: 500 }
-      );
+      throw new ApiError(502, 'No transcript is available for this video.');
     }
-
-  } catch (error) {
-    console.error('[Gladia API Route Error]:', error.message, error.stack);
-    return NextResponse.json(
-      { error: error.message || 'Internal server error during transcription' },
-      { status: 500 }
-    );
-  }
 }

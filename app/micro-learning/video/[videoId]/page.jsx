@@ -1,9 +1,9 @@
 'use client'
 
+import { authFetch } from "@/lib/auth-client";
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useParams, useRouter } from 'next/navigation';
 import DigitalSmartNotesTab from '@/app/components/micro-learning/DigitalSmartNotesTab';
-import { segmentTranscript } from '@/lib/segmenter';
 import { useTheme } from 'next-themes';
 import BackButton from '@/app/components/micro-learning/BackButton';
 import { 
@@ -100,12 +100,29 @@ export default function VideoPlayerPage() {
     isLight: isLight
   };
 
+  // Shown with a retry button when the transcript or the questions could not be made
+  const [quizError, setQuizError] = useState('');
+
+  const retryQuiz = () => {
+    // The timer below starts the failed step again within five seconds
+    setQuizError('');
+    if (transcriptStatus === 'error') {
+      hasTriggeredGladia.current = false;
+      setTranscriptStatus('not_started');
+    }
+    if (mcqStatus === 'error') {
+      hasSentToMCQ.current = false;
+      setMcqStatus('not_started');
+    }
+  };
+
   // Reset everything on video change
   useEffect(() => {
     hasTriggeredGladia.current = false;
     hasSentToMCQ.current = false;
     setTranscriptStatus('not_started');
     setMcqStatus('not_started');
+    setQuizError('');
   }, [videoId]);
 
   // Progress checking + Gladia + auto-MCQ
@@ -135,15 +152,14 @@ export default function VideoPlayerPage() {
             console.log("70% reached → Starting transcript generation");
 
             try {
-              const response = await fetch('/api/micro-learning/generate-transcript', {
+              const response = await authFetch('/api/micro-learning/generate-transcript', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ videoId }),
               });
 
-              if (!response.ok) throw new Error(`Transcript fetch failed: ${response.status}`);
-
               const data = await response.json();
+              if (!response.ok) throw new Error(data.message);
               if (data.transcript) {
                 localStorage.setItem(`transcript_${videoId}`, data.transcript);
                 setTranscriptStatus('ready');
@@ -153,6 +169,7 @@ export default function VideoPlayerPage() {
               }
             } catch (err) {
               console.error("Transcript error:", err);
+              setQuizError(err.message);
               setTranscriptStatus('error');
             }
           }
@@ -162,28 +179,24 @@ export default function VideoPlayerPage() {
             setMcqStatus('generating');
             console.log("Transcript ready → Starting MCQ generation");
 
-            const storedTranscript = localStorage.getItem(`transcript_${videoId}`);
-            if (storedTranscript) {
-              try {
-                const segments = segmentTranscript(storedTranscript, 1);
+            // The server builds the quiz from its own copy of the transcript
+            try {
+              const mcqResponse = await authFetch('/api/micro-learning/mcq', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ videoId }),
+              });
 
-                const mcqResponse = await fetch('/api/micro-learning/mcq', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ segments, videoId }),
-                });
-
-                if (mcqResponse.ok) {
-                  setMcqStatus('ready');
-                  console.log("MCQs generated and cached");
-                } else {
-                  console.error("MCQ fail:", mcqResponse.status);
-                  setMcqStatus('error');
-                }
-              } catch (err) {
-                console.error("MCQ generation error:", err);
-                setMcqStatus('error');
+              if (mcqResponse.ok) {
+                setMcqStatus('ready');
+                console.log("MCQs generated and cached");
+              } else {
+                throw new Error((await mcqResponse.json()).message);
               }
+            } catch (err) {
+              console.error("MCQ generation error:", err);
+              setQuizError(err.message);
+              setMcqStatus('error');
             }
           }
         }
@@ -202,16 +215,14 @@ export default function VideoPlayerPage() {
         return;
       }
       try {
-        const apiKey = process.env.NEXT_PUBLIC_YOUTUBE_API_KEY;
-        const res = await fetch(
-          `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=${playlistId}&key=${apiKey}`
-        );
+        // The server calls YouTube, so the API key never reaches the browser
+        const res = await authFetch(`/api/micro-learning/playlist-details?playlistId=${encodeURIComponent(playlistId)}`);
         if (!res.ok) throw new Error(`Playlist fetch failed: ${res.status}`);
         const data = await res.json();
-        const items = data.items?.map(item => ({
-          id: item.snippet.resourceId.videoId,
-          title: item.snippet.title,
-          thumbnail: item.snippet.thumbnails?.medium?.url || item.snippet.thumbnails?.default?.url
+        const items = data.videos?.map(({ id, snippet }) => ({
+          id,
+          title: snippet.title,
+          thumbnail: snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url
         })) || [];
         setVideos(items);
         setLoading(false);
@@ -229,17 +240,11 @@ export default function VideoPlayerPage() {
     setIsVideoEnded(false);
 
     async function fetchVideoDetails() {
-      const apiKey = process.env.NEXT_PUBLIC_YOUTUBE_API_KEY;
-      if (!apiKey) return;
-
       try {
-        const res = await fetch(
-          `https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}&key=${apiKey}`
-        );
+        const res = await authFetch(`/api/micro-learning/video-details?videoId=${encodeURIComponent(videoId)}`);
         if (!res.ok) throw new Error(`Video fetch failed: ${res.status}`);
-        const data = await res.json();
-        if (data.items?.[0]?.snippet) {
-          const item = data.items[0].snippet;
+        const item = await res.json();
+        if (item.title) {
           setVideoDetails({
             title: item.title,
             description: item.description || "No description available."
@@ -414,7 +419,6 @@ export default function VideoPlayerPage() {
           overflow: 'hidden',
           background: theme.sidebar,
           border: `1px solid ${theme.border}`,
-          backdropFilter: 'blur(12px)',
           boxShadow: isLight ? '0 25px 50px -12px rgba(144, 103, 198, 0.1)' : '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
         }}>
           {/* Smart overlay: blocks YouTube suggested video clicks when paused/ended */}
@@ -530,6 +534,18 @@ export default function VideoPlayerPage() {
                 </div>
               )}
 
+              {(transcriptStatus === 'error' || mcqStatus === 'error') && (
+                <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '12px', color: theme.textMuted, fontSize: '0.9rem' }}>
+                  <span>The quiz could not be prepared. {quizError}</span>
+                  <button
+                    onClick={retryQuiz}
+                    style={{ padding: '6px 16px', borderRadius: '999px', border: `1px solid ${theme.border}`, color: theme.accent, fontWeight: '700', cursor: 'pointer' }}
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
+
               {mcqStatus === 'ready' && (
                 <div style={{
                   display: 'flex',
@@ -600,7 +616,6 @@ export default function VideoPlayerPage() {
           marginTop: '32px',
           padding: '24px',
           background: theme.sidebar,
-          backdropFilter: 'blur(12px)',
           border: `1px solid ${theme.border}`,
           borderRadius: '16px',
           transition: 'all 0.4s ease',
@@ -626,7 +641,6 @@ export default function VideoPlayerPage() {
           width: '400px',
           maxWidth: '100%',
           background: theme.sidebar,
-          backdropFilter: 'blur(12px)',
           borderLeft: `1px solid ${theme.border}`,
           display: 'flex',
           flexDirection: 'column',

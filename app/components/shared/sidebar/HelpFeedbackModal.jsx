@@ -11,6 +11,7 @@ import { useTheme } from "next-themes";
 import { MessageCircleQuestionMark, Send, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { authFetch } from "@/lib/auth-client";
 
 export default function HelpFeedbackModal({ isOpen, onClose }) {
     const { resolvedTheme } = useTheme();
@@ -32,14 +33,24 @@ export default function HelpFeedbackModal({ isOpen, onClose }) {
 
         setIsSubmitting(true);
 
-        // Simulate network delay for premium feel
-        await new Promise((resolve) => setTimeout(resolve, 1200));
+        try {
+            const res = await authFetch("/api/feedback", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(formData),
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.message);
+        } catch (error) {
+            // Keep the form open, so nothing the user wrote is lost
+            toast.error(error.message || "Your message could not be sent. Please try again.");
+            return;
+        } finally {
+            setIsSubmitting(false);
+        }
 
         toast.success("Thank you! Your message has been sent to our team.");
-
-        // Reset and close
         setFormData({ type: "feedback", subject: "", message: "" });
-        setIsSubmitting(false);
         onClose();
     };
 

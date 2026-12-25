@@ -1,3 +1,5 @@
+"use client";
+
 import { CORE_FEATURES } from "./data";
 import { motion } from "framer-motion";
 import { PillSubheading } from "../../ui/PillSubheading";
@@ -25,7 +27,7 @@ export function CoreFeatures() {
               key={feature.title}
               whileHover={{ y: -10 }}
               transition={{ type: "spring", stiffness: 100 }}
-              className="bg-card/50 dark:bg-card/20 border border-border backdrop-blur-xl rounded-[2rem] p-8 flex flex-col gap-6 transition-colors duration-300"
+              className="bg-card/50 dark:bg-card/20 border border-border rounded-[2rem] p-8 flex flex-col gap-6 transition-colors duration-300"
             >
               <div className="flex flex-col h-full relative z-10">
 

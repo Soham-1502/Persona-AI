@@ -1,92 +1,35 @@
 import { NextResponse } from "next/server";
-import { authenticate } from "@/lib/auth";
-import { getUserNotifications, markAllAsRead } from "@/lib/notifications";
-import connectDB from "@/lib/db";
+import { requireUser, route } from "@/lib/api";
+import { authenticateAndRead } from "@/lib/auth";
+import { deleteAllNotifications, getUserNotifications, markAllAsRead } from "@/lib/notifications";
+import { hasDueReminders, runReminderJob } from "@/services/reminders/ReminderRunner";
 
-// Get user notifications
-export async function GET(req) {
+// Get user notifications. The page header asks every few seconds, so due reminders are delivered here.
+export const GET = route(async (req) => {
+  const unreadOnly = new URL(req.url).searchParams.get("unreadOnly") === "true";
+  const [user, [due, notifications]] = await authenticateAndRead(req, (userId) =>
+    Promise.all([hasDueReminders(userId), getUserNotifications(userId, unreadOnly)]),
+  );
+  if (!due) return NextResponse.json({ success: true, data: notifications });
+
   try {
-    await connectDB();
-
-    const user = await authenticate(req);
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    const { searchParams } = new URL(req.url);
-    const unreadOnly = searchParams.get('unreadOnly') === 'true';
-
-    const notifications = await getUserNotifications(user._id.toString(), unreadOnly);
-
-    return NextResponse.json(
-      { success: true, data: notifications },
-      { status: 200 }
-    );
+    await runReminderJob({ userId: user._id });
   } catch (error) {
-    console.error('Error fetching notifications:', error);
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
+    console.error("Due reminders could not be delivered:", error);
   }
-}
+  return NextResponse.json({ success: true, data: await getUserNotifications(user._id, unreadOnly) });
+});
 
 // Mark all as read
-export async function PATCH(req) {
-  try {
-    await connectDB();
-
-    const user = await authenticate(req);
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    await markAllAsRead(user._id.toString());
-
-    return NextResponse.json(
-      { success: true, message: 'All notifications marked as read' },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error('Error marking notifications as read:', error);
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
-}
+export const PATCH = route(async (req) => {
+  const user = await requireUser(req);
+  await markAllAsRead(user._id);
+  return NextResponse.json({ success: true, message: "All notifications marked as read" });
+});
 
 // Delete all notifications
-export async function DELETE(req) {
-  try {
-    await connectDB();
-
-    const user = await authenticate(req);
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    const { deleteAllNotifications } = await import("@/lib/notifications");
-    await deleteAllNotifications(user._id.toString());
-
-    return NextResponse.json(
-      { success: true, message: 'All notifications deleted' },
-      { status: 200 }
-    );
-  } catch (error) {
-    console.error('Error deleting notifications:', error);
-    return NextResponse.json(
-      { success: false, error: error.message },
-      { status: 500 }
-    );
-  }
-}
+export const DELETE = route(async (req) => {
+  const user = await requireUser(req);
+  await deleteAllNotifications(user._id);
+  return NextResponse.json({ success: true, message: "All notifications deleted" });
+});

@@ -135,7 +135,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                             <label className="cursor-pointer">
                                 <Avatar className="w-16 h-16 rounded-2xl ring-2 ring-primary/30 transition-opacity group-hover:opacity-80">
                                     <AvatarImage
-                                        src={profileForm.picture || "https://github.com/shadcn.png"}
+                                        src={profileForm.picture || undefined}
                                         alt="Profile preview"
                                         className="object-cover"
                                     />

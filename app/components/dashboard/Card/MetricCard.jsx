@@ -66,7 +66,7 @@ export default function MetricCard({
     return (
       <div
         className={cn(
-          'backdrop-blur-[12px] border rounded-2xl p-5 flex flex-col gap-4 shadow-xl h-full',
+          'border rounded-2xl p-5 flex flex-col gap-4 shadow-xl h-full',
           className
         )}
         style={{
@@ -92,16 +92,15 @@ export default function MetricCard({
 
   return (
     <motion.div
-      whileHover={{ y: -5, borderColor: t.primary }}
+      whileHover={{ y: -5 }}
       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
       className={cn(
-        'backdrop-blur-[12px] border rounded-2xl p-5 flex flex-col gap-4 cursor-pointer shadow-xl group transition-all duration-300 h-full',
+        'border rounded-2xl p-5 flex flex-col gap-4 cursor-pointer shadow-xl group h-full transition-[border-color] duration-300 hover:border-[#9067C6] dark:hover:border-[#934cf0]',
         className
       )}
       data-cursor="card"
       style={{
         backgroundColor: t.cardBg,
-        borderColor: t.cardBorder,
         boxShadow: `0 10px 30px -15px ${isLight ? 'rgba(0,0,0,0.1)' : t.primary + '22'}`,
       }}
     >

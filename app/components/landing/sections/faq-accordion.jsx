@@ -3,6 +3,7 @@
 import { Minus as MinusIcon, Plus as PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import SoftOrb from "@/app/components/shared/SoftOrb";
 
 export default function FaqAccordion() {
   const [activeItem, setActiveItem] = useState(1);
@@ -89,7 +90,7 @@ export default function FaqAccordion() {
       </div>
 
       {/* Subtle background glow */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] pointer-events-none z-0" />
+      <SoftOrb size={500} blur={120} color="var(--primary)" className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-5 z-0" />
     </section>
   );
 }
@@ -107,7 +108,7 @@ function FAQItem({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
       transition={{ delay: index * 0.1 }}
-      className={`rounded-2xl border transition-all duration-300 overflow-hidden ${isActive
+      className={`rounded-2xl border transition-[background-color,border-color,box-shadow] duration-300 overflow-hidden ${isActive
           ? "border-primary/30 bg-primary/[0.02] shadow-[0_0_20px_rgba(var(--primary-rgb),0.05)]"
           : "border-border/60 hover:border-primary/20 bg-background/50"
         }`}

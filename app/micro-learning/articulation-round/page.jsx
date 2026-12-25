@@ -1,5 +1,6 @@
 'use client'
 
+import { authFetch } from "@/lib/auth-client";
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -12,6 +13,12 @@ import {
   Sparkles, 
   Loader2 
 } from 'lucide-react';
+
+// Set by the quiz page
+const quizSession = () => ({
+  sessionId: localStorage.getItem('ml_sessionId'),
+  videoId: localStorage.getItem('ml_videoId'),
+});
 
 export default function ArticulationRound() {
   const router = useRouter();
@@ -29,6 +36,7 @@ export default function ArticulationRound() {
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const recognitionRef = useRef(null);
+  const leftPageRef = useRef(false);
 
   useEffect(() => {
     setMounted(true);
@@ -36,17 +44,14 @@ export default function ArticulationRound() {
 
   const isLight = resolvedTheme === 'light';
 
-  // Get transcript from localStorage (set by quiz page)
-  const transcript = typeof window !== 'undefined'
-    ? localStorage.getItem('quizTranscript') || ''
-    : '';
-
   // Mark the active session as being in the "articulation" stage
   useEffect(() => {
     const markArticulationStage = async () => {
       try {
         const token = localStorage.getItem('token');
-        if (!token || !sessionId) return;
+        const { sessionId, videoId } = quizSession();
+        const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
+        if (!token || !videoId) return;
         await fetch('/api/micro-learning/active-session', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -56,6 +61,7 @@ export default function ArticulationRound() {
             title: videoTitle,
             quizState: {
               stage: 'articulation',
+              videoId,
               videoTitle
             }
           })
@@ -89,10 +95,29 @@ export default function ArticulationRound() {
     }
   }, []);
 
+  // Release the microphone when the user leaves the page
+  useEffect(() => {
+    leftPageRef.current = false;
+    return () => {
+      leftPageRef.current = true;
+      recognitionRef.current?.abort();
+      const recorder = mediaRecorderRef.current;
+      if (!recorder) return;
+      recorder.onstop = null; // the unfinished recording is dropped, not transcribed
+      if (recorder.state !== 'inactive') recorder.stop();
+      recorder.stream.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   const startRecording = async () => {
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (leftPageRef.current) {
+        // The user left while the browser was asking for permission
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       mediaRecorderRef.current = new MediaRecorder(stream);
       audioChunksRef.current = [];
 
@@ -136,7 +161,7 @@ export default function ArticulationRound() {
       const formData = new FormData();
       formData.append('file', blob, 'recording.m4a');
 
-      const res = await fetch('/api/micro-learning/whisper', {
+      const res = await authFetch('/api/micro-learning/whisper', {
         method: 'POST',
         body: formData,
       });
@@ -157,11 +182,11 @@ export default function ArticulationRound() {
     setIsAnalyzing(true);
     setError(null);
     try {
-      const res = await fetch('/api/micro-learning/analyze-explanation', {
+      const res = await authFetch('/api/micro-learning/analyze-explanation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          transcript,
+          ...quizSession(),
           userExplanation: text
         }),
       });
@@ -169,44 +194,14 @@ export default function ArticulationRound() {
       const data = await res.json();
 
       if (data.success) {
-        // Store analysis + user text for the results page (REQUIRED for /articulation-results page to show data)
-        localStorage.setItem('articulationResult', JSON.stringify({
+        // For the results page. sessionStorage survives a refresh but ends with this tab.
+        sessionStorage.setItem('articulationResult', JSON.stringify({
           analysis: data.analysis,
-          userText: text
+          userText: text,
+          xpEarned: data.xpEarned
         }));
 
-        // Retrieve or generate sessionId
-        const sessionId = localStorage.getItem('ml_sessionId') || `ml_art_${Date.now()}`;
         const token = localStorage.getItem('token');
-        setIsSaving(true);
-
-        // ─── PERSIST TO BACKEND ───
-        try {
-          await fetch('/api/micro-learning/attempt', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              moduleId: 'microLearning',
-              gameType: 'voice',
-              sessionId,
-              question: 'Neural Articulation Round',
-              userAnswer: text,
-              correctAnswer: 'Synthesized explanation based on transcript',
-              isCorrect: data.analysis.accuracy >= 60,
-              score: Math.round(data.analysis.accuracy),
-              difficulty: 'hard',
-              timeTaken: 60 // Fixed estimate for articulation
-            })
-          });
-          console.log('✅ Articulation results persisted to backend');
-        } catch (persistErr) {
-          console.error('❌ Persistence error:', persistErr);
-        } finally {
-          setIsSaving(false);
-        }
 
         // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
         try {
@@ -223,13 +218,11 @@ export default function ArticulationRound() {
         // Redirect to results page
         router.push('/micro-learning/articulation-results');
       } else {
-        throw new Error(data.error || "Cognitive Audit failed.");
+        throw Object.assign(new Error(data.error || "Cognitive Audit failed."), { fromServer: true });
       }
     } catch (err) {
       console.error("Final Analysis Error:", err);
-      setError(err.message.includes('Connection')
-        ? "Network Unstable: The Neural Audit server is unreachable. Please try again."
-        : "Neural Audit Timeout: Check your connection and retry.");
+      setError(err.fromServer ? err.message : "Neural Audit Timeout: Check your connection and retry.");
     } finally {
       setIsAnalyzing(false);
     }
@@ -318,7 +311,6 @@ export default function ArticulationRound() {
             marginBottom: '24px',
             background: isLight ? 'rgba(244, 63, 94, 0.05)' : 'rgba(244, 63, 94, 0.1)',
             border: '1px solid rgba(244, 63, 94, 0.3)',
-            backdropFilter: 'blur(10px)',
             WebkitBackdropFilter: 'blur(10px)',
             borderRadius: '16px',
             padding: '16px 24px',
@@ -360,7 +352,6 @@ export default function ArticulationRound() {
             display: 'flex',
             flexDirection: 'column',
             background: isLight ? 'rgba(255, 255, 255, 0.6)' : 'rgba(147, 76, 240, 0.05)',
-            backdropFilter: 'blur(20px)',
             WebkitBackdropFilter: 'blur(20px)',
             border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)'}`,
             borderRadius: '40px',
@@ -380,7 +371,6 @@ export default function ArticulationRound() {
             <div style={{
               background: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(255, 255, 255, 0.03)',
               border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(255, 255, 255, 0.05)'}`,
-              backdropFilter: 'blur(10px)',
               borderRadius: '999px',
               padding: '10px 20px',
               display: 'flex',

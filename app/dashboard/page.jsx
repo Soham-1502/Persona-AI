@@ -20,8 +20,7 @@ import {
   getVoiceQuizzes,
   getVoiceQuizzesBadge
 } from '../components/dashboard/Card/Metrics';
-import { mockUserDashboardData } from '@/lib/mockUserData';
-import { getAuthToken } from '@/lib/auth-client';
+import { authFetch, getAuthToken } from '@/lib/auth-client';
 export default function Home() {
   const [selectedDate, onDateChange] = useState('today');
 
@@ -32,8 +31,8 @@ export default function Home() {
     voiceQuizCount: 0,
     prevVoiceQuizCount: 0,
     currentStreak: 0,
-    confidenceScore: 70,
-    prevConfidenceScore: 70,
+    confidenceScore: null,
+    prevConfidenceScore: null,
     totalSessions: 0,
     prevTotalSessions: 0,
     moduleProgress: null,
@@ -58,8 +57,8 @@ export default function Home() {
           voiceQuizCount: json.voiceQuizCount ?? 0,
           prevVoiceQuizCount: json.prevVoiceQuizCount ?? 0,
           currentStreak: json.currentStreak ?? 0,
-          confidenceScore: json.confidenceScore ?? 70,
-          prevConfidenceScore: json.prevConfidenceScore ?? 70,
+          confidenceScore: json.confidenceScore ?? null,
+          prevConfidenceScore: json.prevConfidenceScore ?? null,
           totalSessions: json.totalSessions ?? 0,
           prevTotalSessions: json.prevTotalSessions ?? 0,
           moduleProgress: json.moduleProgress ?? null,
@@ -76,9 +75,17 @@ export default function Home() {
     fetchLiveData(selectedDate);
   }, [selectedDate, fetchLiveData]);
 
-  // ── Insights (still mock for now) ────────────────────────────────────────
-  const insightsData = mockUserDashboardData;
-  const insightsLoading = false;
+  // ── Insights ─────────────────────────────────────────────────────────────
+  const [insightsData, setInsightsData] = useState(null);
+  const [insightsLoading, setInsightsLoading] = useState(true);
+
+  useEffect(() => {
+    authFetch('/api/dashboard/insights')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(setInsightsData)
+      .catch((err) => console.error('Failed to fetch insights:', err))
+      .finally(() => setInsightsLoading(false));
+  }, []);
 
   const today = new Date().toLocaleDateString('en-GB', {
     weekday: 'short', day: '2-digit', month: 'short', year: 'numeric',
@@ -121,7 +128,7 @@ export default function Home() {
           <MetricCard
             icon={Sparkles}
             label="Confidence Score"
-            value={`${ConfidenceCoach}%`}
+            value={ConfidenceCoach === null ? '—' : `${ConfidenceCoach}%`}
             badgeText={ConfidenceCoachBadge.text}
             badgeTone={ConfidenceCoachBadge.tone}
             subtitle={selectedDate}

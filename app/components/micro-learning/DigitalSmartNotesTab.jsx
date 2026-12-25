@@ -1,9 +1,15 @@
 'use client'
 
 import { useState, useEffect } from 'react';
-import jsPDF from 'jspdf';
-import { Document, Packer, Paragraph, TextRun } from 'docx';
-import { saveAs } from 'file-saver';
+import { toast } from 'sonner';
+import { createNote, loadNotes, removeNote, updateNote } from '@/lib/video-notes';
+
+// Adds the player time as "MM:SS"
+const withTime = (note) => {
+  const mins = String(Math.floor(note.seconds / 60)).padStart(2, '0');
+  const secs = String(Math.floor(note.seconds % 60)).padStart(2, '0');
+  return { ...note, time: `${mins}:${secs}` };
+};
 
 export default function DigitalSmartNotesTab({
   player,
@@ -36,26 +42,28 @@ export default function DigitalSmartNotesTab({
     inputBg: isLight ? 'rgba(255, 255, 255, 0.8)' : 'rgba(0,0,0,0.2)',
   };
 
-  // ─── Load notes from localStorage ───
-  useEffect(() => {
-    if (!videoId) return;
-    const stored = localStorage.getItem(`video-notes-${videoId}`);
-    if (stored) {
-      try {
-        setNotes(JSON.parse(stored));
-      } catch (e) {
-        console.error('Note parse error:', e);
-      }
-    } else {
-      setNotes([]);
-    }
-  }, [videoId]);
+  // ─── Load notes from the account ───
+  const [status, setStatus] = useState('loading'); // loading, ready or error
+  const [loadCount, setLoadCount] = useState(0); // raised by "Try again"
+  const [isSaving, setIsSaving] = useState(false);
 
-  // ─── Save notes on change ───
   useEffect(() => {
     if (!videoId) return;
-    localStorage.setItem(`video-notes-${videoId}`, JSON.stringify(notes));
-  }, [notes, videoId]);
+    let current = true;
+    setNotes([]);
+    setStatus('loading');
+    loadNotes(videoId)
+      .then((loaded) => {
+        if (!current) return;
+        setNotes(loaded.map(withTime));
+        setStatus('ready');
+      })
+      .catch((err) => {
+        console.error('Notes could not be loaded:', err);
+        if (current) setStatus('error');
+      });
+    return () => { current = false; };
+  }, [videoId, loadCount]);
 
   // ─── Ctrl+N hotkey ───
   useEffect(() => {
@@ -69,41 +77,34 @@ export default function DigitalSmartNotesTab({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // ─── Get player time as "MM:SS" ───
-  const getCurrentFormattedTime = () => {
-    if (!player || !player.getCurrentTime) return '00:00';
-    const raw = player.getCurrentTime();
-    const mins = Math.floor(raw / 60);
-    const secs = Math.floor(raw % 60);
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
-
   // ─── Add new or update existing note ───
-  const handleAddOrUpdateNote = () => {
-    if (editingId !== null) {
-      setNotes(prev =>
-        prev.map(n =>
-          n.id === editingId ? { ...n, text: editingText } : n
-        )
-      );
-      setEditingId(null);
-      setEditingText('');
-    } else {
-      if (!noteText.trim()) return;
-      const timeStr = getCurrentFormattedTime();
-      const rawSeconds = player?.getCurrentTime?.() || 0;
+  const handleAddOrUpdateNote = async () => {
+    const text = (editingId !== null ? editingText : noteText).trim();
+    if (!text || isSaving) return;
 
-      setNotes(prev => [
-        ...prev,
-        {
-          id: Date.now(),
-          time: timeStr,
-          seconds: rawSeconds,
-          text: noteText,
-        },
-      ]);
-      setNoteText('');
-      setShowInput(false);
+    // The text stays in the box until the account has it
+    setIsSaving(true);
+    try {
+      if (editingId !== null) {
+        await updateNote(editingId, text);
+        setNotes(prev => prev.map(n => (n.id === editingId ? { ...n, text } : n)));
+        setEditingId(null);
+        setEditingText('');
+      } else {
+        const note = await createNote({
+          videoId,
+          clientId: crypto.randomUUID(),
+          seconds: player?.getCurrentTime?.() || 0,
+          text,
+        });
+        setNotes(prev => [...prev, withTime(note)]);
+        setNoteText('');
+        setShowInput(false);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Your note could not be saved. Please try again.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -112,8 +113,13 @@ export default function DigitalSmartNotesTab({
     setEditingText(note.text);
   };
 
-  const handleDelete = (id) => {
-    setNotes(prev => prev.filter(n => n.id !== id));
+  const handleDelete = async (id) => {
+    try {
+      await removeNote(id);
+      setNotes(prev => prev.filter(n => n.id !== id));
+    } catch (err) {
+      toast.error(err.message || 'Your note could not be deleted. Please try again.');
+    }
   };
 
   const handleSeek = (seconds) => {
@@ -123,7 +129,8 @@ export default function DigitalSmartNotesTab({
   };
 
   // ─── Export to PDF ───
-  const exportToPDF = () => {
+  const exportToPDF = async () => {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF();
     const title = videoTitle || `Video: ${videoId}`;
 
@@ -155,6 +162,7 @@ export default function DigitalSmartNotesTab({
 
   // ─── Export to Word (DOCX) ───
   const exportToDOCX = async () => {
+    const [{ Document, Packer, Paragraph, TextRun }, { saveAs }] = await Promise.all([import('docx'), import('file-saver')]);
     const title = videoTitle || `Video: ${videoId}`;
 
     const children = [
@@ -213,7 +221,6 @@ export default function DigitalSmartNotesTab({
         justifyContent: 'space-between',
         borderBottom: `1px solid ${t.borderGlass}`,
         background: t.headerBg,
-        backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -264,7 +271,6 @@ export default function DigitalSmartNotesTab({
         <div style={{ padding: '16px 24px' }}>
           <div style={{
             background: t.cardGlassAlt,
-            backdropFilter: 'blur(8px)',
             WebkitBackdropFilter: 'blur(8px)',
             border: `1px solid ${t.borderGlass}`,
             borderRadius: '16px',
@@ -355,7 +361,16 @@ export default function DigitalSmartNotesTab({
             marginTop: '40px',
             fontSize: '0.95rem',
           }}>
-            No notes yet. Click "New Note" to get started.
+            {status === 'loading' && 'Loading your notes…'}
+            {status === 'ready' && 'No notes yet. Click "New Note" to get started.'}
+            {status === 'error' && (
+              <>
+                Your notes could not be loaded.{' '}
+                <button onClick={() => setLoadCount(c => c + 1)} style={{ color: t.primary, fontWeight: 600, cursor: 'pointer' }}>
+                  Try again
+                </button>
+              </>
+            )}
           </p>
         ) : (
           notes.map((note, index) => (
@@ -364,7 +379,6 @@ export default function DigitalSmartNotesTab({
               className="note-card-el"
               style={{
                 background: t.cardGlassAlt,
-                backdropFilter: 'blur(8px)',
                 WebkitBackdropFilter: 'blur(8px)',
                 border: `1px solid ${t.borderGlass}`,
                 borderRadius: '16px',
@@ -538,7 +552,6 @@ export default function DigitalSmartNotesTab({
         padding: '20px 24px',
         borderTop: `1px solid ${t.borderGlass}`,
         background: t.headerBg,
-        backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
         display: 'flex',
         gap: '16px',

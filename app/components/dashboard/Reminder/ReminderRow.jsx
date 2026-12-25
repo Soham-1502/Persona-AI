@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import { EditReminderDialog } from "./EditReminderDialogue.jsx";
 import { DeleteReminderAlert } from "./DeleteReminderAlert.jsx";
+import { getReminderStatus } from "./reminderStatus";
 
 export default function ReminderRow({ reminder, onToggle, onReminderUpdated, onReminderDeleted }) {
     const [isChecked, setIsChecked] = useState(reminder.status === "completed");
@@ -19,16 +20,6 @@ export default function ReminderRow({ reminder, onToggle, onReminderUpdated, onR
     }, [reminder.status]);
 
     const formattedDate = reminder.status === "completed" ? `Completed • ${formatCompletedDate(reminder.completedAt)}` : formatDate(reminder.date);
-
-    function getReminderStatus(reminder) {
-        const date = new Date(reminder.date);
-        const now = new Date(); // Reverting to current date
-
-        if (reminder.status === 'completed') return 'completed';
-        if (date < now) return 'overdue';
-        if (date.toDateString() === now.toDateString()) return 'today';
-        return 'upcoming';
-    }
 
     const ReminderStatus = {
         today: "border-l-4 border-l-yellow-400",

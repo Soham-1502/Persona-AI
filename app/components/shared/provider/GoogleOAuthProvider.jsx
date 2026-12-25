@@ -1,8 +1,6 @@
 'use client';
 
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { Toaster } from 'sonner';
-import '../../../globals.css';
 
 export default function GoogleOAuthWrapper({ children }) {
   return (
@@ -12,7 +10,6 @@ export default function GoogleOAuthWrapper({ children }) {
           onScriptLoadSuccess={() => console.log('Google script loaded successfully')}
         >
           {children}
-          <Toaster position="top-right" richColors />
         </GoogleOAuthProvider>
   );
 }

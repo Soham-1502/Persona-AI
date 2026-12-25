@@ -52,7 +52,7 @@ export default function InsightsCard({ insights, streak, isLoading }) {
     if (isLoading) {
         return (
             <div
-                className="backdrop-blur-[12px] border rounded-2xl p-5 flex flex-col gap-4 h-full shadow-xl"
+                className="border rounded-2xl p-5 flex flex-col gap-4 h-full shadow-xl"
                 style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}
             >
                 <Skeleton className="h-4 w-32 rounded-full" />
@@ -71,12 +71,11 @@ export default function InsightsCard({ insights, streak, isLoading }) {
 
     return (
         <motion.div
-            whileHover={{ y: -3, borderColor: t.primary }}
+            whileHover={{ y: -3 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="backdrop-blur-[12px] border rounded-2xl p-5 flex flex-col gap-4 h-full shadow-xl cursor-default"
+            className="border rounded-2xl p-5 flex flex-col gap-4 h-full shadow-xl cursor-default transition-[border-color] duration-300 hover:border-[#9067C6] dark:hover:border-[#934cf0]"
             style={{
                 backgroundColor: t.cardBg,
-                borderColor: t.cardBorder,
                 boxShadow: `0 10px 30px -15px ${isLight ? 'rgba(0,0,0,0.1)' : t.primary + '22'}`,
             }}
         >
@@ -164,7 +163,7 @@ export default function InsightsCard({ insights, streak, isLoading }) {
             {/* Footer streak */}
             <p className="text-[11px] mt-auto" style={{ color: t.textMuted }}>
                 {currentStreak > 0
-                    ? `🔥 ${currentStreak}-day streak • Updated from your last 7 days`
+                    ? `🔥 ${currentStreak}-day streak • Based on your last 7 days`
                     : 'Updated from your last 7 days of activity'}
             </p>
         </motion.div>

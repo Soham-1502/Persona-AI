@@ -38,6 +38,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
             setLocalActive({
               sessionId: s.session_id || 'local',
               title: s.quiz_id === 'random' ? 'Random Quiz' : (s.topic || 'Subject Quiz'),
+              isRandom: s.quiz_id === 'random',
               progress: progress,
               moduleId: 'inquizzo'
             });
@@ -83,22 +84,22 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
           if (sub.id === 'accuracy') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.accuracyProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.accuracyLabel
+              progress: liveData.accuracyProgress ?? 0,
+              displayLabel: liveData.accuracyLabel
             };
           }
           if (sub.id === 'questions') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.questionsProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.questionsLabel
+              progress: liveData.questionsProgress ?? 0,
+              displayLabel: liveData.questionsLabel
             };
           }
           if (sub.id === 'score') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.scoreProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.scoreLabel
+              progress: liveData.scoreProgress ?? 0,
+              displayLabel: liveData.scoreLabel
             };
           }
           return sub;
@@ -119,6 +120,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
             isVirtual: true,
             type: 'continue',
             sessionId: activeSess.sessionId || 'active',
+            isRandom: activeSess.isRandom,
             moduleId: 'inquizzo',
           });
         }
@@ -175,8 +177,8 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
           if (sub.id === 'sessions') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.socialMentorSessionsProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.socialMentorSessionsLabel || '0 Sessions'
+              progress: liveData.socialMentorSessionsProgress ?? 0,
+              displayLabel: liveData.socialMentorSessionsLabel || '0 Sessions'
             };
           }
           return sub;
@@ -219,7 +221,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
     <motion.div
       whileHover={{ y: -2 }}
       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-      className="col-span-full lg:col-span-3 h-[500px] backdrop-blur-md border rounded-2xl p-5 shadow-xl w-full flex flex-col"
+      className="col-span-full lg:col-span-3 h-[500px] border rounded-2xl p-5 shadow-xl w-full flex flex-col"
       style={{
         backgroundColor: t.cardBg,
         borderColor: t.cardBorder,
@@ -277,7 +279,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
 
 
         {/* Content Area */}
-        <div className='flex-1 overflow-y-auto custom-scroll pr-2 min-h-0' data-lenis-prevent>
+        <div className='flex-1 overflow-y-auto custom-scroll pr-2 min-h-0'>
           {liveLoading && !localActive ? (
             <div className="flex flex-col gap-3">
               {Array(3).fill(0).map((_, i) => (

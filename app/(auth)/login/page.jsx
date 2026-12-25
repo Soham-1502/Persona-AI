@@ -24,21 +24,16 @@ export default function SignInPage() {
         <div className="absolute inset-0 z-0">
           <FloatingLines
             lineCount={4}
-            strokeWidth={1.5}
             linesGradient={theme === 'light' ? ["#8b5cf6", "#a78bfa", "#7c3aed"] : ["#9067c6", "#df58cd", "#8d86c9", "#a89acd"]}
             animationSpeed={theme === 'light' ? 1 : 1}
-            interactive={true}
             bendRadius={theme === 'light' ? 5 : 0.4}
             bendStrength={theme === 'light' ? -0.5 : 4}
             mouseDamping={theme === 'light' ? 0.05 : 0.08}
-            parallax={false}
-            parallaxStrength={theme === 'light' ? 0.2 : 0.15}
-            mixBlendMode="normal"
           />
         </div>
       )}
 
-      <div className="w-full max-w-[1000px] flex rounded-2xl shadow-2xl overflow-hidden bg-card/60 backdrop-blur-xl border border-white/10 z-10 transition-all duration-300">
+      <div className="w-full max-w-[1000px] flex rounded-2xl shadow-2xl overflow-hidden bg-card/90 border border-white/10 z-10">
         {/* Left Side - Sign In Form */}
         <div className="flex-[1.2] flex flex-col items-center justify-center px-8 py-12 sm:px-16 auth-form-slide-left relative overflow-hidden">
           <div className="w-full max-w-[380px] space-y-8">
@@ -64,7 +59,7 @@ export default function SignInPage() {
                 <div className="w-full border-t border-border"></div>
               </div>
               <div className="relative flex justify-center text-xs uppercase tracking-wider">
-                <span className="px-3 text-muted-foreground bg-card/60 backdrop-blur-md">
+                <span className="px-3 text-muted-foreground bg-card">
                   Or email
                 </span>
               </div>
@@ -98,7 +93,7 @@ export default function SignInPage() {
                 "Confidence Coaching",
                 "Social Mentorship"
               ].map((feature, i) => (
-                <div key={i} className="flex items-center gap-3 text-sm font-medium bg-white/10 backdrop-blur-md py-2 px-4 rounded-full border border-white/10">
+                <div key={i} className="flex items-center gap-3 text-sm font-medium bg-white/10 py-2 px-4 rounded-full border border-white/10">
                   <div className="w-1.5 h-1.5 rounded-full bg-white shadow-sm shadow-white"></div>
                   {feature}
                 </div>

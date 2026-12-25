@@ -15,7 +15,7 @@ import { PillSubheading } from '../ui/PillSubheading';
 
 // Define the tab type
 export default function AIToolsTabs() {
-  const [activeTab, setActiveTab] = useState('text');
+  const [activeTab, setActiveTab] = useState('dashboard');
 
   // Tab data
   const tabs = [
@@ -125,8 +125,6 @@ export default function AIToolsTabs() {
                         'w-full rounded-2xl block dark:hidden',
                         currentTab.id !== tab.id && 'hidden!'
                       )}
-                      quality={90}
-                      priority
                     />
 
                     <Image
@@ -138,8 +136,6 @@ export default function AIToolsTabs() {
                         'w-full rounded-2xl hidden dark:block',
                         currentTab.id !== tab.id && 'hidden!'
                       )}
-                      quality={90}
-                      priority
                     />
                   </Fragment>
                 ))}

@@ -1,4 +1,5 @@
 'use client';
+import { authFetch } from "@/lib/auth-client";
 import { useState, useEffect } from 'react';
 import { formatDistanceToNow } from "date-fns";
 import { useTheme } from 'next-themes';
@@ -40,7 +41,7 @@ export default function PlaylistVideos({ params }) {
         // but it's better to fetch from a proxy API to hide the YOUTUBE_API_KEY.
         // For restoration, I'll use the logic provided in the earlier viewed content.
         
-        const res = await fetch(`/api/micro-learning/playlist-details?playlistId=${pId}`);
+        const res = await authFetch(`/api/micro-learning/playlist-details?playlistId=${pId}`);
         if (!res.ok) throw new Error("Failed to fetch playlist details");
         const data = await res.json();
         
@@ -200,7 +201,6 @@ const styles = {
     cursor: "pointer",
     background: "var(--ml-card-bg)",
     border: "1px solid var(--ml-card-border)",
-    backdropFilter: "blur(12px)",
     WebkitBackdropFilter: "blur(12px)",
     borderRadius: "16px",
     padding: "12px",

@@ -1,17 +1,26 @@
 import { NextResponse } from 'next/server';
 import { withGeminiFallback } from '@/lib/gemini-keys';
-import connectDB from '@/lib/db';
+import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
 import { Question } from '@/models/Question';
 
-export async function POST(req) {
-    try {
-        await connectDB();
-        const body = await req.json();
-        const { scenarioType, difficulty = "Beginner", previousQuestions = [] } = body;
+// Same list as in ConfidenceCoachUI.jsx
+const SCENARIOS = [
+    'Job Interview', 'Presentation', 'Networking', 'Negotiation',
+    'Crisis Management', 'Impromptu Pitch', 'Hostile Q&A', 'Salary Discussion',
+];
+const DIFFICULTIES = ['Beginner', 'Intermediate', 'Expert'];
 
-        if (!scenarioType) {
-            return NextResponse.json({ success: false, error: 'scenarioType is required' }, { status: 400 });
-        }
+export const POST = route(async (req) => {
+        await requireUser(req, { name: 'coach-questions', limit: 120 });
+        const body = await readJson(req);
+        const { scenarioType } = body;
+        if (!SCENARIOS.includes(scenarioType)) throw new ApiError(400, 'Invalid scenarioType');
+        const difficulty = body.difficulty ?? 'Beginner';
+        if (!DIFFICULTIES.includes(difficulty)) throw new ApiError(400, 'Invalid difficulty');
+        const previousQuestions = (Array.isArray(body.previousQuestions) ? body.previousQuestions : [])
+            .filter((q) => typeof q === 'string')
+            .slice(-30)
+            .map((q) => q.slice(0, 500));
 
         let selectedQuestion = null;
         let cacheCheckRetries = 3;
@@ -30,7 +39,7 @@ export async function POST(req) {
                     const updateResult = await Question.findOneAndUpdate(
                         { scenario: scenarioType, difficulty, questions: candidate },
                         { $pull: { questions: candidate } },
-                        { new: true }
+                        { returnDocument: "after" }
                     );
 
                     if (updateResult) {
@@ -62,12 +71,9 @@ export async function POST(req) {
             difficultyModifiers = "Make them highly complex, aggressive, tricky, or niche to simulate intense pressure.";
         }
 
-        let antiRepetition = "";
-        if (Array.isArray(previousQuestions) && previousQuestions.length > 0) {
-            antiRepetition = `\n\nCRITICAL: DO NOT generate any of the following questions or anything extremely similar: ${previousQuestions.join(' | ')}`;
-        }
-
-        const prompt = `Generate exactly 20 realistic practice questions for a "${scenarioType}" scenario, to be spoken aloud by the user. ${difficultyModifiers} Return ONLY a JSON array of strings containing the questions. Do not include markdown formatting or the \`\`\`json block. Just the raw array bracket.${antiRepetition}`;
+        // The result is shared with everyone, so no text from the browser goes into this prompt.
+        // Repeats are filtered out below.
+        const prompt = `Generate exactly 20 realistic practice questions for a "${scenarioType}" scenario, to be spoken aloud by the user. ${difficultyModifiers} Return ONLY a JSON array of strings containing the questions. Do not include markdown formatting or the \`\`\`json block. Just the raw array bracket.`;
 
         const text = await withGeminiFallback(async (client, modelName, provider) => {
             if (provider === 'gemini') {
@@ -134,11 +140,4 @@ export async function POST(req) {
         }
 
         return NextResponse.json({ success: true, question: questionToReturn });
-    } catch (error) {
-        console.error('Error generating AI question:', error);
-        return NextResponse.json(
-            { success: false, error: error.message || 'Internal server error while generating question.' },
-            { status: 500 }
-        );
-    }
-}
+});

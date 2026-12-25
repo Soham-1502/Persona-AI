@@ -63,21 +63,16 @@ export default function ForgotPassword() {
         <div className="absolute inset-0 z-0">
           <FloatingLines
             lineCount={4}
-            strokeWidth={1.5}
             linesGradient={theme === 'light' ? ["#8b5cf6", "#a78bfa", "#7c3aed"] : ["#9067c6", "#df58cd", "#8d86c9", "#a89acd"]}
             animationSpeed={theme === 'light' ? 1 : 1}
-            interactive={true}
             bendRadius={theme === 'light' ? 5 : 0.4}
             bendStrength={theme === 'light' ? -0.5 : 4}
             mouseDamping={theme === 'light' ? 0.05 : 0.08}
-            parallax={false}
-            parallaxStrength={theme === 'light' ? 0.2 : 0.15}
-            mixBlendMode="normal"
           />
         </div>
       )}
 
-      <div className="w-full max-w-[900px] flex rounded-2xl shadow-2xl overflow-hidden bg-card/60 backdrop-blur-xl border border-white/10 z-10 transition-all duration-300">
+      <div className="w-full max-w-[900px] flex rounded-2xl shadow-2xl overflow-hidden bg-card/90 border border-white/10 z-10">
 
         {/* Left Side - Form Input */}
         <div className="flex-1 flex flex-col justify-center bg-card px-8 py-12 sm:px-16 auth-form-slide-left relative">

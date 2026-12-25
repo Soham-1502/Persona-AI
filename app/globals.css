@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600;700;800&family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -287,15 +286,11 @@
   /* InQuizzo — Glassmorphism & Design Utilities */
   .iq-glass {
     background: rgba(106, 74, 155, 0.05);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(106, 74, 155, 0.15);
   }
 
   .iq-glass-dark {
     background: rgba(10, 8, 13, 0.6);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
     border: 1px solid rgba(106, 74, 155, 0.2);
   }
 
@@ -527,10 +522,6 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
-  }
-
-  body.custom-cursor-active * {
-    cursor: none !important;
   }
 
   body {
@@ -798,4 +789,76 @@ body[data-scroll-locked] {
   .auth-container * {
     transition: all 0.3s ease-in-out;
   }
+}
+
+/* ========================================
+   CUSTOM CURSOR
+   Drawn by the browser itself, so it never lags behind the mouse.
+   Each picture has the tip of the arrow at its top left corner.
+   The first line is for browsers that don't know image-set().
+   ======================================== */
+@media (hover: hover) and (pointer: fine) {
+  :root {
+    --cursor-arrow: url(/cursors/light-arrow.png) 1 1, auto;
+    --cursor-hover: url(/cursors/light-hover.png) 1 1, pointer;
+    --cursor-press: url(/cursors/light-press.png) 1 1, pointer;
+  }
+
+  .dark {
+    --cursor-arrow: url(/cursors/dark-arrow.png) 1 1, auto;
+    --cursor-hover: url(/cursors/dark-hover.png) 1 1, pointer;
+    --cursor-press: url(/cursors/dark-press.png) 1 1, pointer;
+  }
+
+  @supports (cursor: image-set(url("/x.png") 1x) 1 1, auto) {
+    :root {
+      --cursor-arrow: image-set(url("/cursors/light-arrow.png") 1x, url("/cursors/light-arrow@2x.png") 2x) 1 1, auto;
+      --cursor-hover: image-set(url("/cursors/light-hover.png") 1x, url("/cursors/light-hover@2x.png") 2x) 1 1, pointer;
+      --cursor-press: image-set(url("/cursors/light-press.png") 1x, url("/cursors/light-press@2x.png") 2x) 1 1, pointer;
+    }
+
+    .dark {
+      --cursor-arrow: image-set(url("/cursors/dark-arrow.png") 1x, url("/cursors/dark-arrow@2x.png") 2x) 1 1, auto;
+      --cursor-hover: image-set(url("/cursors/dark-hover.png") 1x, url("/cursors/dark-hover@2x.png") 2x) 1 1, pointer;
+      --cursor-press: image-set(url("/cursors/dark-press.png") 1x, url("/cursors/dark-press@2x.png") 2x) 1 1, pointer;
+    }
+  }
+
+  html,
+  .cursor-default {
+    cursor: var(--cursor-arrow);
+  }
+
+  /* `cursor: pointer` written in a style attribute needs !important to be replaced */
+  :is(a[href], button, select, summary, label[for], [role="button"], [role="menuitem"], [role="option"], [role="tab"], [role="switch"], [role="checkbox"], .cursor-pointer, [style*="cursor: pointer"]):not(:disabled, [data-disabled], [style*="cursor: not-allowed"]) {
+    cursor: var(--cursor-hover) !important;
+  }
+
+  :is(a[href], button, select, summary, label[for], [role="button"], [role="menuitem"], [role="option"], [role="tab"], [role="switch"], [role="checkbox"], .cursor-pointer, [style*="cursor: pointer"]):not(:disabled, [data-disabled], [style*="cursor: not-allowed"]):active {
+    cursor: var(--cursor-press) !important;
+  }
+}
+
+/* ========================================
+   LANDING PAGE ANIMATIONS
+   Only transforms, so the graphics card does the work
+   ======================================== */
+@keyframes pill-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes button-shine {
+  0% { transform: translateX(-100%); }
+  65%, 100% { transform: translateX(100%); }
+}
+
+.pill-spin { animation: pill-spin 4s linear infinite; }
+.button-shine { animation: button-shine 4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pill-spin,
+  .button-shine,
+  .animate-orbit-1,
+  .animate-orbit-2,
+  .animate-orbit-3 { animation: none; }
 }

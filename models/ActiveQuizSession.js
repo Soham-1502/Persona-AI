@@ -54,12 +54,8 @@ const activeQuizSessionSchema = new mongoose.Schema({
         options: [String], // for MCQ
         id: String
     }],
-    // Chat history for voice/quiz modes
-    chatHistory: [{
-        role: { type: String, enum: ['system', 'user', 'assistant'] },
-        content: String,
-        timestamp: { type: Date, default: Date.now }
-    }],
+    // Recent answered questions, so a resumed quiz can still show them
+    chatHistory: [mongoose.Schema.Types.Mixed],
     // Flexible state map for frontend needs (e.g. selected answers, currentIndex)
     quizState: {
         type: mongoose.Schema.Types.Mixed,

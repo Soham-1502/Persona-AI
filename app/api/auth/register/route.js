@@ -1,17 +1,14 @@
 import { NextResponse } from "next/server";
 import User from "@/models/User";
 import Joi from "joi";
+import { clientIp, takeSlot } from "@/lib/api";
 import connectDB from "@/lib/db";
 
 export async function POST(req) {
   try {
-    console.log("📝 Starting registration request...");
     await connectDB();
-    console.log("✅ DB connected");
 
     const body = await req.json();
-    console.log("📧 Email:", body.email);
-    console.log("👤 Username:", body.username);
 
     // Validate input
     const { error } = validate(body);
@@ -20,6 +17,13 @@ export async function POST(req) {
       return NextResponse.json(
         { message: error.details[0].message },
         { status: 400 },
+      );
+    }
+
+    if (!(await takeSlot(`register:${clientIp(req)}`, 30, 3600))) {
+      return NextResponse.json(
+        { message: "Too many new accounts from this network. Please try again in an hour." },
+        { status: 429 },
       );
     }
 
@@ -70,9 +74,6 @@ export async function POST(req) {
     });
 
     await newUser.save();
-    console.log("✅ User created successfully");
-    console.log("✅ Saved user ID:", newUser._id);
-    console.log("✅ Username:", newUser.username);
 
     // Generate token
     const token = newUser.generateAuthToken();

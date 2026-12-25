@@ -25,7 +25,7 @@ export default function Mcq({ question, options, onAnswer, currentIndex, total, 
 
       {/* Question Card with Spotlight */}
       <SpotlightCard className="rounded-2xl">
-        <Card className="p-6 border border-[#1a0533] bg-[#08011a]/80 backdrop-blur-sm rounded-2xl relative overflow-hidden">
+        <Card className="p-6 border border-[#1a0533] bg-[#08011a]/80 rounded-2xl relative overflow-hidden">
           <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#7303C0] via-[#EC38BC] to-transparent" />
           <p className="text-lg font-semibold text-persona-ink leading-relaxed">{question}</p>
         </Card>

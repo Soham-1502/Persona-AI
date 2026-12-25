@@ -1,55 +1,40 @@
 import { NextResponse } from 'next/server';
-import { authenticate } from '@/lib/auth';
-import connectDB from '@/lib/db';
+import { requireUser, readJson, route, text } from '@/lib/api';
 import ActiveQuizSession from '@/models/ActiveQuizSession';
 
-export async function GET(req) {
-    try {
-        await connectDB();
-        const user = await authenticate(req);
-        if (!user) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+const ALLOWED = ['gameType', 'config', 'questionsAnswered', 'correctCount', 'totalScore', 'chatHistory'];
 
-        const session = await ActiveQuizSession.findOne({ userId: user._id });
-        return NextResponse.json({ session });
-    } catch (error) {
-        return NextResponse.json({ message: error.message }, { status: 500 });
-    }
-}
+export const GET = route(async (req) => {
+    const user = await requireUser(req);
+    const session = await ActiveQuizSession.findOne({ userId: user._id, moduleId: 'inQuizzo' });
+    return NextResponse.json({ session });
+});
 
-export async function POST(req) {
-    try {
-        await connectDB();
-        const user = await authenticate(req);
-        if (!user) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+export const POST = route(async (req) => {
+    const user = await requireUser(req);
+    const body = await readJson(req);
 
-        const data = await req.json();
-
-        // Upsert the session for the user
-        const session = await ActiveQuizSession.findOneAndUpdate(
-            { userId: user._id },
-            {
-                ...data,
-                userId: user._id,
-                lastUpdated: new Date()
+    // Only known fields, so the request cannot change the owner or add update operators
+    const update = Object.fromEntries(ALLOWED.filter((key) => key in body).map((key) => [key, body[key]]));
+    const session = await ActiveQuizSession.findOneAndUpdate(
+        { userId: user._id },
+        {
+            $set: {
+                ...update,
+                sessionId: text(body.sessionId, 'sessionId', { max: 100 }),
+                moduleId: 'inQuizzo',
+                title: '',
+                lastUpdated: new Date(),
             },
-            { upsert: true, new: true, runValidators: true }
-        );
+        },
+        { upsert: true, returnDocument: "after", runValidators: true }
+    );
 
-        return NextResponse.json({ session });
-    } catch (error) {
-        return NextResponse.json({ message: error.message }, { status: 500 });
-    }
-}
+    return NextResponse.json({ session });
+});
 
-export async function DELETE(req) {
-    try {
-        await connectDB();
-        const user = await authenticate(req);
-        if (!user) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
-
-        await ActiveQuizSession.deleteOne({ userId: user._id });
-        return NextResponse.json({ message: 'Session deleted' });
-    } catch (error) {
-        return NextResponse.json({ message: error.message }, { status: 500 });
-    }
-}
+export const DELETE = route(async (req) => {
+    const user = await requireUser(req);
+    await ActiveQuizSession.deleteOne({ userId: user._id });
+    return NextResponse.json({ message: 'Session deleted' });
+});

@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Header from '@/app/components/shared/header/Header.jsx';
 import { ChatInterface } from "@/app/components/socialmentor/ChatInterface/ChatInterface.jsx";
-import { AvatarExperience } from "@/app/components/socialmentor/Avatar/AvatarExperience.jsx";
+import dynamic from "next/dynamic";
 import { History, X, Trash2, Search, RefreshCw, Archive, ArchiveRestore } from "lucide-react";
 
 import { getAuthToken } from "@/lib/auth-client";
@@ -11,6 +11,13 @@ import { DeleteHistoryAlert } from "@/app/components/socialmentor/DeleteHistoryA
 import { useTheme } from "next-themes";
 import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
 import { cn } from "@/lib/utils";
+import SoftOrb from '@/app/components/shared/SoftOrb';
+
+// The 3D code is big, so it is only loaded on this page and not while other pages prepare their links
+const AvatarExperience = dynamic(
+    () => import("@/app/components/socialmentor/Avatar/AvatarExperience.jsx").then((m) => m.AvatarExperience),
+    { ssr: false }
+);
 
 export default function SocialMentorPage() {
     const { resolvedTheme } = useTheme();
@@ -212,15 +219,15 @@ export default function SocialMentorPage() {
             {/* Ambient background orbs */}
             {isLight ? (
                 <div className="fixed inset-0 pointer-events-none overflow-hidden text-center">
-                    <div className="absolute -top-24 -left-24 w-[500px] h-[500px] blur-[100px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: '#AB92BF', opacity: 0.55 }} />
-                    <div className="absolute -bottom-16 -right-16 w-[450px] h-[450px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#AFC1D6', opacity: 0.6 }} />
-                    <div className="absolute top-[25%] right-[5%] w-[400px] h-[400px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#CEF9F2', opacity: 0.7 }} />
+                    <SoftOrb size={500} blur={100} color="#AB92BF" className="absolute -top-24 -left-24 animate-pulse" style={{ opacity: 0.55 }} />
+                    <SoftOrb size={450} blur={100} color="#AFC1D6" className="absolute -bottom-16 -right-16" style={{ opacity: 0.6 }} />
+                    <SoftOrb size={400} blur={100} color="#CEF9F2" className="absolute top-[25%] right-[5%]" style={{ opacity: 0.7 }} />
                 </div>
             ) : (
                 <div className="fixed inset-0 pointer-events-none overflow-hidden text-center z-0">
-                    <div className="absolute -top-20 -left-20 w-[400px] h-[400px] blur-[80px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: t.orb1 }} />
-                    <div className="absolute bottom-10 right-10 w-[300px] h-[300px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb2 }} />
-                    <div className="absolute top-1/2 left-1/3 w-[250px] h-[250px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb3 }} />
+                    <SoftOrb size={400} blur={80} color={t.orb1} className="absolute -top-20 -left-20 animate-pulse" />
+                    <SoftOrb size={300} blur={80} color={t.orb2} className="absolute bottom-10 right-10" />
+                    <SoftOrb size={250} blur={80} color={t.orb3} className="absolute top-1/2 left-1/3" />
                 </div>
             )}
             {/* Header Section */}
@@ -238,7 +245,7 @@ export default function SocialMentorPage() {
 
                 {/* Left Panel: Chat Interface */}
                 <section
-                    className="w-full lg:w-[68%] lg:max-w-[68%] flex-shrink-0 flex flex-col rounded-[24px] border shadow-2xl overflow-hidden order-2 lg:order-1 h-[60%] lg:h-full backdrop-blur-2xl transition-all duration-300 min-w-0"
+                    className="w-full lg:w-[68%] lg:max-w-[68%] flex-shrink-0 flex flex-col rounded-[24px] border shadow-2xl overflow-hidden order-2 lg:order-1 h-[60%] lg:h-full transition-all duration-300 min-w-0"
                     style={{ backgroundColor: t.glassBg, borderColor: t.glassBorder }}
                 >
                     <ChatInterface
@@ -253,14 +260,14 @@ export default function SocialMentorPage() {
 
                 {/* Right Panel: 3D Avatar Space or History */}
                 <section
-                    className="w-full lg:w-[32%] lg:max-w-[32%] flex-shrink-0 rounded-[24px] border relative overflow-hidden flex flex-col order-1 lg:order-2 h-[40%] lg:h-full min-h-[300px] backdrop-blur-2xl transition-all duration-300 shadow-2xl min-w-0"
+                    className="w-full lg:w-[32%] lg:max-w-[32%] flex-shrink-0 rounded-[24px] border relative overflow-hidden flex flex-col order-1 lg:order-2 h-[40%] lg:h-full min-h-[300px] transition-all duration-300 shadow-2xl min-w-0"
                     style={{ backgroundColor: t.glassBg, borderColor: t.glassBorder }}
                 >
 
                     {/* Status Badge & History Toggle */}
                     <div className="absolute top-2 sm:top-4 right-2 sm:right-4 z-20 flex flex-col items-end gap-2">
                         {!showHistory && (
-                            <div className="flex bg-white/5 dark:bg-black/20 backdrop-blur-2xl p-0.5 sm:p-1 rounded-lg border border-white/10 shadow-lg scale-90 sm:scale-100 origin-right">
+                            <div className="flex bg-white/5 dark:bg-black/20 p-0.5 sm:p-1 rounded-lg border border-white/10 shadow-lg scale-90 sm:scale-100 origin-right">
                                 <button
                                     onClick={() => changeAvatar("male")}
                                     className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "male" ? "bg-primary text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
@@ -286,7 +293,7 @@ export default function SocialMentorPage() {
                     </div>
 
                     {showHistory ? (
-                        <div className="flex-1 w-full h-full backdrop-blur-2xl flex flex-col p-4 sm:p-6 overflow-hidden z-10 transition-colors min-h-0">
+                        <div className="flex-1 w-full h-full flex flex-col p-4 sm:p-6 overflow-hidden z-10 transition-colors min-h-0">
                             <div className="flex items-center gap-2 sm:gap-4 mb-4 sm:mb-6 shrink-0 pr-20 sm:pr-32 min-w-0">
                                 <h2 className="text-xl sm:text-2xl font-syne font-black flex items-center gap-2 truncate min-w-0" style={{ color: t.textPrimary }}>
                                     <History className="w-6 h-6 shrink-0" style={{ color: t.primary }} /> <span className="truncate">Session History</span>
@@ -338,7 +345,7 @@ export default function SocialMentorPage() {
                                 </button>
                             </div>
 
-                            <div data-lenis-prevent="true" className="space-y-3 overflow-y-auto flex-1 p-1 scrollbar-thin scrollbar-thumb-border min-h-0 relative">
+                            <div className="space-y-3 overflow-y-auto flex-1 p-1 scrollbar-thin scrollbar-thumb-border min-h-0 relative">
                                 {filteredSessions.length === 0 ? (
                                     <p className="text-sm text-muted-foreground text-center py-10 italic">
                                         {searchQuery ? "No sessions match your search." : (activeTab === "archived" ? "No archived sessions." : "No past sessions found. Start a new chat!")}

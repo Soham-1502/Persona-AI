@@ -24,8 +24,9 @@ import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
 import { QUIZ_STRUCTURE } from "@/lib/quizData";
-import { jsPDF } from "jspdf";
 import { toast, Toaster } from "sonner";
+import { authFetch } from "@/lib/auth-client";
+import SoftOrb from '@/app/components/shared/SoftOrb';
 
 // ─── ICON MAPS ───────────────────────────────────────────────────────────────
 const DOMAIN_ICON_MAP = {
@@ -494,8 +495,8 @@ const QuizDomainSelectionInner = () => {
 
     if (currentQ) {
       setCurrentQuestion(currentQ.question);
-      setCorrectAnswer(currentQ.answer);
-      currentQuestionRef.current = { question: currentQ.question, answer: currentQ.answer };
+      setCorrectAnswer(currentQ.answer || "");
+      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
     }
     setIsLoading(false);
     setTimer(30);
@@ -507,14 +508,17 @@ const QuizDomainSelectionInner = () => {
     setError('');
     questionStartTimeRef.current = Date.now();
     isRestoringSessionRef.current = false;
+    // The page was closed after answering, before the next question arrived
+    if (!currentQ) fetchQuestion(session.domain, session.category, session.subCategory, session.topic, session.difficulty);
     toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
   };
 
   useEffect(() => {
     if (currentView === "quiz" && timerActive && timer > 0 && !showResult) {
-      const interval = setInterval(() => { setTimer((prev) => { if (prev <= 1) { handleTimeout(); return 0; } return prev - 1; }); }, 1000);
+      const interval = setInterval(() => setTimer((prev) => Math.max(0, prev - 1)), 1000);
       return () => clearInterval(interval);
     }
+    if (currentView === "quiz" && timerActive && timer === 0 && !showResult) handleTimeout();
   }, [currentView, timerActive, timer, showResult]);
 
   useEffect(() => {
@@ -579,52 +583,24 @@ const QuizDomainSelectionInner = () => {
       }
 
       if (currentData && currentData.question) {
-        setCurrentQuestion(currentData.question); setCorrectAnswer(currentData.answer);
-        currentQuestionRef.current = { question: currentData.question, answer: currentData.answer };
+        setCurrentQuestion(currentData.question); setCorrectAnswer("");
+        currentQuestionRef.current = { id: currentData.questionId, question: currentData.question };
         saveSeenQuestion(currentData.question);
         // Track question for session persistence
-        allQuestionsRef.current = [...allQuestionsRef.current, { question: currentData.question, answer: currentData.answer }];
+        allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
         setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsTimeout(false);
         questionStartTimeRef.current = Date.now();
         // Auto-save session after fetching a new question
         saveSession({ questions: allQuestionsRef.current });
       }
     } catch (err) {
-      console.warn("API failed or timed out. Initiating fallback...", err);
-      try {
-        const response = await fetch(`/fallback_${actualDifficulty}.json`);
-        if (!response.ok) throw new Error("Failed to load fallback JSON");
-        const fallbackQuestions = await response.json();
-
-        // 1. Try to filter by domain/topic strictly, and exclude seen
-        let unseen = fallbackQuestions.filter(q =>
-          !seenQuestionsRef.current.includes(q.question) &&
-          q.domain.toLowerCase() === domain.toLowerCase()
-        );
-
-        // 2. If no domain match, just get random unseen of this difficulty
-        if (unseen.length === 0) {
-          unseen = fallbackQuestions.filter(q => !seenQuestionsRef.current.includes(q.question));
-        }
-
-        const pool = unseen.length > 0 ? unseen : fallbackQuestions;
-        const randomQ = pool[Math.floor(Math.random() * pool.length)];
-
-        setError("Connection issue. Using offline question bank.");
-        setCurrentQuestion(randomQ.question);
-        setCorrectAnswer(randomQ.answer);
-        currentQuestionRef.current = { question: randomQ.question, answer: randomQ.answer };
-
-        saveSeenQuestion(randomQ.question);
-        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false);
-        questionStartTimeRef.current = Date.now();
-      } catch (fallbackErr) {
-        console.error("Fallback failed:", fallbackErr);
-        setError("Critical Error: Unable to load any questions.");
-        setCurrentQuestion("What represents the fundamental unit of life?");
-        setCorrectAnswer("The Cell");
-        currentQuestionRef.current = { question: "What represents the fundamental unit of life?", answer: "The Cell" };
-      }
+      // The server already falls back to stored questions, so this means it could not be reached
+      // or refused the request. Show why, with the Retry button, instead of a made-up question.
+      console.warn("Could not get a question:", err);
+      setError(err.name === "AbortError" || err instanceof TypeError
+        ? "Can't reach the server. Check your connection and try again."
+        : err.message);
+      setCurrentQuestion(""); setCorrectAnswer(""); currentQuestionRef.current = { question: "", answer: "" };
     }
     finally { setIsLoading(false); }
   };
@@ -715,15 +691,24 @@ const QuizDomainSelectionInner = () => {
     }
   };
 
-  const saveAttempt = async ({ question, userAnswer, correctAnswer, isCorrect, score, timeTaken }) => {
-    try {
-      const token = getAuthToken();
-      if (!token || !sessionIdRef.current) return;
-      await fetch("/api/inquizzo/attempt", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ moduleId: "inQuizzo", gameType: "voice", sessionId: sessionIdRef.current, question, userAnswer, correctAnswer, isCorrect, score, difficulty: selectedDifficulty, timeTaken }) });
-
-      // Also update active session state
-      await saveActiveSession();
-    } catch { }
+  // Grades on the server, which also saves the attempt and only then reveals the answer.
+  // Offline backup questions have no id and are practice only.
+  const gradeAnswer = async ({ userAnswer = "", outcome = "answer", timeTaken }) => {
+    const { id, question, answer } = currentQuestionRef.current;
+    if (!id && outcome !== "answer") {
+      return {
+        isCorrect: false, correctAnswer: answer, score: 0,
+        feedback: outcome === "timeout" ? `Time's up! The correct answer is: ${answer}` : "You chose to skip this question.",
+      };
+    }
+    const { result } = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
+      method: "POST",
+      body: JSON.stringify(id
+        ? { questionId: id, sessionId: sessionIdRef.current, userAnswer, outcome, timeTaken }
+        : { question, correctAnswer: answer, userAnswer }),
+    });
+    setCorrectAnswer(result.correctAnswer);
+    return result;
   };
 
   const saveActiveSession = async (overrideData = {}) => {
@@ -758,6 +743,17 @@ const QuizDomainSelectionInner = () => {
     }
   };
 
+  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
+  const syncActiveSession = (answered, result) =>
+    answered >= SESSION_LENGTH
+      ? deleteActiveSession()
+      : saveActiveSession({
+        questionsAnswered: answered,
+        correctCount: correctCount + (result.isCorrect ? 1 : 0),
+        totalScore: score + (result.score || 0),
+        chatHistory: [...chatHistory, result].slice(-5),
+      });
+
   const loadActiveSession = async () => {
     try {
       const token = getAuthToken();
@@ -766,6 +762,13 @@ const QuizDomainSelectionInner = () => {
       const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
       if (data?.session) {
         const s = data.session;
+        const { domain, category, subCategory, topic } = s.config || {};
+        if (!domain) {
+          router.replace('/inquizzo/RandomQuiz?resume=true');
+          return true;
+        }
+        // The saved topic may no longer exist
+        if (!QUIZ_STRUCTURE[domain]?.categories[category]?.subCategories[subCategory]?.topics[topic]) return false;
         sessionIdRef.current = s.sessionId;
         setQuestionsAnswered(s.questionsAnswered);
         setCorrectCount(s.correctCount);
@@ -819,19 +822,17 @@ const QuizDomainSelectionInner = () => {
     const timeTaken = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
     setIsAnswering(true); setTimerActive(false); setIsManualStop(false);
     try {
-      const data = await makeAuthenticatedRequest("/api/inquizzo/evaluate", { method: "POST", body: JSON.stringify({ question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: currentQuestionRef.current.answer, timeTaken }) });
-      setFeedback(data.result.explanation || data.result.feedback); setLastGainedScore(data.result.score || 0); setShowResult(true);
-      const gained = data.result.score || 0;
-      setLastIsCorrect(!!data.result.isCorrect);
+      const result = await gradeAnswer({ userAnswer: finalAnswer, timeTaken });
+      const gained = result.score || 0;
+      setFeedback(result.explanation || result.feedback); setLastGainedScore(gained); setShowResult(true);
+      setLastIsCorrect(!!result.isCorrect);
       setIsTimeout(isTimeoutCall);
-      if (data.result.isCorrect) {
-        setScore((p) => p + gained);
-        setSessionScore((p) => p + gained);
-        setCorrectCount((p) => p + 1);
-      }
-      await saveAttempt({ question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: data.result.correctAnswer || currentQuestionRef.current.answer, isCorrect: data.result.isCorrect || false, score: gained, timeTaken });
+      // A close answer earns partial points on the server even when it isn't correct
+      setScore((p) => p + gained);
+      setSessionScore((p) => p + gained);
+      if (result.isCorrect) setCorrectCount((p) => p + 1);
       const newCount = sessionQCount + 1; setSessionQCount(newCount); setQuestionsAnswered((p) => p + 1);
-      const resultData = { question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: data.result.correctAnswer, isCorrect: data.result.isCorrect, feedback: data.result.explanation || data.result.feedback, score: gained };
+      const resultData = { question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: result.correctAnswer, isCorrect: result.isCorrect, feedback: result.explanation || result.feedback, score: gained };
       setChatHistory((p) => [...p, resultData]);
 
       // Auto-save session after answering
@@ -839,7 +840,7 @@ const QuizDomainSelectionInner = () => {
         current_index: newCount,
         answers_map: [...chatHistory, resultData],
         score: score + (gained > 0 ? gained : 0),
-        correct_count: correctCount + (data.result.isCorrect ? 1 : 0),
+        correct_count: correctCount + (result.isCorrect ? 1 : 0),
         questions_answered: questionsAnswered + 1,
         session_score: sessionScore + (gained > 0 ? gained : 0),
       });
@@ -848,8 +849,8 @@ const QuizDomainSelectionInner = () => {
         setShowSessionEnd(true);
         clearSession();
         stopListening(true); // CRITICAL: Stop mic immediately when session ends
-        await deleteActiveSession();
       }
+      await syncActiveSession(newCount, resultData);
     } catch { setError("Failed to check answer. Please try again."); }
     finally { setIsAnswering(false); }
   };
@@ -859,16 +860,25 @@ const QuizDomainSelectionInner = () => {
     setTranscript("Time's up!");
     setIsTimeout(true);
     setLastIsCorrect(false);
-    setFeedback("Time's up! The correct answer is: " + currentQuestionRef.current.answer);
-    setShowResult(true);
     setTimerActive(false);
+    setIsAnswering(true);
+    let result;
+    try {
+      result = await gradeAnswer({ outcome: "timeout", timeTaken: 30 });
+    } catch {
+      result = { correctAnswer: "", feedback: "Time's up! The answer could not be loaded." };
+    }
+    setFeedback(result.feedback);
+    setIsAnswering(false);
+    setShowResult(true);
     const newCount = sessionQCount + 1;
     setSessionQCount(newCount);
     setQuestionsAnswered((p) => p + 1);
     setIsManualStop(false);
 
     // Auto-save session after timeout
-    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: currentQuestionRef.current.answer, isCorrect: false, score: 0 };
+    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: result.correctAnswer, isCorrect: false, score: 0 };
+    setChatHistory((prev) => [...prev, timeoutResult]);
     saveSession({
       current_index: newCount,
       answers_map: [...chatHistory, timeoutResult],
@@ -879,16 +889,8 @@ const QuizDomainSelectionInner = () => {
       setShowSessionEnd(true);
       clearSession();
       stopListening(true); // CRITICAL: Stop mic on timeout session end
-      deleteActiveSession();
     }
-    saveAttempt({
-      question: currentQuestionRef.current.question,
-      userAnswer: "(Timeout)",
-      correctAnswer: currentQuestionRef.current.answer,
-      isCorrect: false,
-      score: 0,
-      timeTaken: 30
-    });
+    await syncActiveSession(newCount, timeoutResult);
   };
   const nextQuestion = (diffOverride = null) => {
     isTransitioningRef.current = true;
@@ -918,7 +920,8 @@ const QuizDomainSelectionInner = () => {
     document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(link.href);
   };
 
-  const downloadPDF = () => {
+  const downloadPDF = async () => {
+    const { jsPDF } = await import("jspdf");
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
     const margin = 20;
@@ -990,7 +993,7 @@ const QuizDomainSelectionInner = () => {
     if (!currentQuestion) return;
     try {
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      const response = await fetch("/api/inquizzo/tts", {
+      const response = await authFetch("/api/inquizzo/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: currentQuestion })
@@ -1027,7 +1030,6 @@ const QuizDomainSelectionInner = () => {
         height: 'auto',
         border: `1px solid ${borderColor}`,
         background: isLight ? `linear-gradient(135deg, ${t.glassBg}, ${t.cardBg})` : `linear-gradient(135deg, rgba(147, 76, 240, 0.05), rgba(24, 16, 34, 0.3))`,
-        backdropFilter: 'blur(20px)'
       }}
     >
       <div className={cn("absolute top-0 inset-x-0 h-[2px] opacity-20 group-hover:opacity-70 transition-opacity duration-300 bg-gradient-to-r", isLight ? "from-[#9067C6] to-[#8D86C9]" : "from-[#934cf0] to-[#4338ca]")} />
@@ -1078,7 +1080,7 @@ const QuizDomainSelectionInner = () => {
           </motion.div>
           <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>Choose Your <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Domain</span></h2>
         </div>
-        <div className="flex items-center gap-3 p-2 rounded-full" style={{ background: t.searchBg, border: `1px solid ${t.glassBorder}`, backdropFilter: 'blur(20px)' }}>
+        <div className="flex items-center gap-3 p-2 rounded-full" style={{ background: t.searchBg, border: `1px solid ${t.glassBorder}`, }}>
           <Search className="w-4 h-4 ml-2" style={{ color: t.searchPlaceholder }} />
           <input className="bg-transparent border-none outline-none text-sm w-40" style={{ color: t.searchText }} placeholder="Search domains..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         </div>
@@ -1238,7 +1240,7 @@ const QuizDomainSelectionInner = () => {
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 className="rounded-xl md:rounded-2xl p-4 md:p-6 lg:p-8 min-h-[200px] md:min-h-[280px] flex flex-col items-center justify-center text-center shadow-2xl relative overflow-hidden transition-colors duration-500"
-                style={{ background: t.cardBg, backdropFilter: 'blur(12px)', border: `1px solid ${t.cardBorder}` }}
+                style={{ background: t.cardBg, border: `1px solid ${t.cardBorder}` }}
               >
                 <div className="absolute top-4 left-4 md:top-6 md:left-6 flex items-center gap-2 px-3 py-1 rounded-full" style={{ background: t.badgeBg, border: `1px solid ${t.badgeBorder}` }}>
                   <AnimeIcon Icon={Zap} className="w-3 h-3" style={{ color: t.badgeText }} animation="jump" selfHover={true} />
@@ -1353,7 +1355,7 @@ const QuizDomainSelectionInner = () => {
                     )}
 
                     {isListening && transcript && (
-                      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-2 p-4 rounded-xl backdrop-blur-md text-base italic max-w-lg mx-auto leading-relaxed" style={{ background: t.transcriptBg, border: `1px solid ${t.transcriptBorder}`, color: t.transcriptText }}>
+                      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-2 p-4 rounded-xl text-base italic max-w-lg mx-auto leading-relaxed" style={{ background: t.transcriptBg, border: `1px solid ${t.transcriptBorder}`, color: t.transcriptText }}>
                         &ldquo;{transcript}&rdquo;
                       </motion.div>
                     )}
@@ -1368,7 +1370,7 @@ const QuizDomainSelectionInner = () => {
                   onClick={() => nextQuestion()}
                   disabled={isLoading}
                   className="flex-1 py-3 md:py-4 rounded-xl font-bold transition-all active:scale-[0.98] text-sm md:text-base whitespace-nowrap"
-                  style={{ background: t.btnSecondaryBg, backdropFilter: 'blur(12px)', border: `1px solid ${t.btnSecondaryBorder}`, color: t.btnSecondaryText }}
+                  style={{ background: t.btnSecondaryBg, border: `1px solid ${t.btnSecondaryBorder}`, color: t.btnSecondaryText }}
                 >
                   Skip Question
                 </button>
@@ -1438,7 +1440,7 @@ const QuizDomainSelectionInner = () => {
             {/* ════ RIGHT: Control Sidebar (4 cols) ════ */}
             <aside className="xl:col-span-4 flex flex-col gap-3 md:sticky md:top-28">
               {/* Quiz Controls */}
-              <div className="rounded-xl p-4 flex flex-col gap-3 transition-colors duration-500" style={{ background: t.glassBg, backdropFilter: 'blur(12px)', border: `1px solid ${t.glassBorder}` }}>
+              <div className="rounded-xl p-4 flex flex-col gap-3 transition-colors duration-500" style={{ background: t.glassBg, border: `1px solid ${t.glassBorder}` }}>
                 <div>
                   <h3 className="font-bold mb-2 flex items-center gap-2 text-sm md:text-base" style={{ color: t.textPrimary }}>
                     <AnimeIcon Icon={Zap} className="w-5 h-5" style={{ color: t.primary }} animation="jump" selfHover={true} /> Quiz Controls
@@ -1473,7 +1475,7 @@ const QuizDomainSelectionInner = () => {
               </div>
 
               {/* ── Session Statistics Card ── */}
-              <div className="rounded-xl p-4 transition-colors duration-500" style={{ background: t.glassBg, backdropFilter: 'blur(12px)', border: `1px solid ${t.glassBorder}` }}>
+              <div className="rounded-xl p-4 transition-colors duration-500" style={{ background: t.glassBg, border: `1px solid ${t.glassBorder}` }}>
                 <h4 className="font-bold mb-3 text-xs md:text-sm" style={{ color: t.textPrimary }}>Your Session</h4>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="p-3 rounded-lg" style={{ backgroundColor: t.statBg }}>
@@ -1514,19 +1516,19 @@ const QuizDomainSelectionInner = () => {
 
       {/* Decorative Orbs */}
       {isLight ? (
-        <>
-          <div className="absolute -top-24 -left-24 w-[500px] h-[500px] blur-[100px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: '#AB92BF', opacity: 0.55 }} />
-          <div className="absolute -bottom-16 -right-16 w-[450px] h-[450px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#AFC1D6', opacity: 0.6 }} />
-          <div className="absolute top-[25%] right-[5%] w-[400px] h-[400px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#CEF9F2', opacity: 0.7 }} />
-          <div className="absolute top-[55%] left-[8%] w-[350px] h-[350px] blur-[100px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: '#D6CA98', opacity: 0.45 }} />
-          <div className="absolute top-[10%] left-[45%] w-[300px] h-[300px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#655A7C', opacity: 0.35 }} />
-        </>
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <SoftOrb size={500} blur={100} color="#AB92BF" className="absolute -top-24 -left-24 animate-pulse" style={{ opacity: 0.55 }} />
+          <SoftOrb size={450} blur={100} color="#AFC1D6" className="absolute -bottom-16 -right-16" style={{ opacity: 0.6 }} />
+          <SoftOrb size={400} blur={100} color="#CEF9F2" className="absolute top-[25%] right-[5%]" style={{ opacity: 0.7 }} />
+          <SoftOrb size={350} blur={100} color="#D6CA98" className="absolute top-[55%] left-[8%] animate-pulse" style={{ opacity: 0.45 }} />
+          <SoftOrb size={300} blur={100} color="#655A7C" className="absolute top-[10%] left-[45%]" style={{ opacity: 0.35 }} />
+        </div>
       ) : (
-        <>
-          <div className="absolute -top-20 -left-20 w-[400px] h-[400px] blur-[80px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: t.orb1 }} />
-          <div className="absolute bottom-10 right-10 w-[300px] h-[300px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb2 }} />
-          <div className="absolute top-1/2 left-1/3 w-[250px] h-[250px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb3 }} />
-        </>
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <SoftOrb size={400} blur={80} color={t.orb1} className="absolute -top-20 -left-20 animate-pulse" />
+          <SoftOrb size={300} blur={80} color={t.orb2} className="absolute bottom-10 right-10" />
+          <SoftOrb size={250} blur={80} color={t.orb3} className="absolute top-1/2 left-1/3" />
+        </div>
       )}
 
       <Header DateValue="practice" onDateChange={() => { }} tempDate={new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })} showDateFilter={false} />
@@ -1586,7 +1588,7 @@ const QuizDomainSelectionInner = () => {
         <div className="fixed inset-0 z-[100] backdrop-blur-xl flex items-center justify-center p-4 overflow-hidden" style={{ background: t.overlayBg }}>
           <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] blur-[120px] opacity-20 rounded-full" style={{ background: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }} />
           <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative">
-            <div className="relative glass-card rounded-[40px] p-5 md:p-8 overflow-hidden text-center shadow-2xl" style={{ background: t.overlayCardBg, border: `1px solid ${t.overlayBorder}`, backdropFilter: 'blur(24px)' }}>
+            <div className="relative glass-card rounded-[40px] p-5 md:p-8 overflow-hidden text-center shadow-2xl" style={{ background: t.overlayCardBg, border: `1px solid ${t.overlayBorder}`, }}>
               <div className="absolute top-0 inset-x-0 h-1.5" style={{ background: isLight ? `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` : `linear-gradient(to right, #934cf0, #4338ca)` }} />
               <div className="w-24 h-24 md:w-32 md:h-32 rounded-full flex items-center justify-center mx-auto mb-4 md:mb-6 overflow-hidden" style={{ boxShadow: '0 0 30px rgba(255, 193, 7, 0.7), 0 0 60px rgba(255, 193, 7, 0.5), 0 0 100px rgba(255, 193, 7, 0.35), 0 0 150px rgba(255, 193, 7, 0.2), 0 0 200px rgba(147, 76, 240, 0.25)' }}>
                 <img src="/Session complete badge.png" alt="Session Complete Badge" style={{ width: '160%', height: '113%', objectFit: 'cover', transform: 'scale(1.2)' }} />

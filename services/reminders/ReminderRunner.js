@@ -1,25 +1,44 @@
-// This is in app/services/reminders/ReminderRunner.js
+import connectDB from "@/lib/db";
+import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
+import { sendInAppNotification } from "@/lib/notifications";
+import { sendPush } from "@/lib/push";
+import Reminder from "@/models/reminder.model";
+import User from "@/models/User";
 
-import connectDB from "../../lib/db.js";
-import Reminder from "../../models/reminder.model.js";
-import { sendInAppNotification } from "../../lib/notifications.js";
+const dueBefore = (now) => ({
+  date: { $lte: now },
+  status: "pending",
+  isDeleted: false,
+  notifiedAt: null, // a delivered reminder that was un-ticked stays quiet
+});
 
-export async function runReminderJob() {
+export async function hasDueReminders(userId) {
+  return Boolean(await Reminder.exists({ userId, ...dueBefore(new Date()) }));
+}
+
+/**
+ * Delivers due reminders, for one user or for everyone.
+ * Each reminder is claimed before it is sent, so two runs at the same time never send it twice.
+ */
+export async function runReminderJob({ userId, limit = 50, deadline = Infinity } = {}) {
   await connectDB();
+  let triggered = 0;
+  const failed = [];
 
-  const now = new Date();
+  while (triggered < limit && Date.now() < deadline) {
+    const now = new Date();
+    const reminder = await Reminder.findOneAndUpdate(
+      {
+        ...(userId && { userId }),
+        ...(failed.length && { _id: { $nin: failed } }),
+        ...dueBefore(now),
+      },
+      { $set: { status: "completed", completedAt: now, notifiedAt: now } },
+      { sort: { date: 1 }, returnDocument: "after" },
+    );
+    if (!reminder) break;
 
-  const reminders = await Reminder.find({
-    date: { $lte: now },
-    status: "pending",
-    isDeleted: false,
-  });
-
-  console.log(`🔔 Found ${reminders.length} due reminder(s)`);
-
-  for (const reminder of reminders) {
     try {
-      // Send notification
       await sendInAppNotification({
         userId: reminder.userId,
         title: "Reminder",
@@ -28,19 +47,37 @@ export async function runReminderJob() {
         type: "reminder",
         reminderId: reminder._id,
       });
-
-      // Mark as completed
-      reminder.status = "completed";
-      reminder.completedAt = new Date();
-      await reminder.save();
-      
-      console.log(`✅ Triggered: "${reminder.title}" for user ${reminder.userId}`);
     } catch (error) {
-      console.error(`❌ Failed to process reminder ${reminder._id}:`, error);
+      // Put it back for the next run and go on with the others
+      console.error(`Reminder ${reminder._id} could not be delivered:`, error);
+      failed.push(reminder._id);
+      await Reminder.updateOne(
+        { _id: reminder._id },
+        { $set: { status: "pending", completedAt: null, notifiedAt: null } },
+      );
+      continue;
     }
+    triggered++;
+    await sendOutsideApp(reminder);
   }
 
-  console.log(`[ReminderJob] Completed ${reminders.length} reminder(s)`);
-  
-  return { triggered: reminders.length };
+  return { triggered };
+}
+
+// Push and email are extras: a failure here must not repeat the in-app notification
+async function sendOutsideApp(reminder) {
+  try {
+    const user = await User.findById(reminder.userId).select("email settings pushSubscriptions");
+    if (!user) return;
+    await sendPush(user, { title: "Reminder", body: reminder.title, url: "/dashboard" });
+    if (user.settings.reminderEmails && mailConfigured()) {
+      await sendMail({
+        to: user.email,
+        subject: `Reminder: ${reminder.title}`,
+        html: simpleEmail("Your reminder", [reminder.title, reminder.description].filter(Boolean)),
+      });
+    }
+  } catch (error) {
+    console.error(`Reminder ${reminder._id} was not sent by push or email:`, error.message);
+  }
 }

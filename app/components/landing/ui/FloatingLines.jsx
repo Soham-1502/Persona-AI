@@ -1,516 +1,229 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import {
-  Scene,
-  OrthographicCamera,
-  WebGLRenderer,
-  PlaneGeometry,
-  Mesh,
-  ShaderMaterial,
-  Vector3,
-  Vector2,
-  Clock
-} from 'three';
+
+// Animated lines behind the landing and login pages, drawn on the graphics card.
+// The lines are soft, so they look the same at a low resolution. If a computer still
+// can't keep up, the resolution goes down a step at a time.
+const SCALES = [1, 0.75, 0.5, 0.35];
+const SLOW_FRAME_MS = 24;
+const FRAMES_TO_JUDGE = 40;
+const TOP_LINES = 4;
+const MAX_LINES = 6;
 
 const vertexShader = `
-precision highp float;
-
-void main() {
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
+attribute vec2 position;
+void main() { gl_Position = vec4(position, 0.0, 1.0); }
 `;
 
 const fragmentShader = `
 precision highp float;
 
-uniform float iTime;
-uniform vec3  iResolution;
-uniform float animationSpeed;
-
-uniform bool enableTop;
-uniform bool enableMiddle;
-uniform bool enableBottom;
-
-uniform int topLineCount;
-uniform int middleLineCount;
-uniform int bottomLineCount;
-
-uniform float topLineDistance;
-uniform float middleLineDistance;
-uniform float bottomLineDistance;
-
-uniform vec3 topWavePosition;
-uniform vec3 middleWavePosition;
-uniform vec3 bottomWavePosition;
-
-uniform vec2 iMouse;
-uniform bool interactive;
+uniform float time;
+uniform vec2 resolution;
+uniform vec2 mouse;
 uniform float bendRadius;
 uniform float bendStrength;
-uniform float bendInfluence;
-
-uniform bool parallax;
-uniform float parallaxStrength;
-uniform vec2 parallaxOffset;
-
-uniform vec3 lineGradient[8];
-uniform int lineGradientCount;
-
-const vec3 BLACK = vec3(0.0);
-const vec3 PINK  = vec3(233.0, 71.0, 245.0) / 255.0;
-const vec3 BLUE  = vec3(47.0,  75.0, 162.0) / 255.0;
+uniform vec3 topColors[${MAX_LINES}];
+uniform vec3 colors[${MAX_LINES}];
+uniform int topCount;
+uniform int lineCount;
 
 mat2 rotate(float r) {
   return mat2(cos(r), sin(r), -sin(r), cos(r));
 }
 
-vec3 background_color(vec2 uv) {
-  vec3 col = vec3(0.0);
-
-  float y = sin(uv.x - 0.2) * 0.3 - 0.1;
-  float m = uv.y - y;
-
-  col += mix(BLUE, BLACK, smoothstep(0.0, 1.0, abs(m)));
-  col += mix(PINK, BLACK, smoothstep(0.0, 1.0, abs(m - 0.8)));
-  return col * 0.5;
-}
-
-vec3 getLineColor(float t, vec3 baseColor) {
-  if (lineGradientCount <= 0) {
-    return baseColor;
-  }
-
-  vec3 gradientColor;
-
-  if (lineGradientCount == 1) {
-    gradientColor = lineGradient[0];
-  } else {
-    float clampedT = clamp(t, 0.0, 0.9999);
-    float scaled = clampedT * float(lineGradientCount - 1);
-    int idx = int(floor(scaled));
-    float f = fract(scaled);
-    int idx2 = min(idx + 1, lineGradientCount - 1);
-
-    vec3 c1 = lineGradient[idx];
-    vec3 c2 = lineGradient[idx2];
-
-    gradientColor = mix(c1, c2, f);
-  }
-
-  return gradientColor * 0.5;
-}
-
-  float wave(vec2 uv, float offset, vec2 screenUv, vec2 mouseUv, bool shouldBend) {
-  float time = iTime * animationSpeed;
-
-  float x_offset   = offset;
-  float x_movement = time * 0.1;
-  float amp        = sin(offset + time * 0.2) * 0.3;
-  float y          = sin(uv.x + x_offset + x_movement) * amp;
-
-  if (shouldBend) {
-    vec2 d = screenUv - mouseUv;
-    float influence = exp(-dot(d, d) * bendRadius);
-    float bendOffset = (mouseUv.y - screenUv.y) * influence * bendStrength * bendInfluence;
-    y += bendOffset;
-  }
-
-  float m = uv.y - y;
-  return 0.0175 / max(abs(m) + 0.01, 1e-3) + 0.01;
-}
-
-void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-  vec2 baseUv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;
-  baseUv.y *= -1.0;
-
-  if (parallax) {
-    baseUv += parallaxOffset;
-  }
-
-  vec3 col = vec3(0.0);
-
-  vec3 b = lineGradientCount > 0 ? vec3(0.0) : background_color(baseUv);
-
-  vec2 mouseUv = vec2(0.0);
-  if (interactive) {
-    mouseUv = (2.0 * iMouse - iResolution.xy) / iResolution.y;
-    mouseUv.y *= -1.0;
-  }
-
-  float alpha = 0.0;
-  if (enableBottom) {
-    for (int i = 0; i < bottomLineCount; ++i) {
-      float fi = float(i);
-      float t = fi / max(float(bottomLineCount - 1), 1.0);
-      vec3 lineCol = getLineColor(t, b);
-
-      float angle = bottomWavePosition.z * log(length(baseUv) + 1.0);
-      vec2 ruv = baseUv * rotate(angle);
-      float w = wave(
-        ruv + vec2(bottomLineDistance * fi + bottomWavePosition.x, bottomWavePosition.y),
-        1.5 + 0.2 * fi,
-        baseUv,
-        mouseUv,
-        interactive
-      ) * 0.2;
-      col += lineCol * w;
-      alpha += w;
-    }
-  }
-
-  if (enableMiddle) {
-    for (int i = 0; i < middleLineCount; ++i) {
-      float fi = float(i);
-      float t = fi / max(float(middleLineCount - 1), 1.0);
-      vec3 lineCol = getLineColor(t, b);
-
-      float angle = middleWavePosition.z * log(length(baseUv) + 1.0);
-      vec2 ruv = baseUv * rotate(angle);
-      float w = wave(
-        ruv + vec2(middleLineDistance * fi + middleWavePosition.x, middleWavePosition.y),
-        2.0 + 0.15 * fi,
-        baseUv,
-        mouseUv,
-        interactive
-      );
-      col += lineCol * w;
-      alpha += w;
-    }
-  }
-
-  if (enableTop) {
-    for (int i = 0; i < topLineCount; ++i) {
-      float fi = float(i);
-      float t = fi / max(float(topLineCount - 1), 1.0);
-      vec3 lineCol = getLineColor(t, b);
-
-      float angle = topWavePosition.z * log(length(baseUv) + 1.0);
-      vec2 ruv = baseUv * rotate(angle);
-      ruv.x *= -1.0;
-      float w = wave(
-        ruv + vec2(topLineDistance * fi + topWavePosition.x, topWavePosition.y),
-        1.0 + 0.2 * fi,
-        baseUv,
-        mouseUv,
-        interactive
-      ) * 0.1;
-      col += lineCol * w;
-      alpha += w;
-    }
-  }
-
-  fragColor = vec4(col, clamp(alpha, 0.0, 1.0));
+float wave(vec2 uv, float offset, float bend) {
+  float amp = sin(offset + time * 0.2) * 0.3;
+  float m = uv.y - sin(uv.x + offset + time * 0.1) * amp - bend;
+  return 0.0175 / (abs(m) + 0.01) + 0.01;
 }
 
 void main() {
-  vec4 color = vec4(0.0);
-  mainImage(color, gl_FragCoord.xy);
-  gl_FragColor = color;
+  vec2 uv = (2.0 * gl_FragCoord.xy - resolution) / resolution.y;
+  uv.y *= -1.0;
+
+  vec2 d = uv - mouse;
+  float bend = -d.y * exp(-dot(d, d) * bendRadius) * bendStrength;
+  float swirl = log(length(uv) + 1.0);
+
+  vec2 low = uv * rotate(-swirl) + vec2(2.0, -0.7);
+  vec2 middle = uv * rotate(0.2 * swirl) + vec2(5.0, 0.0);
+  vec2 high = uv * rotate(-0.4 * swirl) * vec2(-1.0, 1.0) + vec2(10.0, 0.5);
+
+  vec3 col = vec3(0.0);
+  float alpha = 0.0;
+  for (int i = 0; i < ${MAX_LINES}; ++i) {
+    float n = float(i);
+    if (i < lineCount) {
+      float w = wave(low + vec2(0.001 * n, 0.0), 1.5 + 0.2 * n, bend) * 0.2
+        + wave(middle + vec2(0.001 * n, 0.0), 2.0 + 0.15 * n, bend);
+      col += colors[i] * w;
+      alpha += w;
+    }
+    if (i < topCount) {
+      float w = wave(high + vec2(0.05 * n, 0.0), 1.0 + 0.2 * n, bend) * 0.1;
+      col += topColors[i] * w;
+      alpha += w;
+    }
+  }
+
+  gl_FragColor = vec4(col, clamp(alpha, 0.0, 1.0));
 }
 `;
 
-const MAX_GRADIENT_STOPS = 8;
+const toRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
-function hexToVec3(hex) {
-  let value = hex.trim();
+// The colour of every line, spread evenly over the given colours
+function lineColors(hexColors, count) {
+  const stops = hexColors.map(toRgb);
+  return Array.from({ length: MAX_LINES }, (_, i) => {
+    const place = Math.min(i / Math.max(count - 1, 1), 0.9999) * (stops.length - 1);
+    const from = stops[Math.floor(place)];
+    const to = stops[Math.min(Math.floor(place) + 1, stops.length - 1)];
+    return from.map((value, c) => (value + (to[c] - value) * (place % 1)) * 0.5);
+  }).flat();
+}
 
-  if (value.startsWith('#')) {
-    value = value.slice(1);
+function createProgram(gl) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertexShader], [gl.FRAGMENT_SHADER, fragmentShader]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
   }
-
-  let r = 255;
-  let g = 255;
-  let b = 255;
-
-  if (value.length === 3) {
-    r = parseInt(value[0] + value[0], 16);
-    g = parseInt(value[1] + value[1], 16);
-    b = parseInt(value[2] + value[2], 16);
-  } else if (value.length === 6) {
-    r = parseInt(value.slice(0, 2), 16);
-    g = parseInt(value.slice(2, 4), 16);
-    b = parseInt(value.slice(4, 6), 16);
-  }
-
-  return new Vector3(r / 255, g / 255, b / 255);
+  gl.linkProgram(program);
+  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
 }
 
 export default function FloatingLines({
   linesGradient,
-  enabledWaves = ['top', 'middle', 'bottom'],
-  lineCount = [4],
-  lineDistance = [5],
-  topWavePosition,
-  middleWavePosition,
-  bottomWavePosition = { x: 2.0, y: -0.7, rotate: -1 },
+  lineCount = 6,
   animationSpeed = 1,
-  interactive = true,
-  bendRadius = 5.0,
+  bendRadius = 5,
   bendStrength = -0.5,
   mouseDamping = 0.05,
-  parallax = true,
-  parallaxStrength = 0.2,
-  mixBlendMode = 'screen'
 }) {
-  const containerRef = useRef(null);
-  const targetMouseRef = useRef(new Vector2(-1000, -1000));
-  const currentMouseRef = useRef(new Vector2(-1000, -1000));
-  const targetInfluenceRef = useRef(0);
-  const currentInfluenceRef = useRef(0);
-  const targetParallaxRef = useRef(new Vector2(0, 0));
-  const currentParallaxRef = useRef(new Vector2(0, 0));
-
-  const getLineCount = waveType => {
-    if (typeof lineCount === 'number') return lineCount;
-    if (!enabledWaves.includes(waveType)) return 0;
-    const index = enabledWaves.indexOf(waveType);
-    return lineCount[index] ?? 6;
-  };
-
-  const getLineDistance = waveType => {
-    if (typeof lineDistance === 'number') return lineDistance;
-    if (!enabledWaves.includes(waveType)) return 0.1;
-    const index = enabledWaves.indexOf(waveType);
-    return lineDistance[index] ?? 0.1;
-  };
-
-  const topLineCount = enabledWaves.includes('top') ? getLineCount('top') : 0;
-  const middleLineCount = enabledWaves.includes('middle') ? getLineCount('middle') : 0;
-  const bottomLineCount = enabledWaves.includes('bottom') ? getLineCount('bottom') : 0;
-
-  const topLineDistance = enabledWaves.includes('top') ? getLineDistance('top') * 0.01 : 0.01;
-  const middleLineDistance = enabledWaves.includes('middle') ? getLineDistance('middle') * 0.01 : 0.01;
-  const bottomLineDistance = enabledWaves.includes('bottom') ? getLineDistance('bottom') * 0.01 : 0.01;
+  const canvasRef = useRef(null);
+  // A string, so the same colours in a new array don't start everything again
+  const gradient = linesGradient.join();
 
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
+    const canvas = canvasRef.current;
+    const gl = canvas.getContext('webgl', { antialias: false, depth: false, powerPreference: 'low-power' });
+    const program = gl && createProgram(gl);
+    if (!program) return; // No graphics support: the page simply has a plain background
 
-    const scene = new Scene();
+    gl.useProgram(program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    // One triangle that covers the whole canvas
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, 'position');
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
 
-    const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    camera.position.z = 1;
+    const at = (name) => gl.getUniformLocation(program, name);
+    const timeAt = at('time');
+    const mouseAt = at('mouse');
+    const bendAt = at('bendStrength');
+    const resolutionAt = at('resolution');
+    gl.uniform1f(at('bendRadius'), bendRadius);
+    gl.uniform1i(at('lineCount'), lineCount);
+    gl.uniform1i(at('topCount'), TOP_LINES);
+    gl.uniform3fv(at('colors'), lineColors(gradient.split(','), lineCount));
+    gl.uniform3fv(at('topColors'), lineColors(gradient.split(','), TOP_LINES));
 
-    const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-    // Cap pixel ratio to 1.5 to prevent extreme lag on Retina/4K displays while maintaining quality
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    container.appendChild(renderer.domElement);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const mouse = { x: -2, y: -2, targetX: -2, targetY: -2, bend: 0, targetBend: 0 };
+    let quality = 0;
+    let frame = 0;
+    let seconds = 0;
+    let last = 0;
+    let frames = 0;
+    let slowFrames = 0;
 
-    const uniforms = {
-      iTime: { value: 0 },
-      iResolution: { value: new Vector3(1, 1, 1) },
-      animationSpeed: { value: animationSpeed },
-
-      enableTop: { value: enabledWaves.includes('top') },
-      enableMiddle: { value: enabledWaves.includes('middle') },
-      enableBottom: { value: enabledWaves.includes('bottom') },
-
-      topLineCount: { value: topLineCount },
-      middleLineCount: { value: middleLineCount },
-      bottomLineCount: { value: bottomLineCount },
-
-      topLineDistance: { value: topLineDistance },
-      middleLineDistance: { value: middleLineDistance },
-      bottomLineDistance: { value: bottomLineDistance },
-
-      topWavePosition: {
-        value: new Vector3(topWavePosition?.x ?? 10.0, topWavePosition?.y ?? 0.5, topWavePosition?.rotate ?? -0.4)
-      },
-      middleWavePosition: {
-        value: new Vector3(
-          middleWavePosition?.x ?? 5.0,
-          middleWavePosition?.y ?? 0.0,
-          middleWavePosition?.rotate ?? 0.2
-        )
-      },
-      bottomWavePosition: {
-        value: new Vector3(
-          bottomWavePosition?.x ?? 2.0,
-          bottomWavePosition?.y ?? -0.7,
-          bottomWavePosition?.rotate ?? 0.4
-        )
-      },
-
-      iMouse: { value: new Vector2(-1000, -1000) },
-      interactive: { value: interactive },
-      bendRadius: { value: bendRadius },
-      bendStrength: { value: bendStrength },
-      bendInfluence: { value: 0 },
-
-      parallax: { value: parallax },
-      parallaxStrength: { value: parallaxStrength },
-      parallaxOffset: { value: new Vector2(0, 0) },
-
-      lineGradient: {
-        value: Array.from({ length: MAX_GRADIENT_STOPS }, () => new Vector3(1, 1, 1))
-      },
-      lineGradientCount: { value: 0 }
+    const draw = () => {
+      gl.uniform1f(timeAt, seconds * animationSpeed);
+      gl.uniform2f(mouseAt, mouse.x, mouse.y);
+      gl.uniform1f(bendAt, bendStrength * mouse.bend);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
-    if (linesGradient && linesGradient.length > 0) {
-      const stops = linesGradient.slice(0, MAX_GRADIENT_STOPS);
-      uniforms.lineGradientCount.value = stops.length;
-
-      stops.forEach((hex, i) => {
-        const color = hexToVec3(hex);
-        uniforms.lineGradient.value[i].set(color.x, color.y, color.z);
-      });
-    }
-
-    const material = new ShaderMaterial({
-      uniforms,
-      vertexShader,
-      fragmentShader
-    });
-
-    const geometry = new PlaneGeometry(2, 2);
-    const mesh = new Mesh(geometry, material);
-    scene.add(mesh);
-
-    const clock = new Clock();
-
-    const setSize = () => {
-      const width = container.clientWidth || 1;
-      const height = container.clientHeight || 1;
-
-      renderer.setSize(width, height, false);
-
-      const canvasWidth = renderer.domElement.width;
-      const canvasHeight = renderer.domElement.height;
-      uniforms.iResolution.value.set(canvasWidth, canvasHeight, 1);
+    const resize = () => {
+      canvas.width = Math.max(1, Math.round(canvas.clientWidth * SCALES[quality]));
+      canvas.height = Math.max(1, Math.round(canvas.clientHeight * SCALES[quality]));
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.uniform2f(resolutionAt, canvas.width, canvas.height);
+      draw();
     };
 
-    setSize();
+    const loop = (now) => {
+      frame = requestAnimationFrame(loop);
+      const elapsed = last ? now - last : 0;
+      last = now;
+      // After a pause, go on from where the lines were
+      seconds += Math.min(elapsed, 100) / 1000;
 
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(setSize) : null;
-
-    if (ro) {
-      ro.observe(container);
-    }
-
-    const handlePointerMove = event => {
-      const rect = renderer.domElement.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-      const dpr = renderer.getPixelRatio();
-
-      targetMouseRef.current.set(x * dpr, (rect.height - y) * dpr);
-      targetInfluenceRef.current = 1.0;
-
-      if (parallax) {
-        const centerX = rect.width / 2;
-        const centerY = rect.height / 2;
-        const offsetX = (x - centerX) / rect.width;
-        const offsetY = -(y - centerY) / rect.height;
-        targetParallaxRef.current.set(offsetX * parallaxStrength, offsetY * parallaxStrength);
-      }
-    };
-
-    const handlePointerLeave = () => {
-      targetInfluenceRef.current = 0.0;
-    };
-
-    if (interactive) {
-      window.addEventListener('pointermove', handlePointerMove);
-      window.addEventListener('pointerleave', handlePointerLeave);
-    }
-
-    let raf = 0;
-    let isVisible = true;
-
-    // Set up intersection observer to pause rendering when out of view
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        isVisible = entry.isIntersecting;
-        if (isVisible) {
-          // Resume if it became visible and wasn't already running
-          if (!raf) renderLoop();
-        } else {
-          // Cancel the frame if it became hidden
-          if (raf) {
-            cancelAnimationFrame(raf);
-            raf = 0;
+      if (elapsed && elapsed < 500) {
+        if (elapsed > SLOW_FRAME_MS) slowFrames++;
+        if (++frames === FRAMES_TO_JUDGE) {
+          if (slowFrames > frames / 2 && quality < SCALES.length - 1) {
+            quality++;
+            resize();
           }
+          frames = 0;
+          slowFrames = 0;
         }
-      });
-    }, { threshold: 0 });
-
-    if (container) {
-      io.observe(container);
-    }
-
-    const renderLoop = () => {
-      if (!isVisible) return; // double check
-
-      uniforms.iTime.value = clock.getElapsedTime();
-
-      if (interactive) {
-        currentMouseRef.current.lerp(targetMouseRef.current, mouseDamping);
-        uniforms.iMouse.value.copy(currentMouseRef.current);
-
-        currentInfluenceRef.current += (targetInfluenceRef.current - currentInfluenceRef.current) * mouseDamping;
-        uniforms.bendInfluence.value = currentInfluenceRef.current;
       }
 
-      if (parallax) {
-        currentParallaxRef.current.lerp(targetParallaxRef.current, mouseDamping);
-        uniforms.parallaxOffset.value.copy(currentParallaxRef.current);
-      }
-
-      renderer.render(scene, camera);
-      raf = requestAnimationFrame(renderLoop);
+      mouse.x += (mouse.targetX - mouse.x) * mouseDamping;
+      mouse.y += (mouse.targetY - mouse.y) * mouseDamping;
+      mouse.bend += (mouse.targetBend - mouse.bend) * mouseDamping;
+      draw();
     };
 
-    // Initial start handled by the observer, but fallback here
-    renderLoop();
+    const start = () => {
+      if (frame || still) return;
+      last = 0;
+      frame = requestAnimationFrame(loop);
+    };
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+
+    const onPointerMove = (event) => {
+      if (!frame) return;
+      const rect = canvas.getBoundingClientRect();
+      mouse.targetX = (2 * (event.clientX - rect.left) - rect.width) / rect.height;
+      mouse.targetY = (2 * (event.clientY - rect.top) - rect.height) / rect.height;
+      mouse.targetBend = 1;
+    };
+    const onPointerLeave = () => {
+      mouse.targetBend = 0;
+    };
+    const onContextLost = () => stop();
+
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(canvas);
+    // Nothing is drawn while the lines are scrolled out of view
+    const viewObserver = new IntersectionObserver(([entry]) => (entry.isIntersecting ? start() : stop()));
+    viewObserver.observe(canvas);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    document.addEventListener('pointerleave', onPointerLeave);
+    canvas.addEventListener('webglcontextlost', onContextLost);
 
     return () => {
-      cancelAnimationFrame(raf);
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      if (ro) {
-        ro.disconnect();
-      }
-
-      if (interactive) {
-        window.removeEventListener('pointermove', handlePointerMove);
-        window.removeEventListener('pointerleave', handlePointerLeave);
-      }
-
-      geometry.dispose();
-      material.dispose();
-      renderer.dispose();
-      if (renderer.domElement.parentElement) {
-        renderer.domElement.parentElement.removeChild(renderer.domElement);
-      }
+      stop();
+      resizeObserver.disconnect();
+      viewObserver.disconnect();
+      window.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerleave', onPointerLeave);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      gl.deleteProgram(program);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    linesGradient,
-    enabledWaves,
-    lineCount,
-    lineDistance,
-    topWavePosition,
-    middleWavePosition,
-    bottomWavePosition,
-    animationSpeed,
-    interactive,
-    bendRadius,
-    bendStrength,
-    mouseDamping,
-    parallax,
-    parallaxStrength
-  ]);
+  }, [gradient, lineCount, animationSpeed, bendRadius, bendStrength, mouseDamping]);
 
-  return (
-    <div
-      ref={containerRef}
-      className="w-full h-full relative overflow-hidden floating-lines-container"
-      style={{
-        mixBlendMode: mixBlendMode
-      }}
-    />
-  );
+  return <canvas ref={canvasRef} className="block w-full h-full" />;
 }

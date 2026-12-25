@@ -1,42 +1,19 @@
-// app/api/inquizzo/session-results/route.js
 import { NextResponse } from 'next/server';
-import { authenticate } from '@/lib/auth';
-import connectDB from '@/lib/db';
+import { ApiError, requireUser, route, text } from '@/lib/api';
 import UserAttempt from '@/models/UserAttempt';
 
-export async function GET(req) {
-    try {
-        await connectDB();
-        const user = await authenticate(req);
-        if (!user) return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+export const GET = route(async (req) => {
+    const user = await requireUser(req);
+    const sessionId = text(new URL(req.url).searchParams.get('sessionId'), 'Session ID', { max: 100 });
 
-        const { searchParams } = new URL(req.url);
-        const sessionId = searchParams.get('sessionId');
+    const attempts = await UserAttempt.find({ sessionId, userId: user._id });
+    if (attempts.length === 0) throw new ApiError(404, 'Session not found');
 
-        if (!sessionId) {
-            return NextResponse.json({ message: 'Session ID required' }, { status: 400 });
-        }
-
-        const attempts = await UserAttempt.find({ sessionId, userId: user._id });
-
-        if (!attempts || attempts.length === 0) {
-            return NextResponse.json({ message: 'Session not found' }, { status: 404 });
-        }
-
-        const totalQuestions = attempts.length;
-        const totalScore = attempts.reduce((sum, a) => sum + (a.score || 0), 0);
-        const correctCount = attempts.filter(a => a.isCorrect).length;
-
-        return NextResponse.json({
-            sessionId,
-            totalQuestions,
-            totalScore,
-            correctCount,
-            timestamp: attempts[0].timestamp
-        });
-
-    } catch (err) {
-        console.error('session-results error:', err);
-        return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
-    }
-}
+    return NextResponse.json({
+        sessionId,
+        totalQuestions: attempts.length,
+        totalScore: attempts.reduce((sum, a) => sum + (a.score || 0), 0),
+        correctCount: attempts.filter(a => a.isCorrect).length,
+        timestamp: attempts[0].timestamp
+    });
+});

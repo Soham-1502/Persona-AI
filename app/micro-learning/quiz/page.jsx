@@ -3,6 +3,8 @@
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
+import { authFetch } from '@/lib/auth-client';
+import { toast } from 'sonner';
 import BackButton from '@/app/components/micro-learning/BackButton';
 import { 
   Brain, 
@@ -22,9 +24,12 @@ import {
 function QuizContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const videoId = searchParams.get('videoId');
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const [videoId, setVideoId] = useState(() => searchParams.get('videoId'));
+  const [results, setResults] = useState([]);
+  const [xpEarned, setXpEarned] = useState(0);
+  const [startTime] = useState(() => Date.now());
 
   const [mcqs, setMcqs] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -34,7 +39,7 @@ function QuizContent() {
   const [error, setError] = useState(null);
   const [skipped, setSkipped] = useState(new Set());
   const [maxReached, setMaxReached] = useState(0);
-  const [sessionId] = useState(() => `ml_q_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
+  const [sessionId, setSessionId] = useState(() => `ml_q_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -77,7 +82,8 @@ function QuizContent() {
           if (data?.session) {
             const s = data.session;
             // Restore state
-            if (s.questions && s.questions.length > 0) {
+            const sameVideo = !videoId || !s.quizState?.videoId || s.quizState.videoId === videoId;
+            if (sameVideo && s.questions && s.questions.length > 0) {
               setMcqs(s.questions);
               if (s.quizState) {
                 setSelectedAnswers(s.quizState.selectedAnswers || {});
@@ -85,10 +91,9 @@ function QuizContent() {
                 setCurrentIndex(s.quizState.currentIndex || 0);
                 setMaxReached(s.quizState.maxReached || 0);
               }
-              // If we already finished the quiz part of this session, fast forward or show results
-              if (s.questionsAnswered >= s.questions.length) {
-                setSubmitted(true);
-              }
+              // Keep the same session, so the finished quiz is scored once
+              setSessionId(s.sessionId);
+              if (s.quizState?.videoId) setVideoId(s.quizState.videoId);
               setLoading(false);
               return; // Successfully restored, don't fetch new
             }
@@ -106,7 +111,7 @@ function QuizContent() {
       }
 
       try {
-        const res = await fetch(`/api/micro-learning/mcq?videoId=${videoId}`);
+        const res = await authFetch(`/api/micro-learning/mcq?videoId=${videoId}`);
         const data = await res.json();
 
         if (data.success && data.mcqs?.length > 0) {
@@ -125,7 +130,7 @@ function QuizContent() {
     }
 
     initSession();
-  }, [videoId, searchParams]);
+  }, []);
 
   // Helper to sync state to backend
   const saveActiveSession = async (
@@ -221,48 +226,29 @@ function QuizContent() {
         finalSkipped.add(idx);
       }
     });
-    setSkipped(finalSkipped);
-    setSubmitted(true);
     setIsSaving(true);
 
-    // Calculate correct count for XP
-    const correctCount = mcqs.filter(
-      (q, i) => selectedAnswers[i] === q.answer
-    ).length;
-
-    // Save to localStorage for articulation-results page
-    localStorage.setItem('mainMcqPoints', correctCount.toString());
-
-    // ─── PERSIST TO BACKEND ───
+    // The server grades the quiz, saves it, and only then sends back the right answers
     try {
-      const startTime = Date.now();
-      const promises = mcqs.map((q, i) => {
-        const userAnswer = selectedAnswers[i] || 'Skipped';
-        const isCorrect = userAnswer === q.answer;
-
-        return fetch('/api/micro-learning/attempt', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${localStorage.getItem('token')}`
-          },
-          body: JSON.stringify({
-            moduleId: 'microLearning',
-            gameType: 'mcq',
-            sessionId,
-            question: q.question,
-            userAnswer,
-            correctAnswer: q.answer,
-            isCorrect,
-            score: isCorrect ? 10 : 2, // 10 XP for correct, 2 for attempt
-            difficulty: 'medium',
-            timeTaken: Math.round((Date.now() - startTime) / 1000 / mcqs.length) // Rough estimate per Q
-          })
-        });
+      const res = await authFetch('/api/micro-learning/attempt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          videoId,
+          sessionId,
+          answers: selectedAnswers,
+          timeTaken: Math.round((Date.now() - startTime) / 1000),
+        })
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message);
 
-      await Promise.all(promises);
-      console.log('✅ Micro-learning results persisted to backend');
+      setSkipped(finalSkipped);
+      setResults(data.results);
+      setXpEarned(data.xpEarned);
+      setSubmitted(true);
+      // For the articulation-results page
+      localStorage.setItem('mainMcqPoints', data.xpEarned.toString());
 
       // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
       try {
@@ -277,7 +263,8 @@ function QuizContent() {
         console.error('Failed to clear active session:', err);
       }
     } catch (err) {
-      console.error('❌ Failed to persist results:', err);
+      console.error('Failed to submit quiz:', err);
+      toast.error(err.message || 'Could not submit the quiz. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -342,7 +329,7 @@ function QuizContent() {
   const progress = mcqs.length > 0 ? (answeredOrSkipped / mcqs.length) * 100 : 0;
 
   // Results calculations
-  const correctCount = mcqs.filter((q, i) => selectedAnswers[i] === q.answer).length;
+  const correctCount = results.filter((r) => r.isCorrect).length;
   const attemptedCount = Object.keys(selectedAnswers).length;
   const accuracy = mcqs.length > 0 ? Math.round((correctCount / mcqs.length) * 100) : 0;
   const skippedCount = skipped.size;
@@ -387,7 +374,6 @@ function QuizContent() {
                 className="glass-card"
                 style={{
                   background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                  backdropFilter: 'blur(12px)',
                   border: `1px solid ${t.border}`,
                   borderTop: `4px solid ${stat.color}`,
                   borderRadius: '16px',
@@ -421,7 +407,6 @@ function QuizContent() {
           {/* XP Bar */}
           <div className="glass-card" style={{
             background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-            backdropFilter: 'blur(12px)',
             border: `1px solid ${t.border}`,
             borderRadius: '16px',
             padding: '24px',
@@ -435,7 +420,7 @@ function QuizContent() {
               fontSize: '1.5rem',
               fontWeight: '900',
               color: t.accent,
-            }}>+{correctCount} XP</span>
+            }}>{xpEarned > 0 ? `+${xpEarned} XP` : 'Already earned for this video'}</span>
           </div>
 
           {/* Detailed Review */}
@@ -443,7 +428,7 @@ function QuizContent() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '40px' }}>
             {mcqs.map((q, idx) => {
               const userAnswer = selectedAnswers[idx];
-              const isCorrect = userAnswer === q.answer;
+              const { isCorrect, answer, explanation } = results[idx] ?? {};
               const isSkippedQ = skipped.has(idx);
               let statusLabel, statusColor, statusBg, StatusIcon;
               if (isSkippedQ) {
@@ -460,7 +445,6 @@ function QuizContent() {
                   className="glass-card"
                   style={{
                     background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                    backdropFilter: 'blur(12px)',
                     border: `1px solid ${t.border}`,
                     borderRadius: '16px',
                     padding: '24px',
@@ -481,13 +465,13 @@ function QuizContent() {
                       <div style={{ fontSize: '0.85rem' }}>
                         <p style={{ color: t.warning, margin: '0 0 4px 0', fontWeight: '700' }}>⚠ SKIPPED</p>
                         <p style={{ color: t.success, margin: 0, fontWeight: '600' }}>
-                          Correct Answer: <span style={{ color: t.textPrimary }}>{q.answer}</span>
+                          Correct Answer: <span style={{ color: t.textPrimary }}>{answer}</span>
                         </p>
                       </div>
                     ) : isCorrect ? (
                       <div style={{ fontSize: '0.85rem' }}>
                         <p style={{ color: t.success, margin: '0 0 4px 0', fontWeight: '700' }}>✓ CORRECT</p>
-                        <p style={{ color: t.textMuted, margin: 0 }}>{q.explanation}</p>
+                        <p style={{ color: t.textMuted, margin: 0 }}>{explanation}</p>
                       </div>
                     ) : (
                       <div style={{ fontSize: '0.85rem' }}>
@@ -496,9 +480,9 @@ function QuizContent() {
                           Your Answer: <span style={{ color: isLight ? '#ef4444' : '#fca5a5' }}>{userAnswer}</span>
                         </p>
                         <p style={{ color: t.success, margin: '0 0 4px 0', fontWeight: '600' }}>
-                          Correct Answer: <span style={{ color: t.textPrimary }}>{q.answer}</span>
+                          Correct Answer: <span style={{ color: t.textPrimary }}>{answer}</span>
                         </p>
-                        {q.explanation && <p style={{ color: t.textMuted, margin: 0, marginTop: '8px' }}>{q.explanation}</p>}
+                        {explanation && <p style={{ color: t.textMuted, margin: 0, marginTop: '8px' }}>{explanation}</p>}
                       </div>
                     )}
                   </div>
@@ -525,9 +509,8 @@ function QuizContent() {
           {/* Proceed Button */}
           <button
             onClick={() => {
-              const transcript = localStorage.getItem(`transcript_${videoId}`) || '';
-              localStorage.setItem('quizTranscript', transcript);
               localStorage.setItem('ml_sessionId', sessionId);
+              localStorage.setItem('ml_videoId', videoId);
               router.push('/micro-learning/articulation-round');
             }}
             style={{
@@ -597,7 +580,6 @@ function QuizContent() {
           margin: '16px',
           marginRight: 0,
           background: isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
-          backdropFilter: 'blur(12px)',
           border: `1px solid ${t.border}`,
           borderRadius: '16px',
           display: 'flex',
@@ -667,7 +649,6 @@ function QuizContent() {
                   background: isActive
                     ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.1)')
                     : isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
-                  backdropFilter: 'blur(12px)',
                   border: `1px solid ${isActive ? t.accent : t.border}`,
                   borderRadius: '16px',
                   padding: '16px',
@@ -725,7 +706,6 @@ function QuizContent() {
               <span style={{
                 padding: '4px 12px',
                 background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass,
-                backdropFilter: 'blur(12px)',
                 border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(147, 76, 240, 0.3)'}`,
                 borderRadius: '16px',
                 fontSize: '10px',
@@ -774,7 +754,6 @@ function QuizContent() {
                     background: isSelected
                       ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.15)')
                       : isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                    backdropFilter: 'blur(12px)',
                     border: `1px solid ${isSelected ? t.accent : t.border}`,
                     borderRadius: '16px',
                     padding: '24px',
@@ -794,7 +773,6 @@ function QuizContent() {
                     width: '40px',
                     height: '40px',
                     background: isSelected ? t.accent : (isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass),
-                    backdropFilter: 'blur(12px)',
                     border: `1px solid ${t.border}`,
                     borderRadius: '16px',
                     display: 'flex',
@@ -834,7 +812,6 @@ function QuizContent() {
                 style={{
                   padding: '16px 32px',
                   background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass,
-                  backdropFilter: 'blur(12px)',
                   border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(100, 116, 139, 0.3)'}`,
                   borderRadius: '16px',
                   color: t.textPrimary,

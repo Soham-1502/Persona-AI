@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import User from '@/models/User';
 import connectDB from '@/lib/db';
@@ -54,6 +53,9 @@ export async function POST(req) {
 
     await connectDB();
 
+    const [firstName = 'User', ...rest] = (profile.name || '').split(/\s+/).filter(Boolean);
+    const lastName = rest.join(' ');
+
     // Prefer the Google account ID, then fall back to the verified email
     let user =
       (await User.findOne({ googleId: profile.googleId })) ||
@@ -62,6 +64,16 @@ export async function POST(req) {
     if (user) {
       // Update existing user with Google info if missing
       if (!user.googleId) {
+        if (!user.isVerified) {
+          // Nobody proved they own this email until now, so whoever set the password may be
+          // a stranger. Only the Google owner keeps access.
+          user.password = undefined;
+          user.resetOTP = undefined;
+          user.resetOTPExpiry = undefined;
+          user.firstName = firstName;
+          user.lastName = lastName;
+          user.logOutEverywhere();
+        }
         user.googleId = profile.googleId;
         user.picture = profile.picture;
         user.fromGoogle = true;
@@ -80,13 +92,11 @@ export async function POST(req) {
         counter++;
       }
 
-      const nameParts = (profile.name || '').split(' ');
-      
       user = new User({
         username: finalUsername,
         email: profile.email,
-        firstName: nameParts[0] || 'User',
-        lastName: nameParts.slice(1).join(' ') || '',
+        firstName,
+        lastName,
         picture: profile.picture,
         googleId: profile.googleId,
         fromGoogle: true,
@@ -98,11 +108,7 @@ export async function POST(req) {
       console.log("✅ New Google user created:", user._id);
     }
 
-    const token = jwt.sign(
-      { userId: user._id, email: user.email },
-      process.env.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
+    const token = user.generateAuthToken();
 
     return NextResponse.json({
       success: true,
@@ -110,7 +116,7 @@ export async function POST(req) {
       user: { 
         id: user._id,
         email: user.email, 
-        name: `${user.firstName} ${user.lastName}`,
+        name: user.fullName,
         username: user.username,
         firstName: user.firstName,
         lastName: user.lastName,

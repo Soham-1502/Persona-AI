@@ -19,6 +19,7 @@ import { Bell, Sun, Moon, MonitorCog, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState, useRef } from "react";
 import { isAuthenticated, clearAuth } from "@/lib/auth-client";
+import { playBell } from "@/lib/bell";
 import { toast } from 'sonner';
 
 export function DateFilter({ value, onValueChange }) {
@@ -46,16 +47,14 @@ export function Notifications() {
     const isLight = resolvedTheme === 'light';
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true); // only for the first time
     const lastNotificationCount = useRef(0);
-    const audioRef = useRef(null);
 
-    // Request notification permission & setup audio
+    // Request notification permission
     useEffect(() => {
         if ('Notification' in window && Notification.permission === 'default') {
             Notification.requestPermission();
         }
-        audioRef.current = new Audio('https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3');
     }, []);
 
     const fetchNotifications = async () => {
@@ -66,12 +65,18 @@ export function Notifications() {
         }
 
         try {
-            setLoading(true);
             const response = await fetch("/api/notifications", {
                 headers: {
                     Authorization: `Bearer ${localStorage.getItem("token")}`,
                 },
             });
+
+            if (response.status === 401) {
+                // Logged out from another device, for example by a password reset
+                clearAuth();
+                window.location.href = '/login';
+                return;
+            }
 
             if (response.ok) {
                 const result = await response.json();
@@ -83,10 +88,10 @@ export function Notifications() {
                     const latest = newNotifications.find(n => !n.read);
 
                     // Play sound
-                    audioRef.current?.play().catch(() => { });
+                    playBell();
 
                     // Browser notification
-                    if (Notification.permission === 'granted' && latest) {
+                    if (Notification.permission === 'granted' && latest && !localStorage.getItem('pushEnabled')) {
                         new Notification(latest.title, {
                             body: latest.message,
                             icon: '/favicon.ico',
@@ -170,7 +175,7 @@ export function Notifications() {
 
     useEffect(() => {
         fetchNotifications();
-        const interval = setInterval(fetchNotifications, 10000); // 10s for testing
+        const interval = setInterval(fetchNotifications, 30000);
         return () => clearInterval(interval);
     }, []);
 
@@ -194,7 +199,7 @@ export function Notifications() {
                     align="end"
                     sideOffset={15}
                     alignOffset={-5}
-                    className="notification-dropdown w-[calc(100vw-2rem)] sm:w-96 max-h-[80vh] flex flex-col p-0 overflow-hidden border border-black/5 dark:border-white/10 backdrop-blur-xl bg-card/70 shadow-2xl"
+                    className="notification-dropdown w-[calc(100vw-2rem)] sm:w-96 max-h-[80vh] flex flex-col p-0 overflow-hidden border border-black/5 dark:border-white/10 bg-card shadow-2xl"
                 >
                     {/* Header — sticky, never scrolls */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-black/5 dark:border-white/5 sticky top-0 bg-transparent z-10 shrink-0">

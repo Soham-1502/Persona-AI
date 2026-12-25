@@ -1,134 +1,84 @@
-import connectDB from '@/lib/db';
 import ChatSession from '@/models/chatSession.model';
 import { NextResponse } from 'next/server';
-import { authenticate } from '@/lib/auth';
+import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
+import User from '@/models/User';
+
+const MAX_MESSAGES = 1000;
+const MAX_MESSAGE_LENGTH = 20000;
 
 // Get user-specific chat history sessions
-export async function GET(req) {
-    try {
-        await connectDB();
+export const GET = route(async (req) => {
+    const user = await requireUser(req);
+    const sessions = await ChatSession.find({
+        userId: user._id,
+        isDeleted: { $ne: true }
+    }).sort({ updatedAt: -1 });
 
-        // Authenticate user
-        const user = await authenticate(req);
-        if (!user) {
-            return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-        }
-
-        // Fetch user's active sessions and sort by recent
-        console.log(`[History API] Fetching sessions for userId: ${user._id}`);
-        const sessions = await ChatSession.find({
-            userId: user._id,
-            isDeleted: { $ne: true }
-        }).sort({ updatedAt: -1 });
-
-        console.log(`Found ${sessions.length} active sessions for user ${user._id}`);
-
-        return NextResponse.json({ success: true, data: sessions }, { status: 200 });
-    } catch (error) {
-        console.error('History GET Error:', error);
-        const status = error.message === 'No token provided' || error.message === 'Authentication failed' ? 401 : 500;
-        return NextResponse.json(
-            { success: false, error: error.message || 'Failed to fetch history' },
-            { status }
-        );
-    }
-}
+    return NextResponse.json({ success: true, data: sessions });
+});
 
 // Create or update a session
-export async function POST(req) {
-    try {
-        await connectDB();
+export const POST = route(async (req) => {
+    const user = await requireUser(req);
+    const body = await readJson(req);
+    const sessionId = text(body.sessionId, 'sessionId', { max: 100 });
 
-        // Authenticate user
-        const user = await authenticate(req);
-        if (!user) {
-            return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-        }
-        
-
-        const { sessionId, messages, title } = await req.json();
-
-        if (!sessionId) {
-            return NextResponse.json({ success: false, error: 'sessionId is required' }, { status: 400 });
-        }
-
-        // Logic to build a dynamic title if one isn't provided (usually from the first user message)
-        let generatedTitle = title;
-        if (!generatedTitle && messages && messages.length > 1) {
-            // Find the first message from the user
-            const firstUserMsg = messages.find(m => m.role === 'user');
-            if (firstUserMsg && firstUserMsg.text) {
-                // Slice the first few words for the title
-                generatedTitle = firstUserMsg.text.split(' ').slice(0, 5).join(' ') + '...';
-            }
-        }
-
-        if (!generatedTitle) {
-            generatedTitle = 'New Conversation';
-        }
-
-        // Upsert the chat session with userId - ensure we only update OUR own session
-        const session = await ChatSession.findOneAndUpdate(
-            { sessionId, userId: user._id },
-            {
-                $set: {
-                    title: generatedTitle,
-                    messages: messages,
-                    updatedAt: Date.now()
-                }
-            },
-            { new: true, upsert: true }
-        );
-
-        return NextResponse.json({ success: true, data: session }, { status: 200 });
-
-    } catch (error) {
-        console.error('History POST Error:', error);
-        const status = error.message === 'No token provided' || error.message === 'Authentication failed' ? 401 : 500;
-        return NextResponse.json(
-            { success: false, error: error.message || 'Failed to update history' },
-            { status }
-        );
+    if (!Array.isArray(body.messages)) {
+        throw new ApiError(400, 'Invalid messages');
     }
-}
+    const messages = body.messages
+        .slice(-MAX_MESSAGES) // a very long chat keeps its newest messages
+        .filter(m => ['user', 'ai'].includes(m?.role) && typeof m.text === 'string')
+        .map(m => ({
+            id: String(m.id ?? ''),
+            role: m.role,
+            text: m.text.slice(0, MAX_MESSAGE_LENGTH),
+            timestamp: new Date(m.timestamp).getTime() ? new Date(m.timestamp) : new Date(),
+        }));
+
+    // Without a title, use the first words of the first user message
+    const firstUserText = messages.find(m => m.role === 'user')?.text;
+    const title = text(body.title, 'title', { max: 200, required: false })
+        || (firstUserText ? firstUserText.split(' ').slice(0, 5).join(' ') + '...' : 'New Conversation');
+
+    // Upsert with userId, so only the user's own session can change
+    const now = new Date();
+    let result;
+    try {
+        result = await ChatSession.findOneAndUpdate(
+            { sessionId, userId: user._id },
+            { $set: { title, messages, updatedAt: now } },
+            { returnDocument: "after", upsert: true, includeResultMetadata: true }
+        );
+    } catch (error) {
+        if (error.code === 11000) throw new ApiError(409, 'This conversation could not be saved.');
+        throw error;
+    }
+
+    // Counted once per conversation, not once per message
+    const isNew = !result.lastErrorObject?.updatedExisting;
+    await User.updateOne(
+        { _id: user._id },
+        {
+            $set: { 'mentorStats.lastSessionDate': now },
+            $inc: { 'mentorStats.sessionsAttended': isNew ? 1 : 0 },
+        }
+    );
+
+    return NextResponse.json({ success: true, data: result.value });
+});
 
 // Soft delete a session
-export async function DELETE(req) {
-    try {
-        await connectDB();
+export const DELETE = route(async (req) => {
+    const user = await requireUser(req);
+    const sessionId = text(new URL(req.url).searchParams.get('sessionId'), 'sessionId', { max: 100 });
 
-        // Authenticate user
-        const user = await authenticate(req);
-        if (!user) {
-            return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-        }
+    const session = await ChatSession.findOneAndUpdate(
+        { sessionId, userId: user._id },
+        { $set: { isDeleted: true } },
+        { returnDocument: "after" }
+    );
+    if (!session) throw new ApiError(404, 'Session not found');
 
-        const { searchParams } = new URL(req.url);
-        const sessionId = searchParams.get('sessionId');
-
-        if (!sessionId) {
-            return NextResponse.json({ success: false, error: 'sessionId is required' }, { status: 400 });
-        }
-
-        // Soft delete: mark as isDeleted instead of physical removal
-        const session = await ChatSession.findOneAndUpdate(
-            { sessionId, userId: user._id },
-            { $set: { isDeleted: true } },
-            { new: true }
-        );
-
-        if (!session) {
-            return NextResponse.json({ success: false, error: 'Session not found' }, { status: 404 });
-        }
-
-        return NextResponse.json({ success: true, message: 'Session deleted' }, { status: 200 });
-
-    } catch (error) {
-        console.error('History DELETE Error:', error);
-        const status = error.message === 'No token provided' || error.message === 'Authentication failed' ? 401 : 500;
-        return NextResponse.json(
-            { success: false, error: error.message || 'Failed to delete history' },
-            { status }
-        );
-    }
-}
+    return NextResponse.json({ success: true, message: 'Session deleted' });
+});

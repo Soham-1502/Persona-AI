@@ -59,11 +59,10 @@ export function NewReminderDialog({ children, onReminderCreated }) {
       const reminderData = {
         title: formData.title.trim(),
         module: formData.module,
-        date: formData.datetime,
+        // The input has no time zone, so convert from the user's local time
+        date: new Date(formData.datetime).toISOString(),
         priority: formData.priority,
       };
-
-      console.log("Submitting reminder:", reminderData);
 
       // Send to API
       const response = await fetch("/api/dashboard/reminders", {

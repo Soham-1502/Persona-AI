@@ -1,4 +1,8 @@
 import { FilesetResolver, FaceLandmarker, PoseLandmarker, HandLandmarker } from '@mediapipe/tasks-vision';
+import { isLookingAtCamera } from '@/lib/speech-metrics';
+
+// Must be the same version as in package.json (tests/project.test.mjs checks this)
+const MEDIAPIPE_VERSION = '0.10.32';
 
 let faceLandmarker = null;
 let poseLandmarker = null;
@@ -38,7 +42,7 @@ export async function initMediaPipeModels() {
     isInitializing = true;
     try {
         const vision = await FilesetResolver.forVisionTasks(
-            "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+            `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`
         );
 
         faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
@@ -47,6 +51,7 @@ export async function initMediaPipeModels() {
                 delegate: "CPU"
             },
             outputFaceBlendshapes: true,
+            outputFacialTransformationMatrixes: true, // head angle, for eye contact
             runningMode: "VIDEO",
             numFaces: 1
         });
@@ -135,6 +140,7 @@ function evaluateEmotion(faceBlendshapes) {
 export function startMediaPipeStream(videoElement, onResults) {
     let active = true;
     let lastVideoTime = -1;
+    let looking = false;
 
     async function detectFrame() {
         if (!active || !videoElement || videoElement.readyState < 2) {
@@ -163,6 +169,8 @@ export function startMediaPipeStream(videoElement, onResults) {
                     emotion = evaluateEmotion(faceResult.faceBlendshapes[0].categories);
                 }
             }
+            // A blink keeps the last answer
+            looking = isLookingAtCamera(faceResult) ?? looking;
             if (poseLandmarker) {
                 poseResult = poseLandmarker.detectForVideo(videoElement, currentTimeMs);
                 if (poseResult && poseResult.landmarks && poseResult.landmarks.length > 0) {
@@ -180,6 +188,7 @@ export function startMediaPipeStream(videoElement, onResults) {
                 hand: handResult,
                 postureScore,
                 emotion,
+                looking,
                 handsVisible: handResult?.landmarks?.length > 0
             });
         }

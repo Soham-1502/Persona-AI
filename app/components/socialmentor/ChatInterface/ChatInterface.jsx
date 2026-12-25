@@ -4,7 +4,8 @@ import { cn } from "@/lib/utils";
 import { Mic, Send, Sparkles, Volume2, Square } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch, getAuthToken } from "@/lib/auth-client";
+import { readEvents } from "@/lib/sse";
 
 export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
     const [input, setInput] = useState("");
@@ -205,9 +206,10 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             recognitionRef.current = recognition;
 
             return () => {
-                if (recognitionRef.current) {
-                    recognitionRef.current.stop();
-                }
+                // Without this, onend starts listening again after the user has left the page
+                isMicEnabledRef.current = false;
+                recognition.onend = null;
+                recognition.abort();
             };
         }
     }, []);
@@ -332,7 +334,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                 console.log("[TTS] Requesting audio for text length:", text.length);
                 onTalkingStateChange?.(true);
 
-                const res = await fetch('/api/tts', {
+                const res = await authFetch('/api/tts', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ text, lang: 'en' })
@@ -461,41 +463,18 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             }
 
             // Handle streaming
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
             let accumulatedText = "";
 
             onTalkingStateChange?.(true); // Start moving while streaming
 
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                const chunk = decoder.decode(value);
-                const lines = chunk.split('\n');
-
-                for (const line of lines) {
-                    if (line.startsWith('data: ')) {
-                        const data = line.slice(6);
-                        if (data === '[DONE]') break;
-
-                        try {
-                            const parsed = JSON.parse(data);
-                            if (parsed.content) {
-                                accumulatedText += parsed.content;
-                                setMessages((prev) =>
-                                    prev.map((msg) =>
-                                        msg.id === aiMsgId
-                                            ? { ...msg, text: accumulatedText }
-                                            : msg
-                                    )
-                                );
-                            }
-                        } catch (e) {
-                            // Skip invalid JSON
-                        }
-                    }
-                }
+            for await (const data of readEvents(response.body)) {
+                if (data === '[DONE]') break;
+                const { content } = JSON.parse(data);
+                if (!content) continue;
+                accumulatedText += content;
+                setMessages((prev) =>
+                    prev.map((msg) => (msg.id === aiMsgId ? { ...msg, text: accumulatedText } : msg))
+                );
             }
 
             setIsLoading(false);
@@ -542,7 +521,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
         <div className="flex flex-col h-full overflow-hidden" style={{ backgroundColor: 'transparent' }}>
             {/* Header */}
             <div
-                className="p-4 border-b backdrop-blur-2xl flex items-center justify-between z-10 transition-colors"
+                className="p-4 border-b flex items-center justify-between z-10 transition-colors"
                 style={{ backgroundColor: t.glassBg, borderColor: t.separator }}
             >
                 <div className="flex items-center gap-3">
@@ -597,7 +576,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             </div>
 
             {/* Messages */}
-            <div data-lenis-prevent="true" className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-border">
+            <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-thin scrollbar-thumb-border">
                 {messages.map((msg) => (
                     <div
                         key={msg.id}
@@ -608,7 +587,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                     >
                         <div
                             className={cn(
-                                "flex max-w-[90%] sm:max-w-[85%] flex-col gap-1 p-4 rounded-[20px] text-sm sm:text-base shadow-xl group relative border transition-all duration-300 backdrop-blur-2xl",
+                                "flex max-w-[90%] sm:max-w-[85%] flex-col gap-1 p-4 rounded-[20px] text-sm sm:text-base shadow-xl group relative border transition-all duration-300",
                                 msg.role === "user"
                                     ? "rounded-tr-none"
                                     : "rounded-tl-none border-white/20"
@@ -667,7 +646,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
 
                 {isLoading && (
                     <div className="flex justify-start">
-                        <div className="p-4 rounded-2xl rounded-tl-none shadow-lg border backdrop-blur-2xl" style={{ backgroundColor: 'rgba(147, 76, 240, 0.1)', borderColor: 'rgba(147, 76, 240, 0.2)' }}>
+                        <div className="p-4 rounded-2xl rounded-tl-none shadow-lg border" style={{ backgroundColor: 'rgba(147, 76, 240, 0.1)', borderColor: 'rgba(147, 76, 240, 0.2)' }}>
                             <div className="flex gap-1.5">
                                 <span className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
                                 <span className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
@@ -681,7 +660,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             </div>
 
             {/* Input Area */}
-            <div className="p-4 border-t backdrop-blur-2xl" style={{ backgroundColor: t.glassBg, borderColor: t.separator }}>
+            <div className="p-4 border-t" style={{ backgroundColor: t.glassBg, borderColor: t.separator }}>
                 <div className="relative flex items-center gap-2 max-w-4xl mx-auto">
                     <button
                         onClick={toggleListening}
@@ -708,7 +687,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                             disabled={isLoading}
                             suppressHydrationWarning
                             placeholder={isLoading ? "Neural processing..." : "Share your thoughts..."}
-                            className="w-full border focus:ring-2 focus:ring-offset-2 rounded-2xl p-3.5 text-sm sm:text-base placeholder:text-gray-400 transition-all shadow-inner backdrop-blur-2xl"
+                            className="w-full border focus:ring-2 focus:ring-offset-2 rounded-2xl p-3.5 text-sm sm:text-base placeholder:text-gray-400 transition-all shadow-inner"
                             style={{
                                 backgroundColor: 'rgba(255, 255, 255, 0.05)',
                                 borderColor: 'rgba(255, 255, 255, 0.1)',

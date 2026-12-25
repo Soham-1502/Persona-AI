@@ -1,28 +1,21 @@
 import { NextResponse } from 'next/server';
+import { audioFile, requireUser, route } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
 
 /**
  * POST handler for audio transcription
  * Expects a FormData object containing an 'audio' or 'file' blob
  */
-export async function POST(req) {
-  try {
+export const POST = route(async (req) => {
     // 1. Parse the incoming Form Data
-    const formData = await req.formData();
-    const audioFile = formData.get('file');
-
-    if (!audioFile) {
-      return NextResponse.json(
-        { success: false, error: "No audio file found in request." },
-        { status: 400 }
-      );
-    }
+    await requireUser(req, { name: 'whisper', limit: 40 });
+    const file = audioFile(await req.formData(), 'file');
 
     // 2. Call Groq Whisper Large v3
     // The Groq SDK handles the conversion from Web File/Blob to the appropriate stream
     const transcription = await withGroqFallback((groqClient) => 
       groqClient.audio.transcriptions.create({
-        file: audioFile,
+        file,
         model: "whisper-large-v3",
         // IMPORTANT: We prompt the AI to keep disfluencies for our clutter audit
         prompt: "Transcribe the audio exactly as spoken. Include all filler words like um, ah, uh, like, so, and basically. Do not clean up the speech.",
@@ -37,19 +30,7 @@ export async function POST(req) {
       success: true,
       text: transcription.text,
     });
-
-  } catch (error) {
-    console.error("Transcription Error:", error);
-
-    // Handle specific Groq API errors
-    const errorMessage = error.response?.data?.error?.message || "Internal server error during transcription.";
-
-    return NextResponse.json(
-      { success: false, error: errorMessage },
-      { status: 500 }
-    );
-  }
-}
+});
 
 /**
  * Optional: Next.js Config

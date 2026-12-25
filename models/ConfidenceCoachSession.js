@@ -7,6 +7,8 @@ const ConfidenceCoachSessionSchema = new mongoose.Schema({
     userAnswer: { type: String, required: true },
     score: { type: Number, required: true },
     timeTaken: { type: Number, required: true },
+    scenario: String,
+    difficulty: String,
     metrics: {
         eyeContact: Number,
         posture: Number,

@@ -4,7 +4,9 @@ import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 import './micro-learning.css';
 import MicroLearningNoiseMesh from './MicroLearningNoiseMesh';
+import SoftOrb from '@/app/components/shared/SoftOrb';
 import Header from '@/app/components/shared/header/Header';
+import ProtectedRoute from '@/app/components/shared/provider/ProtectedRoute';
 
 export default function MicroLearningLayout({ children }) {
     const { resolvedTheme } = useTheme();
@@ -34,6 +36,7 @@ export default function MicroLearningLayout({ children }) {
     };
 
     return (
+        <ProtectedRoute>
         <div className="ml-mesh-bg" style={{ position: 'relative', minHeight: '100vh' }}>
             {/* Inquizzo-style NoiseMesh (animated orbs + grain + grid) */}
             <MicroLearningNoiseMesh />
@@ -41,9 +44,9 @@ export default function MicroLearningLayout({ children }) {
             {/* Ambient blur orbs */}
             {mounted && (
                 <>
-                    <div className="ml-ambient-orb ml-ambient-orb-pulse" style={{ top: '-80px', left: '-80px', width: '400px', height: '400px', filter: 'blur(80px)', background: orbColors.orb1, '--base-opacity': orbColors.opacity1 }} />
-                    <div className="ml-ambient-orb ml-ambient-orb-pulse" style={{ bottom: '40px', right: '40px', width: '300px', height: '300px', filter: 'blur(80px)', background: orbColors.orb2, '--base-opacity': orbColors.opacity2 }} />
-                    <div className="ml-ambient-orb ml-ambient-orb-pulse" style={{ top: '50%', left: '33%', width: '250px', height: '250px', filter: 'blur(80px)', background: orbColors.orb3, '--base-opacity': orbColors.opacity3 }} />
+                    <SoftOrb size={400} blur={80} color={orbColors.orb1} className="ml-ambient-orb ml-ambient-orb-pulse" style={{ top: '-80px', left: '-80px', '--base-opacity': orbColors.opacity1 }} />
+                    <SoftOrb size={300} blur={80} color={orbColors.orb2} className="ml-ambient-orb ml-ambient-orb-pulse" style={{ bottom: '40px', right: '40px', '--base-opacity': orbColors.opacity2 }} />
+                    <SoftOrb size={250} blur={80} color={orbColors.orb3} className="ml-ambient-orb ml-ambient-orb-pulse" style={{ top: '50%', left: '33%', '--base-opacity': orbColors.opacity3 }} />
                 </>
             )}
 
@@ -52,5 +55,6 @@ export default function MicroLearningLayout({ children }) {
 
             {children}
         </div>
+        </ProtectedRoute>
     );
 }
