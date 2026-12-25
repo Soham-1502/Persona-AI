@@ -3,12 +3,18 @@ import { withGeminiFallback } from '@/lib/gemini-keys';
 import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
 import { Question } from '@/models/Question';
 
+// Same list as in ConfidenceCoachUI.jsx
+const SCENARIOS = [
+    'Job Interview', 'Presentation', 'Networking', 'Negotiation',
+    'Crisis Management', 'Impromptu Pitch', 'Hostile Q&A', 'Salary Discussion',
+];
 const DIFFICULTIES = ['Beginner', 'Intermediate', 'Expert'];
 
 export const POST = route(async (req) => {
         await requireUser(req, { name: 'coach-questions', limit: 120 });
         const body = await readJson(req);
-        const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
+        const { scenarioType } = body;
+        if (!SCENARIOS.includes(scenarioType)) throw new ApiError(400, 'Invalid scenarioType');
         const difficulty = body.difficulty ?? 'Beginner';
         if (!DIFFICULTIES.includes(difficulty)) throw new ApiError(400, 'Invalid difficulty');
         const previousQuestions = (Array.isArray(body.previousQuestions) ? body.previousQuestions : [])
@@ -65,12 +71,9 @@ export const POST = route(async (req) => {
             difficultyModifiers = "Make them highly complex, aggressive, tricky, or niche to simulate intense pressure.";
         }
 
-        let antiRepetition = "";
-        if (Array.isArray(previousQuestions) && previousQuestions.length > 0) {
-            antiRepetition = `\n\nCRITICAL: DO NOT generate any of the following questions or anything extremely similar: ${previousQuestions.join(' | ')}`;
-        }
-
-        const prompt = `Generate exactly 20 realistic practice questions for a "${scenarioType}" scenario, to be spoken aloud by the user. ${difficultyModifiers} Return ONLY a JSON array of strings containing the questions. Do not include markdown formatting or the \`\`\`json block. Just the raw array bracket.${antiRepetition}`;
+        // The result is shared with everyone, so no text from the browser goes into this prompt.
+        // Repeats are filtered out below.
+        const prompt = `Generate exactly 20 realistic practice questions for a "${scenarioType}" scenario, to be spoken aloud by the user. ${difficultyModifiers} Return ONLY a JSON array of strings containing the questions. Do not include markdown formatting or the \`\`\`json block. Just the raw array bracket.`;
 
         const text = await withGeminiFallback(async (client, modelName, provider) => {
             if (provider === 'gemini') {

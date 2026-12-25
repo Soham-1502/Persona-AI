@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { ApiError, readJson, requireUser, route, takeSlot, text } from "@/lib/api";
+import { ApiError, readJson, requireUser, route, text } from "@/lib/api";
 import { videoIdField } from "@/lib/micro-learning";
+import { doOnce } from "@/lib/scoring";
 import User from "@/models/User";
 import UserAttempt from "@/models/UserAttempt";
 import VideoQuiz from "@/models/VideoQuiz";
@@ -147,10 +148,11 @@ export const POST = route(async (req) => {
     }
 
     // The score comes from this analysis, never from the browser, and counts once per session
+    // (and once per video for XP)
     const accuracy = Math.min(100, Math.max(0, Math.round(Number(analysis.accuracy)) || 0));
     analysis.accuracy = accuracy;
-    if (await takeSlot(`ml-voice:${user._id}:${sessionId}`, 1, 30 * 24 * 60 * 60)) {
-      await UserAttempt.create({
+    await doOnce(`ml-voice:${user._id}:${sessionId}`, () =>
+      UserAttempt.create({
         moduleId: "microLearning",
         gameType: "voice",
         userId: user._id,
@@ -162,9 +164,11 @@ export const POST = route(async (req) => {
         isCorrect: accuracy >= 60,
         score: accuracy,
         difficulty: "hard",
-      });
-      await User.updateOne({ _id: user._id }, { $inc: { "microLearningStats.totalXP": accuracy } });
-    }
+      }),
+    );
+    await doOnce(`ml-voice-xp:${user._id}:${videoId}`, () =>
+      User.updateOne({ _id: user._id }, { $inc: { "microLearningStats.totalXP": accuracy } }),
+    );
 
     return NextResponse.json({ success: true, analysis });
 });

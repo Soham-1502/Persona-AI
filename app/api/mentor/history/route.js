@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
 import User from '@/models/User';
 
-const MAX_MESSAGES = 500;
+const MAX_MESSAGES = 1000;
 const MAX_MESSAGE_LENGTH = 20000;
 
 // Get user-specific chat history sessions
@@ -23,10 +23,11 @@ export const POST = route(async (req) => {
     const body = await readJson(req);
     const sessionId = text(body.sessionId, 'sessionId', { max: 100 });
 
-    if (!Array.isArray(body.messages) || body.messages.length > MAX_MESSAGES) {
+    if (!Array.isArray(body.messages)) {
         throw new ApiError(400, 'Invalid messages');
     }
     const messages = body.messages
+        .slice(-MAX_MESSAGES) // a very long chat keeps its newest messages
         .filter(m => ['user', 'ai'].includes(m?.role) && typeof m.text === 'string')
         .map(m => ({
             id: String(m.id ?? ''),

@@ -5,10 +5,9 @@ import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
 
 /** Emails the daily summary to everyone who asked for it, at most once per day each. */
-export async function sendDailySummaries({ limit = 200 } = {}) {
+export async function sendDailySummaries({ limit = 200, deadline = Infinity } = {}) {
   if (!mailConfigured()) return { sent: 0 };
   const today = dayOf(Date.now());
-  const deadline = Date.now() + 45_000; // stay inside the serverless time limit
   let sent = 0;
 
   while (sent < limit && Date.now() < deadline) {

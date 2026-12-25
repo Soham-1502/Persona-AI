@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { ApiError, readJson, requireUser, route, takeSlot, text } from "@/lib/api";
+import { ApiError, readJson, requireUser, route, text } from "@/lib/api";
 import { videoIdField } from "@/lib/micro-learning";
+import { doOnce } from "@/lib/scoring";
 import User from "@/models/User";
 import UserAttempt from "@/models/UserAttempt";
 import VideoQuiz from "@/models/VideoQuiz";
-
-const DAY = 24 * 60 * 60;
 
 /** Grades a finished video quiz. `answers` maps question index to the chosen option text. */
 export const POST = route(async (req) => {
@@ -28,9 +27,11 @@ export const POST = route(async (req) => {
   });
   const correctCount = results.filter((r) => r.isCorrect).length;
 
-  // The answers are revealed below, so a repeated request must not score again
-  if (await takeSlot(`ml-quiz:${user._id}:${sessionId}`, 1, 30 * DAY)) {
-    const scores = results.map((r) => (r.isCorrect ? 10 : r.userAnswer ? 2 : 0));
+  // The answers are revealed below, so the first result per session is the one that counts
+  const scores = results.map((r) => (r.isCorrect ? 10 : r.userAnswer ? 2 : 0));
+  await doOnce(`ml-quiz:${user._id}:${sessionId}`, async () => {
+    // Clears what an earlier failed save may have left
+    await UserAttempt.deleteMany({ userId: user._id, sessionId, moduleId: "microLearning", gameType: "mcq" });
     await UserAttempt.insertMany(
       results.map((r, i) => ({
         moduleId: "microLearning",
@@ -46,7 +47,11 @@ export const POST = route(async (req) => {
         timeTaken: Math.round(timeTaken / results.length),
       })),
     );
-    await User.updateOne(
+  });
+
+  // Retakes are fine for practice, but each video gives XP and a completed lesson only once
+  await doOnce(`ml-quiz-xp:${user._id}:${videoId}`, () =>
+    User.updateOne(
       { _id: user._id },
       {
         $inc: {
@@ -55,8 +60,8 @@ export const POST = route(async (req) => {
         },
         $set: { "microLearningStats.lastLessonDate": new Date() },
       },
-    );
-  }
+    ),
+  );
 
   return NextResponse.json({ success: true, results, correctCount });
 });

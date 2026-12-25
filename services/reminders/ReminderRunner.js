@@ -9,15 +9,23 @@ import User from "@/models/User";
  * Delivers due reminders, for one user or for everyone.
  * Each reminder is claimed before it is sent, so two runs at the same time never send it twice.
  */
-export async function runReminderJob({ userId, limit = 50 } = {}) {
+export async function runReminderJob({ userId, limit = 50, deadline = Infinity } = {}) {
   await connectDB();
   let triggered = 0;
+  const failed = [];
 
-  while (triggered < limit) {
+  while (triggered < limit && Date.now() < deadline) {
     const now = new Date();
     const reminder = await Reminder.findOneAndUpdate(
-      { ...(userId && { userId }), date: { $lte: now }, status: "pending", isDeleted: false },
-      { $set: { status: "completed", completedAt: now } },
+      {
+        ...(userId && { userId }),
+        ...(failed.length && { _id: { $nin: failed } }),
+        date: { $lte: now },
+        status: "pending",
+        isDeleted: false,
+        notifiedAt: null, // a delivered reminder that was un-ticked stays quiet
+      },
+      { $set: { status: "completed", completedAt: now, notifiedAt: now } },
       { sort: { date: 1 }, returnDocument: "after" },
     );
     if (!reminder) break;
@@ -32,9 +40,14 @@ export async function runReminderJob({ userId, limit = 50 } = {}) {
         reminderId: reminder._id,
       });
     } catch (error) {
-      // Put it back for the next run
-      await Reminder.updateOne({ _id: reminder._id }, { $set: { status: "pending", completedAt: null } });
-      throw error;
+      // Put it back for the next run and go on with the others
+      console.error(`Reminder ${reminder._id} could not be delivered:`, error);
+      failed.push(reminder._id);
+      await Reminder.updateOne(
+        { _id: reminder._id },
+        { $set: { status: "pending", completedAt: null, notifiedAt: null } },
+      );
+      continue;
     }
     triggered++;
     await sendOutsideApp(reminder);

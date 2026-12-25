@@ -17,7 +17,10 @@ export const GET = route(async (req) => {
     throw new ApiError(401, "Unauthorized");
   }
 
-  const { triggered } = await runReminderJob({ limit: 200 });
-  const { sent } = await sendDailySummaries();
+  // Both steps must fit in maxDuration, with time left for the email in progress.
+  // Whatever is left over is picked up by the next run.
+  const start = Date.now();
+  const { triggered } = await runReminderJob({ limit: 200, deadline: start + 20_000 });
+  const { sent } = await sendDailySummaries({ deadline: start + 40_000 });
   return NextResponse.json({ success: true, reminders: triggered, summaries: sent });
 });

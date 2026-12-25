@@ -102,6 +102,7 @@ export async function updateReminder(reminderId, userId, updateData) {
     if (updateData.date) {
       const newDate = new Date(updateData.date);
       const now = new Date();
+      if (newDate > now) updateData.notifiedAt = null;
 
       if (newDate > now && reminder.status === "completed" && updateData.status !== "completed") {
         updateData.status = "pending";
@@ -110,6 +111,11 @@ export async function updateReminder(reminderId, userId, updateData) {
           `🔄 Resetting completed reminder to pending (new date: ${newDate})`,
         );
       }
+    }
+
+    // Reminders delivered before notifiedAt existed: re-opening a past one must not send it again
+    if (updateData.status === "pending" && !updateData.date && reminder.date <= new Date()) {
+      reminder.notifiedAt ??= new Date();
     }
 
     Object.assign(reminder, updateData);

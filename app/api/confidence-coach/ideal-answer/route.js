@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { readJson, requireUser, route, text } from '@/lib/api';
+import { readJson, requireUser, route, text, longText } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
 
 export const POST = route(async (req) => {
@@ -8,7 +8,7 @@ export const POST = route(async (req) => {
         const question = text(body.question, 'question', { max: 1000 });
         const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
         const difficulty = text(body.difficulty, 'difficulty', { max: 30, required: false });
-        const userTranscript = text(body.userTranscript, 'userTranscript', { max: 10000, required: false });
+        const userTranscript = longText(body.userTranscript, 10000);
 
         const transcriptSection = userTranscript
             ? `USER'S ACTUAL ANSWER:\n"${userTranscript}"\n`

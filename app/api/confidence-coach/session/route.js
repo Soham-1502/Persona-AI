@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { ApiError, number, readJson, requireUser, route, text } from "@/lib/api";
+import { ApiError, number, readJson, requireUser, route, text, longText } from "@/lib/api";
 import { User } from "@/models/User";
 import { ConfidenceCoachSession } from "@/models/ConfidenceCoachSession";
 
@@ -16,7 +16,7 @@ export const POST = route(async (req) => {
             userId: user._id,
             sessionId: text(body.sessionId, "sessionId", { max: 100 }),
             question: text(body.question, "question", { max: 1000 }),
-            userAnswer: text(body.userAnswer, "userAnswer", { max: 20000 }),
+            userAnswer: text(longText(body.userAnswer, 20000), "userAnswer", { max: 20000 }),
             score,
             timeTaken,
             metrics: body.metrics || {},

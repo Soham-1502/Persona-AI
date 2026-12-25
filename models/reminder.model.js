@@ -31,6 +31,11 @@ const ReminderSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    // When the due notification was sent. Cleared when the user picks a new time.
+    notifiedAt: {
+      type: Date,
+      default: null,
+    },
     priority: {
       type: String,
       enum: ["low", "medium", "high"],
