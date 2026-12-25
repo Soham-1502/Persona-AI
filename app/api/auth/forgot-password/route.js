@@ -9,8 +9,12 @@ const MAX_CODES_PER_HOUR = 5;
 
 // Same reply whether or not the account exists
 const SENT_MESSAGE = "If an account exists with this email, a reset code has been sent.";
+const SEND_FAILED = "We could not send the reset email. Please try again later.";
 
 export async function POST(req) {
+  // Under `npm run dev` the reply says why no email went out. Production stays neutral.
+  const isDev = process.env.NODE_ENV === "development";
+
   try {
     await connectDB();
     const { email } = await req.json();
@@ -21,6 +25,11 @@ export async function POST(req) {
 
     const user = await User.findOne({ email });
     if (!user) {
+      if (isDev) {
+        const message = `No account found for ${email} in this database. No email was sent.`;
+        console.warn(`Forgot password: ${message}`);
+        return NextResponse.json({ message }, { status: 404 });
+      }
       return NextResponse.json({ message: SENT_MESSAGE });
     }
 
@@ -28,6 +37,15 @@ export async function POST(req) {
       return NextResponse.json(
         { code: "GOOGLE_ACCOUNT", message: "You signed up with Google, so you don't need a password." },
         { status: 400 },
+      );
+    }
+
+    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      const message = "EMAIL_USER or EMAIL_PASS is not set.";
+      console.error(`Forgot password: ${message}`);
+      return NextResponse.json(
+        { message: isDev ? `${message} Add them to .env.local and restart the server.` : SEND_FAILED },
+        { status: 500 },
       );
     }
 
@@ -73,7 +91,7 @@ export async function POST(req) {
       socketTimeout: 10000,
     });
 
-    await transporter.sendMail({
+    const mail = {
       from: `"PersonaAI Support" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: `Reset your PersonaAI password: ${otp}`,
@@ -111,7 +129,19 @@ export async function POST(req) {
           </div>
         </div>
       `,
-    });
+    };
+
+    try {
+      await transporter.sendMail(mail);
+    } catch (error) {
+      console.error("Forgot password: email could not be sent:", error);
+      // Do not let failed local attempts use up the hourly limit
+      if (isDev) await User.updateOne({ _id: user._id }, { $inc: { resetOTPSendCount: -1 } });
+      return NextResponse.json(
+        { message: isDev ? `Email could not be sent: ${error.message}` : SEND_FAILED },
+        { status: 500 },
+      );
+    }
 
     return NextResponse.json({ message: SENT_MESSAGE });
   } catch (error) {
