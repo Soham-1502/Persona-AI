@@ -47,7 +47,7 @@ export function Notifications() {
     const isLight = resolvedTheme === 'light';
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true); // only for the first time
     const lastNotificationCount = useRef(0);
 
     // Request notification permission
@@ -65,7 +65,6 @@ export function Notifications() {
         }
 
         try {
-            setLoading(true);
             const response = await fetch("/api/notifications", {
                 headers: {
                     Authorization: `Bearer ${localStorage.getItem("token")}`,
@@ -176,7 +175,7 @@ export function Notifications() {
 
     useEffect(() => {
         fetchNotifications();
-        const interval = setInterval(fetchNotifications, 10000); // 10s for testing
+        const interval = setInterval(fetchNotifications, 30000);
         return () => clearInterval(interval);
     }, []);
 
@@ -200,7 +199,7 @@ export function Notifications() {
                     align="end"
                     sideOffset={15}
                     alignOffset={-5}
-                    className="notification-dropdown w-[calc(100vw-2rem)] sm:w-96 max-h-[80vh] flex flex-col p-0 overflow-hidden border border-black/5 dark:border-white/10 backdrop-blur-xl bg-card/70 shadow-2xl"
+                    className="notification-dropdown w-[calc(100vw-2rem)] sm:w-96 max-h-[80vh] flex flex-col p-0 overflow-hidden border border-black/5 dark:border-white/10 bg-card shadow-2xl"
                 >
                     {/* Header — sticky, never scrolls */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-black/5 dark:border-white/5 sticky top-0 bg-transparent z-10 shrink-0">

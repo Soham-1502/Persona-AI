@@ -1,23 +1,24 @@
 import "./globals.css";
 import Providers from "./components/shared/provider/providers";
-import CustomCursor from "./components/shared/CustomCursor/CustomCursor";
-import { LenisProvider } from "./components/landing/ui/LenisProvider";
 
 export const metadata = {
   title: "PersonaAI",
   description: "Your AI-Powered Personal Growth Companion",
 };
 
+const FONTS =
+  "https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600;700;800&family=Syne:wght@400;500;600;700;800&family=DM+Sans:wght@300;400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap";
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href={FONTS} />
+      </head>
       <body className="antialiased">
-        <Providers>
-          <LenisProvider>
-            <CustomCursor />
-            {children}
-          </LenisProvider>
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

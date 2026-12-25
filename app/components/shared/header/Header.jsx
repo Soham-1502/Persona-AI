@@ -31,7 +31,7 @@ export default function Header({
     return (
         <div className="sticky top-0 z-50 w-full">
             <header
-                className='w-full text-foreground px-4 bg-background/80 backdrop-blur-[6px]'
+                className='w-full text-foreground px-4 bg-background/95'
                 style={{
                     borderBottom: isLight ? '1px solid rgba(0, 0, 0, 0.05)' : '1px solid rgba(255, 255, 255, 0.06)',
                 }}

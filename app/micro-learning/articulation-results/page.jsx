@@ -213,7 +213,6 @@ function ArticulationResultsContent() {
           <div style={{ position: 'absolute', left: '15%', top: '50%', transform: 'translateY(-50%)' }}>
             <div className="glass-card" style={{
               background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-              backdropFilter: 'blur(12px)',
               border: `1px solid ${t.glassBorder}`,
               borderLeft: `4px solid ${t.accent}`,
               borderRadius: '24px',
@@ -246,7 +245,6 @@ function ArticulationResultsContent() {
             <div style={{ marginTop: '24px' }}>
               <span style={{
                 background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass,
-                backdropFilter: 'blur(12px)',
                 border: `1px solid ${t.accentGlow}`,
                 borderRadius: '24px',
                 padding: '8px 32px',
@@ -265,7 +263,6 @@ function ArticulationResultsContent() {
           <div style={{ position: 'absolute', right: '15%', top: '50%', transform: 'translateY(-50%)' }}>
             <div className="glass-card" style={{
               background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-              backdropFilter: 'blur(12px)',
               border: `1px solid ${t.glassBorder}`,
               borderLeft: `4px solid ${t.warning}`,
               borderRadius: '24px',
@@ -288,7 +285,6 @@ function ArticulationResultsContent() {
           {/* ═══ 2. SPEECH MAP ═══ */}
           <div className="glass-card" style={{
             background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-            backdropFilter: 'blur(12px)',
             border: `1px solid ${t.glassBorder}`,
             borderRadius: '24px',
             padding: '40px',
@@ -313,7 +309,6 @@ function ArticulationResultsContent() {
             </div>
             <div style={{
               background: isLight ? 'rgba(255, 255, 255, 0.8)' : '#050505',
-              backdropFilter: 'blur(20px)',
               border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(255, 255, 255, 0.05)'}`,
               borderRadius: '16px',
               padding: '32px',
@@ -339,7 +334,6 @@ function ArticulationResultsContent() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
             <div className="glass-card" style={{
               background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-              backdropFilter: 'blur(12px)',
               border: `1px solid ${t.glassBorder}`,
               borderRadius: '24px',
               padding: '32px',
@@ -355,7 +349,6 @@ function ArticulationResultsContent() {
 
             <div className="glass-card" style={{
               background: isLight ? 'rgba(255, 255, 255, 0.6)' : 'linear-gradient(135deg, rgba(147, 76, 240, 0.08), transparent)',
-              backdropFilter: 'blur(12px)',
               border: `1px solid ${t.glassBorder}`,
               borderLeft: `4px solid ${t.accent}`,
               borderRadius: '24px',
@@ -377,7 +370,6 @@ function ArticulationResultsContent() {
           <div className="glass-card" style={{
             gridColumn: '1 / -1',
             background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-            backdropFilter: 'blur(12px)',
             border: `2px solid ${t.accent}`,
             borderRadius: '24px',
             padding: '40px',
@@ -426,14 +418,13 @@ function ArticulationResultsContent() {
                 {diagnosticMCQs.map((q, qIdx) => (
                   <div key={qIdx} className="glass-card" style={{
                     background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                    backdropFilter: 'blur(12px)',
                     border: `1px solid ${t.glassBorder}`,
                     borderRadius: '24px',
                     padding: '48px',
                     position: 'relative',
                     overflow: 'hidden',
                   }}>
-                    <span style={{ position: 'absolute', top: 0, right: 0, background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass, backdropFilter: 'blur(12px)', border: `1px solid ${t.glassBorder}`, borderRadius: '0 0 0 24px', padding: '8px 16px', color: t.accent, fontFamily: 'monospace', fontWeight: '700', fontSize: '0.8rem' }}>
+                    <span style={{ position: 'absolute', top: 0, right: 0, background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass, border: `1px solid ${t.glassBorder}`, borderRadius: '0 0 0 24px', padding: '8px 16px', color: t.accent, fontFamily: 'monospace', fontWeight: '700', fontSize: '0.8rem' }}>
                       CHALLENGE {String(qIdx + 1).padStart(2, '0')}
                     </span>
                     <p style={{ fontSize: '1.35rem', fontWeight: '700', marginTop: '10px', marginBottom: '32px', lineHeight: '1.4', color: t.textPrimary }}>{q.question}</p>
@@ -450,7 +441,6 @@ function ArticulationResultsContent() {
                               padding: '24px',
                               borderRadius: '24px',
                               background: isSelected ? t.accentGlow : (isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass),
-                              backdropFilter: 'blur(12px)',
                               border: `1px solid ${isSelected ? t.accent : (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(255,255,255,0.05)')}`,
                               color: isSelected ? (isLight ? '#242038' : '#fff') : t.textMuted,
                               cursor: 'pointer',
@@ -507,7 +497,7 @@ function ArticulationResultsContent() {
                 </button>
               </div>
             ) : (
-              <div className="glass-card" style={{ background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass, backdropFilter: 'blur(12px)', border: `2px solid ${t.accent}`, borderRadius: '40px', padding: '50px', animation: 'fadeSlideIn 0.5s ease' }}>
+              <div className="glass-card" style={{ background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass, border: `2px solid ${t.accent}`, borderRadius: '40px', padding: '50px', animation: 'fadeSlideIn 0.5s ease' }}>
                 <h4 style={{ color: t.textPrimary, fontWeight: '800', fontSize: '1.5rem', marginBottom: '30px', lineHeight: '1.4' }}>{getVerdict()}</h4>
                 <div style={{ display: 'flex', gap: '40px', padding: '30px', background: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(0,0,0,0.4)', borderRadius: '20px' }}>
                   <div style={{ flex: 1 }}>

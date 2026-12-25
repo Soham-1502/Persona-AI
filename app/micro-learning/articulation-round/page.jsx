@@ -311,7 +311,6 @@ export default function ArticulationRound() {
             marginBottom: '24px',
             background: isLight ? 'rgba(244, 63, 94, 0.05)' : 'rgba(244, 63, 94, 0.1)',
             border: '1px solid rgba(244, 63, 94, 0.3)',
-            backdropFilter: 'blur(10px)',
             WebkitBackdropFilter: 'blur(10px)',
             borderRadius: '16px',
             padding: '16px 24px',
@@ -353,7 +352,6 @@ export default function ArticulationRound() {
             display: 'flex',
             flexDirection: 'column',
             background: isLight ? 'rgba(255, 255, 255, 0.6)' : 'rgba(147, 76, 240, 0.05)',
-            backdropFilter: 'blur(20px)',
             WebkitBackdropFilter: 'blur(20px)',
             border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)'}`,
             borderRadius: '40px',
@@ -373,7 +371,6 @@ export default function ArticulationRound() {
             <div style={{
               background: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(255, 255, 255, 0.03)',
               border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(255, 255, 255, 0.05)'}`,
-              backdropFilter: 'blur(10px)',
               borderRadius: '999px',
               padding: '10px 20px',
               display: 'flex',

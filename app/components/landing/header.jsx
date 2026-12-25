@@ -33,7 +33,7 @@ export default function LandingHeader() {
     return (
         <div className="fixed top-0 z-50 w-full">
             <header
-                className='w-full text-foreground px-4 bg-transparent backdrop-blur-md border-b border-black/5 dark:border-white/5 shadow-none transition-colors duration-300'
+                className='w-full text-foreground px-4 bg-background/95 border-b border-black/5 dark:border-white/5 shadow-none transition-colors duration-300'
             >
                 <div className="h-16 flex flex-row items-center justify-between gap-4 max-w-[120rem] mx-auto">
                     {/* Left: Logo */}

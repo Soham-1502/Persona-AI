@@ -41,9 +41,9 @@ const ShowcaseSection = () => {
       {/* Global CustomCursor handles the pointer */}
 
       {/* Parallax blobs */}
-      <ParallaxBlob offsetFactor={0.025} className="top-1/4 left-1/4 w-[500px] h-[300px] bg-[#7303C0]/15" />
-      <ParallaxBlob offsetFactor={0.015} className="bottom-1/3 right-1/4 w-[400px] h-[200px] bg-[#EC38BC]/10" />
-      <ParallaxBlob offsetFactor={0.035} className="top-1/2 left-0 w-[300px] h-[300px] bg-[#03001E]/80" />
+      <ParallaxBlob offsetFactor={0.025} width={500} height={300} color="#7303C026" className="top-1/4 left-1/4" />
+      <ParallaxBlob offsetFactor={0.015} width={400} height={200} color="#EC38BC1a" className="bottom-1/3 right-1/4" />
+      <ParallaxBlob offsetFactor={0.035} width={300} height={300} color="#03001Ecc" className="top-1/2 left-0" />
 
       {/* Grid overlay texture */}
       <div className="absolute inset-0 bg-[linear-gradient(rgba(115,3,192,0.03)_1px,transparent_1px),linear-gradient(90deg,rgba(115,3,192,0.03)_1px,transparent_1px)] bg-[size:50px_50px] pointer-events-none" />
@@ -68,7 +68,7 @@ const ShowcaseSection = () => {
       {/* Main Content */}
       <div className="relative z-10 flex flex-col items-center justify-center min-h-[80vh] px-8 text-center">
         {/* Badge chip */}
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#7303C0]/30 bg-[#7303C0]/10 backdrop-blur-sm mb-6">
+        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[#7303C0]/30 bg-[#7303C0]/10 mb-6">
           <div className="w-1.5 h-1.5 rounded-full bg-[#EC38BC] animate-pulse" />
           <span className="text-xs font-semibold text-[#FDEFF9] uppercase tracking-widest">
             Voice-Controlled Quiz Platform
@@ -107,7 +107,7 @@ const ShowcaseSection = () => {
               <Link
                 href={item.link}
                 key={index}
-                className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md shadow-xl shadow-black/20 hover:border-[#7303C0]/40 hover:shadow-[#7303C0]/20 transition-all duration-500 transform hover:scale-105 cursor-pointer"
+                className="group relative overflow-hidden rounded-2xl border border-white/10 bg-white/5 shadow-xl shadow-black/20 hover:border-[#7303C0]/40 hover:shadow-[#7303C0]/20 transition-all duration-500 transform hover:scale-105 cursor-pointer"
                 onMouseEnter={() => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}
               >

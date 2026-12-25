@@ -154,7 +154,7 @@ export default function ReminderSection() {
         <motion.div
             whileHover={{ y: -2 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="col-span-full lg:col-span-1 h-[500px] flex flex-col backdrop-blur-[12px] border rounded-2xl shadow-xl overflow-hidden"
+            className="col-span-full lg:col-span-1 h-[500px] flex flex-col border rounded-2xl shadow-xl overflow-hidden"
             style={{
                 backgroundColor: t.cardBg,
                 borderColor: t.cardBorder,

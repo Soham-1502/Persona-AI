@@ -221,7 +221,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
     <motion.div
       whileHover={{ y: -2 }}
       transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-      className="col-span-full lg:col-span-3 h-[500px] backdrop-blur-md border rounded-2xl p-5 shadow-xl w-full flex flex-col"
+      className="col-span-full lg:col-span-3 h-[500px] border rounded-2xl p-5 shadow-xl w-full flex flex-col"
       style={{
         backgroundColor: t.cardBg,
         borderColor: t.cardBorder,
@@ -279,7 +279,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
 
 
         {/* Content Area */}
-        <div className='flex-1 overflow-y-auto custom-scroll pr-2 min-h-0' data-lenis-prevent>
+        <div className='flex-1 overflow-y-auto custom-scroll pr-2 min-h-0'>
           {liveLoading && !localActive ? (
             <div className="flex flex-col gap-3">
               {Array(3).fill(0).map((_, i) => (

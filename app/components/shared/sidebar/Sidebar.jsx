@@ -110,11 +110,8 @@ export default function AppSidebar() {
 
   const isDarkMode = resolvedTheme === "dark";
 
-  // Glassmorphism styles matching the header
   const glassStyle = {
     backgroundColor: isLight ? 'rgba(235, 230, 255, 1)' : 'rgba(10, 8, 16, 0.1)',
-    backdropFilter: 'blur(12px)',
-    WebkitBackdropFilter: 'blur(12px)',
   };
 
   // ✅ GET INITIALS FOR AVATAR FALLBACK

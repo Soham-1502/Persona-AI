@@ -874,13 +874,13 @@ export function ConfidenceCoachUI() {
     };
 
     return (
-        <div className="w-full h-fit lg:h-full flex flex-col lg:flex-row gap-4 overflow-y-auto lg:overflow-hidden pb-4 lg:pb-0 custom-scroll" data-lenis-prevent>
+        <div className="w-full h-fit lg:h-full flex flex-col lg:flex-row gap-4 overflow-y-auto lg:overflow-hidden pb-4 lg:pb-0 custom-scroll">
 
             {sessionStatus === "ended" ? (
                 /* ── RESULTS LAYOUT: two full-width panels side by side ── */
                 <>
                     {/* LEFT RESULTS PANEL: Score + Metrics + AI Feedback */}
-                    <div className="w-full lg:w-[55%] bg-card rounded-xl border border-border flex flex-col shadow-sm lg:overflow-y-auto custom-scroll" data-lenis-prevent>
+                    <div className="w-full lg:w-[55%] bg-card rounded-xl border border-border flex flex-col shadow-sm lg:overflow-y-auto custom-scroll">
                         <div className="p-5 lg:p-6 flex flex-col gap-6">
                             {finalScore === null ? (
                                 <div className="flex-1 flex flex-col items-center justify-center space-y-4 min-h-[60vh]">
@@ -1105,7 +1105,7 @@ export function ConfidenceCoachUI() {
                     </div>
 
                     {/* RIGHT RESULTS PANEL: Transcript + Ideal Answer */}
-                    <div className="w-full lg:w-[45%] bg-card rounded-xl border border-border flex flex-col shadow-sm lg:overflow-y-auto custom-scroll" data-lenis-prevent>
+                    <div className="w-full lg:w-[45%] bg-card rounded-xl border border-border flex flex-col shadow-sm lg:overflow-y-auto custom-scroll">
                         <div className="p-5 lg:p-6 flex flex-col gap-6 h-full">
                             {/* Question asked */}
                             <div className="border border-border bg-secondary/20 p-5 rounded-2xl relative">
@@ -1198,7 +1198,7 @@ export function ConfidenceCoachUI() {
                     </div>
 
                     {/* Right Panel: Controls & Instructions */}
-                    <div className="w-full lg:w-[40%] bg-card rounded-xl border border-border flex flex-col shadow-sm flex-1 lg:overflow-y-auto custom-scroll" data-lenis-prevent>
+                    <div className="w-full lg:w-[40%] bg-card rounded-xl border border-border flex flex-col shadow-sm flex-1 lg:overflow-y-auto custom-scroll">
                 <div className="p-5 lg:p-6 flex flex-col flex-1">
 
                     {sessionStatus === "idle" && (

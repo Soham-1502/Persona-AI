@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { getAuthToken } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
+import SoftOrb from '@/app/components/shared/SoftOrb';
 
 /* ────────────────────────────────────────────
    COMPONENTS
@@ -24,7 +25,7 @@ import { useTheme } from "next-themes";
 const GlassPanel = ({ children, className, t, ...props }) => (
   <div
     className={cn(
-      "backdrop-blur-[12px] border rounded-2xl",
+      "border rounded-2xl",
       className
     )}
     style={{
@@ -40,7 +41,7 @@ const GlassPanel = ({ children, className, t, ...props }) => (
 const StatCard = ({ stat, t, isLight }) => (
   <motion.div
     whileHover={{ y: -5, borderColor: t.primary }}
-    className="backdrop-blur-[12px] border p-6 rounded-2xl flex flex-col gap-3 group transition-all duration-300 cursor-pointer shadow-xl"
+    className="border p-6 rounded-2xl flex flex-col gap-3 group transition-all duration-300 cursor-pointer shadow-xl"
     style={{
       backgroundColor: t.cardBg,
       borderColor: t.cardBorder,
@@ -289,15 +290,15 @@ export default function InQuizzoDashboard() {
       {/* Ambient background orbs */}
       {isLight ? (
         <div className="fixed inset-0 pointer-events-none overflow-hidden text-center">
-          <div className="absolute -top-24 -left-24 w-[500px] h-[500px] blur-[100px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: '#AB92BF', opacity: 0.55 }} />
-          <div className="absolute -bottom-16 -right-16 w-[450px] h-[450px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#AFC1D6', opacity: 0.6 }} />
-          <div className="absolute top-[25%] right-[5%] w-[400px] h-[400px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#CEF9F2', opacity: 0.7 }} />
+          <SoftOrb size={500} blur={100} color="#AB92BF" className="absolute -top-24 -left-24 animate-pulse" style={{ opacity: 0.55 }} />
+          <SoftOrb size={450} blur={100} color="#AFC1D6" className="absolute -bottom-16 -right-16" style={{ opacity: 0.6 }} />
+          <SoftOrb size={400} blur={100} color="#CEF9F2" className="absolute top-[25%] right-[5%]" style={{ opacity: 0.7 }} />
         </div>
       ) : (
         <div className="fixed inset-0 pointer-events-none overflow-hidden text-center z-0">
-          <div className="absolute -top-20 -left-20 w-[400px] h-[400px] blur-[80px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: t.orb1 }} />
-          <div className="absolute bottom-10 right-10 w-[300px] h-[300px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb2 }} />
-          <div className="absolute top-1/2 left-1/3 w-[250px] h-[250px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb3 }} />
+          <SoftOrb size={400} blur={80} color={t.orb1} className="absolute -top-20 -left-20 animate-pulse" />
+          <SoftOrb size={300} blur={80} color={t.orb2} className="absolute bottom-10 right-10" />
+          <SoftOrb size={250} blur={80} color={t.orb3} className="absolute top-1/2 left-1/3" />
         </div>
       )}
 
@@ -357,7 +358,7 @@ export default function InQuizzoDashboard() {
                   <Shuffle className="size-[180px]" />
                 </div>
                 <div className="relative z-10">
-                  <span className="inline-block bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-white text-[10px] font-bold uppercase tracking-widest mb-3 border border-white/10">Daily Challenge</span>
+                  <span className="inline-block bg-white/20 px-3 py-1 rounded-full text-white text-[10px] font-bold uppercase tracking-widest mb-3 border border-white/10">Daily Challenge</span>
                   <h4 className="text-3xl font-black text-white mb-2">Random Quiz</h4>
                   <p className="text-white/80 text-sm font-medium max-w-[240px] mb-4">Test your knowledge across all categories in a single blast.</p>
                   <button className="flex items-center gap-2 bg-white text-purple-600 px-6 py-2.5 rounded-xl font-bold text-sm shadow-xl hover:scale-105 transition-transform">
@@ -377,7 +378,7 @@ export default function InQuizzoDashboard() {
                   <LayoutGrid className="size-[180px]" />
                 </div>
                 <div className="relative z-10">
-                  <span className="inline-block bg-white/20 backdrop-blur-md px-3 py-1 rounded-full text-white text-[10px] font-bold uppercase tracking-widest mb-3 border border-white/10">Specialized</span>
+                  <span className="inline-block bg-white/20 px-3 py-1 rounded-full text-white text-[10px] font-bold uppercase tracking-widest mb-3 border border-white/10">Specialized</span>
                   <h4 className="text-3xl font-black text-white mb-2">Subject Quiz</h4>
                   <p className="text-white/80 text-sm font-medium max-w-[240px] mb-4">Deep dive into specific modules and master your niche.</p>
                   <button className="flex items-center gap-2 bg-indigo-500 text-white px-6 py-2.5 rounded-xl font-bold text-sm shadow-xl hover:scale-105 transition-transform border border-indigo-400/30">
@@ -389,7 +390,7 @@ export default function InQuizzoDashboard() {
           </section>
 
           {/* Recent Activity */}
-          <section className="backdrop-blur-[12px] rounded-[32px] p-6 md:p-10 border shadow-2xl relative overflow-hidden" style={{ backgroundColor: t.glassBg, borderColor: t.glassBorder }}>
+          <section className="rounded-[32px] p-6 md:p-10 border shadow-2xl relative overflow-hidden" style={{ backgroundColor: t.glassBg, borderColor: t.glassBorder }}>
             <div className="absolute top-0 right-0 w-64 h-64 bg-purple-600/10 blur-[100px] -mr-32 -mt-32 pointer-events-none" />
 
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-8 gap-4 px-2">
@@ -486,7 +487,6 @@ export default function InQuizzoDashboard() {
                 className="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-90 z-10"
                 style={{
                   background: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)',
-                  backdropFilter: 'blur(12px)',
                   border: isLight ? '1px solid rgba(0,0,0,0.06)' : '1px solid rgba(255,255,255,0.1)',
                 }}
               >
@@ -501,7 +501,6 @@ export default function InQuizzoDashboard() {
                     background: isLight
                       ? 'rgba(147, 76, 240, 0.12)'
                       : 'rgba(147, 76, 240, 0.15)',
-                    backdropFilter: 'blur(16px)',
                     border: isLight
                       ? '1px solid rgba(147, 76, 240, 0.2)'
                       : '1px solid rgba(147, 76, 240, 0.25)',
@@ -563,7 +562,6 @@ export default function InQuizzoDashboard() {
                     className="w-full py-3.5 rounded-2xl font-bold text-sm transition-all hover:scale-[1.01] active:scale-[0.98]"
                     style={{
                       background: isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)',
-                      backdropFilter: 'blur(12px)',
                       border: isLight ? '1px solid rgba(0,0,0,0.08)' : '1px solid rgba(255,255,255,0.1)',
                       color: t.textPrimary,
                     }}

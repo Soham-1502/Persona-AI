@@ -147,7 +147,7 @@
 //           <p className="text-sm text-muted-foreground">Explore and practice from {allTopics.length} available topics</p>
 //         </div>
 
-//         <Card className="p-4 border border-[#1a0533] bg-[#08011a]/80 backdrop-blur-sm rounded-2xl relative overflow-hidden">
+//         <Card className="p-4 border border-[#1a0533] bg-[#08011a]/80 rounded-2xl relative overflow-hidden">
 //           <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#7303C0] via-[#EC38BC] to-transparent rounded-t-2xl" />
 //           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
 //             {/* Status Filter */}
@@ -318,6 +318,7 @@ import {
 } from "@/components/ui/select"
 import { QUIZ_STRUCTURE } from '@/lib/quizData'
 import { cn } from "@/lib/utils"
+import SoftOrb from '@/app/components/shared/SoftOrb';
 import { authFetch } from '@/lib/auth-client'
 
 // One full quiz on a topic counts as complete
@@ -426,8 +427,8 @@ export default function QuizBrowser() {
     <div className="relative w-full flex flex-col min-h-screen bg-[#242038] text-[#F7ECE1] overflow-hidden">
       {/* Background mesh blobs */}
       <div className="fixed inset-0 pointer-events-none -z-10">
-        <div className="absolute top-[-20%] left-[-10%] w-[600px] h-[600px] rounded-full bg-[#9067C6]/10 blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[500px] h-[500px] rounded-full bg-[#8D86C9]/8 blur-[100px]" />
+        <SoftOrb size={600} blur={120} color="#9067C61a" className="absolute top-[-20%] left-[-10%]" />
+        <SoftOrb size={500} blur={100} color="#8D86C914" className="absolute bottom-[-10%] right-[-10%]" />
         {/* Dot grid */}
         <div
           className="absolute inset-0 opacity-[0.04]"
@@ -487,7 +488,7 @@ export default function QuizBrowser() {
 
         {/* ── STICKY FILTER BAR ── */}
         <div className="sticky top-0 z-40 px-4 md:px-8 lg:px-16 py-3 md:py-4 border-b border-[#9067C6]/10"
-          style={{ background: 'rgba(36,32,56,0.85)', backdropFilter: 'blur(20px)' }}
+          style={{ background: 'rgba(36,32,56,0.85)', }}
         >
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
 
@@ -709,7 +710,6 @@ export default function QuizBrowser() {
                           style={{
                             border: `1px solid rgba(144,103,198,0.18)`,
                             background: 'linear-gradient(145deg, rgba(45,40,80,0.95), rgba(36,32,56,0.98))',
-                            backdropFilter: 'blur(20px)',
                             minHeight: '200px',
                           }}
                         >

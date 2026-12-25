@@ -9,7 +9,6 @@
   --ml-text-primary: #ffffff;
   --ml-text-muted: #94A3B8;
   --ml-input-bg: rgba(255, 255, 255, 0.04);
-  --ml-cursor-glow: rgba(147, 76, 240, 0.5);
 }
 
 .light {
@@ -20,69 +19,6 @@
   --ml-text-primary: #242038;
   --ml-text-muted: #655A7C;
   --ml-input-bg: rgba(144, 103, 198, 0.03);
-  --ml-cursor-glow: rgba(144, 103, 198, 0.2);
-}
-
-/* ----------------------------------------
-   Hide default cursor — everywhere on micro-learning pages
-   ---------------------------------------- */
-@media (pointer: fine) {
-  body.custom-cursor-active *,
-  body.custom-cursor-active *::before,
-  body.custom-cursor-active *::after {
-    cursor: none !important;
-  }
-}
-
-/* ----------------------------------------
-   Custom cursor elements
-   ---------------------------------------- */
-
-/* Small solid dot — snaps to pointer */
-.ml-cursor-dot {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ml-primary);
-  box-shadow: 0 0 10px var(--ml-cursor-glow);
-  pointer-events: none;
-  z-index: 99999;
-  opacity: 0;
-  /* shift so the dot center aligns with the pointer */
-  margin-left: -3px;
-  margin-top: -3px;
-  will-change: transform;
-  transition: opacity 0.2s ease;
-}
-
-/* Larger glowing ring — lags behind the pointer */
-.ml-cursor-ring {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 1.5px solid var(--ml-card-border);
-  pointer-events: none;
-  z-index: 99998;
-  opacity: 0;
-  margin-left: -14px;
-  margin-top: -14px;
-  will-change: transform;
-  transition: opacity 0.2s ease, width 0.2s ease, height 0.2s ease, border-color 0.2s ease;
-}
-
-/* Shrink ring on click */
-.ml-cursor-ring--click {
-  width: 20px;
-  height: 20px;
-  margin-left: -10px;
-  margin-top: -10px;
-  border-color: var(--ml-primary);
 }
 
 /* ----------------------------------------
@@ -123,14 +59,12 @@
    ---------------------------------------- */
 .glass-card {
   background: var(--ml-card-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--ml-card-border);
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
   border-radius: 1rem;
   position: relative;
   overflow: hidden;
-  transition: all 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.6s, background-color 0.6s, border-color 0.6s;
 }
 
 .light .glass-card {
@@ -153,8 +87,6 @@
    ---------------------------------------- */
 .glass-input {
   background: var(--ml-input-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--ml-card-border);
   color: var(--ml-text-primary);
   outline: none;
@@ -249,14 +181,6 @@
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
-}
-
-.ml-noise-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.03;
 }
 
 .ml-ambient-orb {

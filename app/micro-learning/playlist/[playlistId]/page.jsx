@@ -201,7 +201,6 @@ const styles = {
     cursor: "pointer",
     background: "var(--ml-card-bg)",
     border: "1px solid var(--ml-card-border)",
-    backdropFilter: "blur(12px)",
     WebkitBackdropFilter: "blur(12px)",
     borderRadius: "16px",
     padding: "12px",

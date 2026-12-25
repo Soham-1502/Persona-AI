@@ -1,9 +1,10 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import { Subheading } from "./subheading";
 import { GetStartedButton } from "../../ui/MagneticButtons";
 import { WordReveal } from "../../ui/WordReveal";
-import { motion } from "framer-motion";
 import FloatingLines from "../../ui/FloatingLines";
 
 import { useTheme } from "next-themes";
@@ -27,13 +28,9 @@ export default function HeroSection() {
         <FloatingLines
           linesGradient={["#9067c6", "#8d86c9", "#242038"]}
           animationSpeed={isLight ? 1 : 1.1}
-          interactive={true}
           bendRadius={isLight ? 5 : 7}
           bendStrength={isLight ? -0.5 : 0.5}
           mouseDamping={isLight ? 0.05 : 0.07}
-          parallax={false}
-          parallaxStrength={isLight ? 0.2 : 1}
-          mixBlendMode="normal"
         />
       </div>
 

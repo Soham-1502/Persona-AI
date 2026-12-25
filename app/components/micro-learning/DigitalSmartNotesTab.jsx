@@ -1,9 +1,6 @@
 'use client'
 
 import { useState, useEffect } from 'react';
-import jsPDF from 'jspdf';
-import { Document, Packer, Paragraph, TextRun } from 'docx';
-import { saveAs } from 'file-saver';
 import { toast } from 'sonner';
 import { createNote, loadNotes, removeNote, updateNote } from '@/lib/video-notes';
 
@@ -132,7 +129,8 @@ export default function DigitalSmartNotesTab({
   };
 
   // ─── Export to PDF ───
-  const exportToPDF = () => {
+  const exportToPDF = async () => {
+    const { jsPDF } = await import('jspdf');
     const doc = new jsPDF();
     const title = videoTitle || `Video: ${videoId}`;
 
@@ -164,6 +162,7 @@ export default function DigitalSmartNotesTab({
 
   // ─── Export to Word (DOCX) ───
   const exportToDOCX = async () => {
+    const [{ Document, Packer, Paragraph, TextRun }, { saveAs }] = await Promise.all([import('docx'), import('file-saver')]);
     const title = videoTitle || `Video: ${videoId}`;
 
     const children = [
@@ -222,7 +221,6 @@ export default function DigitalSmartNotesTab({
         justifyContent: 'space-between',
         borderBottom: `1px solid ${t.borderGlass}`,
         background: t.headerBg,
-        backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -273,7 +271,6 @@ export default function DigitalSmartNotesTab({
         <div style={{ padding: '16px 24px' }}>
           <div style={{
             background: t.cardGlassAlt,
-            backdropFilter: 'blur(8px)',
             WebkitBackdropFilter: 'blur(8px)',
             border: `1px solid ${t.borderGlass}`,
             borderRadius: '16px',
@@ -382,7 +379,6 @@ export default function DigitalSmartNotesTab({
               className="note-card-el"
               style={{
                 background: t.cardGlassAlt,
-                backdropFilter: 'blur(8px)',
                 WebkitBackdropFilter: 'blur(8px)',
                 border: `1px solid ${t.borderGlass}`,
                 borderRadius: '16px',
@@ -556,7 +552,6 @@ export default function DigitalSmartNotesTab({
         padding: '20px 24px',
         borderTop: `1px solid ${t.borderGlass}`,
         background: t.headerBg,
-        backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
         display: 'flex',
         gap: '16px',

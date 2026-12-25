@@ -2,13 +2,14 @@
 
 import { motion } from "framer-motion";
 import { Users, Target, Zap } from "lucide-react";
+import SoftOrb from "@/app/components/shared/SoftOrb";
 import { PillSubheading } from "../ui/PillSubheading";
 
 export default function AboutSection() {
     return (
         <section id="about" className="py-24 bg-background relative overflow-hidden transition-colors duration-300">
-            <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-primary/5 blur-[120px] rounded-full pointer-events-none" />
-            <div className="absolute bottom-0 left-0 w-[500px] h-[500px] bg-secondary/5 blur-[120px] rounded-full pointer-events-none" />
+            <SoftOrb size={500} blur={120} color="var(--primary)" className="absolute top-0 right-0 opacity-5" />
+            <SoftOrb size={500} blur={120} color="var(--secondary)" className="absolute bottom-0 left-0 opacity-5" />
 
             <div className="max-w-[72rem] mx-auto px-5 relative z-10">
                 <div className="text-center mb-16">
@@ -24,7 +25,7 @@ export default function AboutSection() {
                 <div className="grid md:grid-cols-3 gap-8 mt-16">
                     <motion.div
                         whileHover={{ y: -5 }}
-                        className="p-8 rounded-3xl bg-card/50 dark:bg-card/20 border border-border backdrop-blur-xl transition-all duration-300"
+                        className="p-8 rounded-3xl bg-card/50 dark:bg-card/20 border border-border"
                     >
                         <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center mb-6">
                             <Users className="w-6 h-6 text-blue-500" />
@@ -37,7 +38,7 @@ export default function AboutSection() {
 
                     <motion.div
                         whileHover={{ y: -5 }}
-                        className="p-8 rounded-3xl bg-card/50 dark:bg-card/20 border border-border backdrop-blur-xl transition-all duration-300"
+                        className="p-8 rounded-3xl bg-card/50 dark:bg-card/20 border border-border"
                     >
                         <div className="w-12 h-12 rounded-2xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center mb-6">
                             <Target className="w-6 h-6 text-purple-500" />
@@ -50,7 +51,7 @@ export default function AboutSection() {
 
                     <motion.div
                         whileHover={{ y: -5 }}
-                        className="p-8 rounded-3xl bg-card/50 dark:bg-card/20 border border-border backdrop-blur-xl transition-all duration-300"
+                        className="p-8 rounded-3xl bg-card/50 dark:bg-card/20 border border-border"
                     >
                         <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-6">
                             <Zap className="w-6 h-6 text-emerald-500" />

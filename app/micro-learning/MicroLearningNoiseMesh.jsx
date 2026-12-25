@@ -2,6 +2,8 @@
 
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
+import NoiseLayer from '@/app/components/shared/NoiseLayer';
+import SoftOrb from '@/app/components/shared/SoftOrb';
 
 /**
  * MicroLearningNoiseMesh
@@ -40,63 +42,11 @@ export default function MicroLearningNoiseMesh() {
   return (
     <div className="ml-noise-mesh">
       {/* Animated gradient orbs */}
-      <div
-        className="ml-orbit-1"
-        style={{
-          position: 'absolute',
-          width: '600px',
-          height: '600px',
-          borderRadius: '50%',
-          filter: 'blur(120px)',
-          top: '10%',
-          left: '20%',
-          background: `radial-gradient(circle, ${colors.orb1}, transparent 70%)`,
-        }}
-      />
-      <div
-        className="ml-orbit-2"
-        style={{
-          position: 'absolute',
-          width: '500px',
-          height: '500px',
-          borderRadius: '50%',
-          filter: 'blur(100px)',
-          top: '50%',
-          right: '10%',
-          background: `radial-gradient(circle, ${colors.orb2}, transparent 70%)`,
-        }}
-      />
-      <div
-        className="ml-orbit-3"
-        style={{
-          position: 'absolute',
-          width: '400px',
-          height: '400px',
-          borderRadius: '50%',
-          filter: 'blur(80px)',
-          bottom: '10%',
-          left: '40%',
-          background: `radial-gradient(circle, ${colors.orb3}, transparent 70%)`,
-        }}
-      />
+      <SoftOrb size={420} blur={120} color={colors.orb1} className="ml-orbit-1" style={{ position: 'absolute', top: 'calc(10% + 90px)', left: 'calc(20% + 90px)' }} />
+      <SoftOrb size={350} blur={100} color={colors.orb2} className="ml-orbit-2" style={{ position: 'absolute', top: 'calc(50% + 75px)', right: 'calc(10% + 75px)' }} />
+      <SoftOrb size={280} blur={80} color={colors.orb3} className="ml-orbit-3" style={{ position: 'absolute', bottom: 'calc(10% + 60px)', left: 'calc(40% + 60px)' }} />
 
-      {/* Grain noise overlay */}
-      <svg
-        className="ml-noise-svg"
-        xmlns="http://www.w3.org/2000/svg"
-        style={{ opacity: colors.noiseOpacity }}
-      >
-        <filter id="mlNoiseFilter">
-          <feTurbulence
-            type="fractalNoise"
-            baseFrequency="0.9"
-            numOctaves="4"
-            stitchTiles="stitch"
-          />
-          <feColorMatrix type="saturate" values="0" />
-        </filter>
-        <rect width="100%" height="100%" filter="url(#mlNoiseFilter)" />
-      </svg>
+      <NoiseLayer opacity={colors.noiseOpacity} />
 
       {/* Subtle grid */}
       <div

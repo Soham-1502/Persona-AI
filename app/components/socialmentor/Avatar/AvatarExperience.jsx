@@ -1,11 +1,10 @@
 "use client";
 
-import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, OrbitControls, useAnimations, Html, useGLTF, useFBX } from "@react-three/drei";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
+import { Environment, OrbitControls, useAnimations, Html, useGLTF } from "@react-three/drei";
 import { Suspense, Component, useEffect, useRef, useState, useMemo } from "react";
 import { Loader2 } from "lucide-react";
 import * as THREE from "three";
-import { FBXLoader } from "three-stdlib";
 
 /* =========================
 MALE AVATAR
@@ -17,7 +16,12 @@ function MaleAvatar({ isTalking }) {
     const { actions, names } = useAnimations(animations, group);
 
     // Load ALL textures for manual application
-    const textureLoader = useMemo(() => new THREE.TextureLoader(), []);
+    const invalidate = useThree((state) => state.invalidate);
+    const textureLoader = useMemo(() => {
+        // The picture is only redrawn when needed, so ask for it each time a texture arrives
+        const redraw = () => invalidate();
+        return new THREE.TextureLoader(new THREE.LoadingManager(redraw, redraw));
+    }, [invalidate]);
     const textures = useMemo(() => ({
         eyeL: textureLoader.load("/businessman/textures/Std_Eye_L_Diffuse.png"),
         eyeR: textureLoader.load("/businessman/textures/Std_Eye_R_Diffuse.png"),
@@ -98,8 +102,9 @@ function MaleAvatar({ isTalking }) {
             action.play();
             action.paused = true;
         }
+        invalidate(); // show the new pose
         return () => action.stop();
-    }, [isTalking, actions, names]);
+    }, [isTalking, actions, names, invalidate]);
 
     return (
         <group ref={group} position={[0, -2.5, 0]}>
@@ -131,18 +136,8 @@ function FemaleAvatar({ isTalking }) {
         });
     }, [scene]);
 
-    const animationPaths = [
-        "/animations/female/fbx/blender Talking (4).fbx",
-        "/animations/female/fbx/blender Talking (5).fbx",
-        "/animations/female/fbx/blender Talking (6).fbx",
-        "/animations/female/fbx/blender Talking (7).fbx",
-        "/animations/female/fbx/blender Talking (8).fbx",
-        "/animations/female/fbx/blender idle(1).fbx",
-        "/animations/female/fbx/blender Standing Arguing (1).fbx",
-        "/animations/female/fbx/blender Waving (1).fbx"
-    ];
-
-    const fbxs = useFBX(animationPaths);
+    // Only the movements of the FBX files in animations/female/fbx, which are 30 times bigger
+    const clipsFile = useLoader(THREE.FileLoader, "/animations/female/clips.json");
 
     // Helper: Normalize bone names for aggressive matching
     const normalize = (name) => name.toLowerCase().replace(/mixamorig|armature|scene|skeleton|[:|._-]/g, "");
@@ -150,7 +145,7 @@ function FemaleAvatar({ isTalking }) {
     /* ----------- Setup mixer & retarget one-time ----------- */
 
     useEffect(() => {
-        if (!scene || !fbxs) return;
+        if (!scene || !clipsFile) return;
 
         mixer.current = new THREE.AnimationMixer(scene);
 
@@ -165,29 +160,21 @@ function FemaleAvatar({ isTalking }) {
 
         const newActions = {};
 
-        fbxs.forEach((fbx, index) => {
-            if (fbx.animations && fbx.animations.length > 0) {
-                const clip = fbx.animations[0].clone();
-
-                // Retarget FBX tracks to GLTF bones
-                clip.tracks.forEach((track) => {
-                    const [bonePart, property] = track.name.split(".");
-                    const clean = normalize(bonePart);
-                    if (boneMap[clean]) {
-                        track.name = boneMap[clean] + "." + property;
-                    }
-                });
-
-                const fileName = animationPaths[index].split("/").pop();
-                const action = mixer.current.clipAction(clip);
-                newActions[fileName] = action;
-            }
+        Object.entries(JSON.parse(clipsFile)).forEach(([name, data]) => {
+            const tracks = data.tracks.map(({ name: trackName, type, times, values }) => {
+                // Use the bone names of the avatar
+                const [bonePart, property] = trackName.split(".");
+                const bone = boneMap[normalize(bonePart)] ?? bonePart;
+                const Track = type === "quaternion" ? THREE.QuaternionKeyframeTrack : THREE.VectorKeyframeTrack;
+                return new Track(`${bone}.${property}`, times, values);
+            });
+            newActions[name] = mixer.current.clipAction(new THREE.AnimationClip(name, data.duration, tracks));
         });
 
         actions.current = newActions;
 
         // Start Initial Animation
-        const idleAction = newActions["blender idle(1).fbx"];
+        const idleAction = newActions.idle;
         if (idleAction) {
             idleAction.play();
             currentAction.current = idleAction;
@@ -196,7 +183,7 @@ function FemaleAvatar({ isTalking }) {
         return () => {
             if (mixer.current) mixer.current.stopAllAction();
         };
-    }, [scene, fbxs]);
+    }, [scene, clipsFile]);
 
 
     /* ----------- Controlled Switch ----------- */
@@ -207,12 +194,12 @@ function FemaleAvatar({ isTalking }) {
 
         let target;
         if (isTalking) {
-            const talkers = Object.keys(acts).filter(a => a.includes("Talking"));
+            const talkers = Object.keys(acts).filter(a => a.startsWith("talking"));
             if (talkers.length > 0) {
                 target = acts[talkers[Math.floor(Math.random() * talkers.length)]];
             }
         } else {
-            target = acts["blender idle(1).fbx"];
+            target = acts.idle;
         }
 
         if (!target || target === currentAction.current) return;
@@ -311,6 +298,9 @@ export function AvatarExperience({ isTalking, avatarType = "male" }) {
                 <Canvas
                     key={avatarType}
                     shadows
+                    dpr={[1, 1.5]}
+                    // The male avatar stands still unless it talks, so it isn't redrawn all the time
+                    frameloop={isTalking || avatarType === "female" ? "always" : "demand"}
                     camera={{ position: [0, 0, 7.5], fov: 38 }}
                     className="w-full h-full"
                 >
@@ -355,10 +345,3 @@ export function AvatarExperience({ isTalking, avatarType = "male" }) {
         </div>
     );
 }
-
-/* =========================
-PRELOAD
-========================= */
-
-useGLTF.preload("/businessman/buisness_man_with_talking_animation.glb");
-useGLTF.preload("/female-avatar/source/664cbf464c3b647e2d6af7b4.glb");

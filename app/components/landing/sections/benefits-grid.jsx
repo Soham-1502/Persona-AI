@@ -36,7 +36,7 @@ export default function BenefitsGrid() {
                     alt="Social Mentor"
                     width={488}
                     height={288}
-                    sizes="100vw"
+                    sizes="(min-width: 1024px) 420px, 100vw"
                   />
                 </div>
               </div>

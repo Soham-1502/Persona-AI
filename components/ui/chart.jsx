@@ -43,7 +43,7 @@ function ChartContainer({
         )}
         {...props}>
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer>
+        <RechartsPrimitive.ResponsiveContainer debounce={150}>
           {children}
         </RechartsPrimitive.ResponsiveContainer>
       </div>

@@ -229,7 +229,6 @@ const styles = {
     position: "absolute",
     bottom: 16,
     right: 16,
-    backdropFilter: "blur(12px)",
     padding: "4px 8px",
     borderRadius: "4px",
     fontSize: "10px",

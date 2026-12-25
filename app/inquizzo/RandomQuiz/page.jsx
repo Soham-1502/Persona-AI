@@ -14,9 +14,9 @@ import Header from '@/app/components/shared/header/Header.jsx';
 import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth-client";
+import SoftOrb from '@/app/components/shared/SoftOrb';
 
 /* ═══════════════════════════════════════════════════════════════
    COMPONENT
@@ -775,7 +775,8 @@ const QuizInner = () => {
     document.body.appendChild(link); link.click(); document.body.removeChild(link);
   };
 
-  const downloadPDF = () => {
+  const downloadPDF = async () => {
+    const { jsPDF } = await import("jspdf");
     const doc = new jsPDF();
     const pageWidth = doc.internal.pageSize.getWidth();
     const margin = 20;
@@ -975,20 +976,20 @@ const QuizInner = () => {
 
       {/* ── Ambient orbs ── */}
       {isLight ? (
-        <>
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
           {/* Light mode: solid blur orbs using each palette color — same technique as dark mode */}
-          <div className="absolute -top-24 -left-24 w-[500px] h-[500px] blur-[100px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: '#AB92BF', opacity: 0.55 }} />
-          <div className="absolute -bottom-16 -right-16 w-[450px] h-[450px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#AFC1D6', opacity: 0.6 }} />
-          <div className="absolute top-[25%] right-[5%] w-[400px] h-[400px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#CEF9F2', opacity: 0.7 }} />
-          <div className="absolute top-[55%] left-[8%] w-[350px] h-[350px] blur-[100px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: '#D6CA98', opacity: 0.45 }} />
-          <div className="absolute top-[10%] left-[45%] w-[300px] h-[300px] blur-[100px] rounded-full pointer-events-none" style={{ backgroundColor: '#655A7C', opacity: 0.35 }} />
-        </>
+          <SoftOrb size={500} blur={100} color="#AB92BF" className="absolute -top-24 -left-24 animate-pulse" style={{ opacity: 0.55 }} />
+          <SoftOrb size={450} blur={100} color="#AFC1D6" className="absolute -bottom-16 -right-16" style={{ opacity: 0.6 }} />
+          <SoftOrb size={400} blur={100} color="#CEF9F2" className="absolute top-[25%] right-[5%]" style={{ opacity: 0.7 }} />
+          <SoftOrb size={350} blur={100} color="#D6CA98" className="absolute top-[55%] left-[8%] animate-pulse" style={{ opacity: 0.45 }} />
+          <SoftOrb size={300} blur={100} color="#655A7C" className="absolute top-[10%] left-[45%]" style={{ opacity: 0.35 }} />
+        </div>
       ) : (
         <div className="fixed inset-0 pointer-events-none overflow-hidden text-center z-0">
           {/* Dark mode: original orbs */}
-          <div className="absolute -top-20 -left-20 w-[400px] h-[400px] blur-[80px] rounded-full pointer-events-none animate-pulse" style={{ backgroundColor: t.orb1 }} />
-          <div className="absolute bottom-10 right-10 w-[300px] h-[300px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb2 }} />
-          <div className="absolute top-1/2 left-1/3 w-[250px] h-[250px] blur-[80px] rounded-full pointer-events-none" style={{ backgroundColor: t.orb3 }} />
+          <SoftOrb size={400} blur={80} color={t.orb1} className="absolute -top-20 -left-20 animate-pulse" />
+          <SoftOrb size={300} blur={80} color={t.orb2} className="absolute bottom-10 right-10" />
+          <SoftOrb size={250} blur={80} color={t.orb3} className="absolute top-1/2 left-1/3" />
         </div>
       )}
 
@@ -1028,7 +1029,7 @@ const QuizInner = () => {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               className="rounded-xl md:rounded-2xl p-4 md:p-6 lg:p-8 min-h-[200px] md:min-h-[280px] flex flex-col items-center justify-center text-center shadow-2xl relative overflow-hidden transition-colors duration-500"
-              style={{ background: t.cardBg, backdropFilter: 'blur(12px)', border: `1px solid ${t.cardBorder}` }}
+              style={{ background: t.cardBg, border: `1px solid ${t.cardBorder}` }}
             >
               {/* Question badge */}
               <div className="absolute top-4 left-4 md:top-6 md:left-6 flex items-center gap-2 px-3 py-1 rounded-full" style={{ background: t.badgeBg, border: `1px solid ${t.badgeBorder}` }}>
@@ -1152,7 +1153,7 @@ const QuizInner = () => {
                   <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="mt-2 p-4 rounded-xl backdrop-blur-md text-sm md:text-base italic max-w-lg mx-auto leading-relaxed"
+                    className="mt-2 p-4 rounded-xl text-sm md:text-base italic max-w-lg mx-auto leading-relaxed"
                     style={{ background: t.transcriptBg, border: `1px solid ${t.transcriptBorder}`, color: t.transcriptText }}
                   >
                     &ldquo;{transcript}&rdquo;
@@ -1168,7 +1169,7 @@ const QuizInner = () => {
                 onClick={() => resetQuiz()}
                 disabled={isLoading}
                 className="flex-1 py-3 md:py-4 rounded-xl font-bold transition-all active:scale-[0.98] text-sm md:text-base whitespace-nowrap"
-                style={{ background: t.btnSecondaryBg, backdropFilter: 'blur(12px)', border: `1px solid ${t.btnSecondaryBorder}`, color: t.btnSecondaryText }}
+                style={{ background: t.btnSecondaryBg, border: `1px solid ${t.btnSecondaryBorder}`, color: t.btnSecondaryText }}
               >
                 Skip Question
               </button>
@@ -1257,7 +1258,7 @@ const QuizInner = () => {
             {/* ── Quiz Controls Card ── */}
             <div
               className="rounded-xl p-4 flex flex-col gap-3 transition-colors duration-500"
-              style={{ background: t.glassBg, backdropFilter: 'blur(12px)', border: `1px solid ${t.glassBorder}` }}
+              style={{ background: t.glassBg, border: `1px solid ${t.glassBorder}` }}
             >
               <div>
                 <h3 className="font-bold mb-2 flex items-center gap-2 text-sm md:text-base" style={{ color: t.textPrimary }}>
@@ -1322,7 +1323,7 @@ const QuizInner = () => {
             {/* ── Session Statistics Card ── */}
             <div
               className="rounded-xl p-4 transition-colors duration-500"
-              style={{ background: isLight ? 'linear-gradient(135deg, rgba(206,249,242,0.15), rgba(255,255,255,0.8))' : 'linear-gradient(135deg, rgba(147,76,240,0.08), transparent)', backdropFilter: 'blur(12px)', border: `1px solid ${t.glassBorder}` }}
+              style={{ background: isLight ? 'linear-gradient(135deg, rgba(206,249,242,0.15), rgba(255,255,255,0.8))' : 'linear-gradient(135deg, rgba(147,76,240,0.08), transparent)', border: `1px solid ${t.glassBorder}` }}
             >
               <h4 className="font-bold mb-3 text-xs md:text-sm" style={{ color: t.textSecondary }}>Your Session</h4>
               <div className="grid grid-cols-2 gap-3">
@@ -1355,11 +1356,11 @@ const QuizInner = () => {
       {/* ── Session End Overlay ────────────────────── */}
       {showSessionEnd && (
         <div className="fixed inset-0 z-[100] backdrop-blur-xl flex items-center justify-center p-4 overflow-hidden" style={{ backgroundColor: t.overlayBg }}>
-          <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] blur-[120px] rounded-full" style={{ backgroundColor: isLight ? 'rgba(171,146,191,0.15)' : 'rgba(147,76,240,0.2)' }} />
+          <SoftOrb size={500} blur={120} color={isLight ? 'rgba(171,146,191,0.15)' : 'rgba(147,76,240,0.2)'} className="absolute top-1/4 left-1/4" />
           <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative px-4">
             <div
               className="relative rounded-2xl md:rounded-3xl p-5 md:p-8 overflow-hidden text-center shadow-2xl"
-              style={{ background: t.overlayCardBg, backdropFilter: 'blur(24px)', border: `1px solid ${t.overlayBorder}` }}
+              style={{ background: t.overlayCardBg, border: `1px solid ${t.overlayBorder}` }}
             >
               <div className="absolute top-0 inset-x-0 h-1.5" style={{ background: isLight ? `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` : `linear-gradient(to right, #934cf0, #4338ca)` }} />
               <div className="w-24 h-24 md:w-32 md:h-32 rounded-full flex items-center justify-center mx-auto mb-4 md:mb-6 overflow-hidden" style={{ boxShadow: '0 0 30px rgba(255, 193, 7, 0.7), 0 0 60px rgba(255, 193, 7, 0.5), 0 0 100px rgba(255, 193, 7, 0.35), 0 0 150px rgba(255, 193, 7, 0.2), 0 0 200px rgba(147, 76, 240, 0.25)' }}>

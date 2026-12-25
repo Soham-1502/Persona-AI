@@ -419,7 +419,6 @@ export default function VideoPlayerPage() {
           overflow: 'hidden',
           background: theme.sidebar,
           border: `1px solid ${theme.border}`,
-          backdropFilter: 'blur(12px)',
           boxShadow: isLight ? '0 25px 50px -12px rgba(144, 103, 198, 0.1)' : '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
         }}>
           {/* Smart overlay: blocks YouTube suggested video clicks when paused/ended */}
@@ -617,7 +616,6 @@ export default function VideoPlayerPage() {
           marginTop: '32px',
           padding: '24px',
           background: theme.sidebar,
-          backdropFilter: 'blur(12px)',
           border: `1px solid ${theme.border}`,
           borderRadius: '16px',
           transition: 'all 0.4s ease',
@@ -643,7 +641,6 @@ export default function VideoPlayerPage() {
           width: '400px',
           maxWidth: '100%',
           background: theme.sidebar,
-          backdropFilter: 'blur(12px)',
           borderLeft: `1px solid ${theme.border}`,
           display: 'flex',
           flexDirection: 'column',

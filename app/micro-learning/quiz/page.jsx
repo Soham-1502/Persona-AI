@@ -374,7 +374,6 @@ function QuizContent() {
                 className="glass-card"
                 style={{
                   background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                  backdropFilter: 'blur(12px)',
                   border: `1px solid ${t.border}`,
                   borderTop: `4px solid ${stat.color}`,
                   borderRadius: '16px',
@@ -408,7 +407,6 @@ function QuizContent() {
           {/* XP Bar */}
           <div className="glass-card" style={{
             background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-            backdropFilter: 'blur(12px)',
             border: `1px solid ${t.border}`,
             borderRadius: '16px',
             padding: '24px',
@@ -447,7 +445,6 @@ function QuizContent() {
                   className="glass-card"
                   style={{
                     background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                    backdropFilter: 'blur(12px)',
                     border: `1px solid ${t.border}`,
                     borderRadius: '16px',
                     padding: '24px',
@@ -583,7 +580,6 @@ function QuizContent() {
           margin: '16px',
           marginRight: 0,
           background: isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
-          backdropFilter: 'blur(12px)',
           border: `1px solid ${t.border}`,
           borderRadius: '16px',
           display: 'flex',
@@ -653,7 +649,6 @@ function QuizContent() {
                   background: isActive
                     ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.1)')
                     : isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
-                  backdropFilter: 'blur(12px)',
                   border: `1px solid ${isActive ? t.accent : t.border}`,
                   borderRadius: '16px',
                   padding: '16px',
@@ -711,7 +706,6 @@ function QuizContent() {
               <span style={{
                 padding: '4px 12px',
                 background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass,
-                backdropFilter: 'blur(12px)',
                 border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(147, 76, 240, 0.3)'}`,
                 borderRadius: '16px',
                 fontSize: '10px',
@@ -760,7 +754,6 @@ function QuizContent() {
                     background: isSelected
                       ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.15)')
                       : isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                    backdropFilter: 'blur(12px)',
                     border: `1px solid ${isSelected ? t.accent : t.border}`,
                     borderRadius: '16px',
                     padding: '24px',
@@ -780,7 +773,6 @@ function QuizContent() {
                     width: '40px',
                     height: '40px',
                     background: isSelected ? t.accent : (isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass),
-                    backdropFilter: 'blur(12px)',
                     border: `1px solid ${t.border}`,
                     borderRadius: '16px',
                     display: 'flex',
@@ -820,7 +812,6 @@ function QuizContent() {
                 style={{
                   padding: '16px 32px',
                   background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass,
-                  backdropFilter: 'blur(12px)',
                   border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(100, 116, 139, 0.3)'}`,
                   borderRadius: '16px',
                   color: t.textPrimary,
