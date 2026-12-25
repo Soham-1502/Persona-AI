@@ -1,32 +1,25 @@
 import { Groq } from 'groq-sdk';
-import jwt from "jsonwebtoken";
-import connectDB from "@/lib/db";
-import UserAttempt from "@/models/UserAttempt";
-import User from "@/models/User";
 import { getGroqChain, isKeyRateLimited, markKeyRateLimited } from "@/lib/ai-handler";
+import { ApiError, readJson, requireUser, route } from "@/lib/api";
 
-// ── Auth helper ───────────────────────────────────────────────────────────────
-function getUserFromToken(req) {
-    try {
-        const authHeader = req.headers.get("authorization") || "";
-        const token = authHeader.replace("Bearer ", "").trim();
-        if (!token) return null;
-        return jwt.verify(token, process.env.JWT_SECRET);
-    } catch {
-        return null;
-    }
-}
+const MAX_MESSAGES = 40;
+const MAX_MESSAGE_LENGTH = 4000;
 
-export async function POST(req) {
-    try {
+export const POST = route(async (req) => {
+        await requireUser(req, { name: "mentor", limit: 100 });
+        const { messages } = await readJson(req);
 
+        if (!Array.isArray(messages)) throw new ApiError(400, "Invalid messages format");
 
-        // Parse request body
-        const { messages, sessionId, timeTaken = 0 } = await req.json();
-
-        if (!messages || !Array.isArray(messages)) {
-            return Response.json({ error: 'Invalid messages format' }, { status: 400 });
-        }
+        // Only the user's and the mentor's own messages; a "system" role would override the rules below
+        const history = messages
+            .filter((msg) => ["user", "ai"].includes(msg?.role) && typeof msg.text === "string" && msg.text.trim())
+            .slice(-MAX_MESSAGES)
+            .map((msg) => ({
+                role: msg.role === "ai" ? "assistant" : "user",
+                content: msg.text.slice(0, MAX_MESSAGE_LENGTH),
+            }));
+        if (history.at(-1)?.role !== "user") throw new ApiError(400, "A message is required");
 
         // Convert messages to Groq format
         const groqMessages = [
@@ -57,12 +50,7 @@ SECURITY PROTOCOL:
 
 Make your entire response feel like a real conversation with a friend who truly cares.`
             },
-            ...messages
-                .filter(msg => msg.text && msg.text.trim())
-                .map(msg => ({
-                    role: msg.role === 'ai' ? 'assistant' : msg.role,
-                    content: msg.text
-                }))
+            ...history,
         ];
 
         const keys = getGroqChain();
@@ -123,15 +111,6 @@ Make your entire response feel like a real conversation with a friend who truly 
             throw new Error("All Groq keys and models exhausted for Mentor Stream.");
         }
 
-        // Save session to DB (best-effort, non-blocking)
-        const decoded = getUserFromToken(req);
-        if (decoded?.userId && messages.length > 0) {
-            const lastMessage = messages[messages.length - 1];
-            saveSessionAsync(decoded, lastMessage, sessionId, timeTaken).catch((err) =>
-                console.error("[mentor] Failed to save UserAttempt:", err)
-            );
-        }
-
         // Create streaming response
         const encoder = new TextEncoder();
         const stream = new ReadableStream({
@@ -159,43 +138,4 @@ Make your entire response feel like a real conversation with a friend who truly 
                 'Connection': 'keep-alive',
             },
         });
-
-
-    } catch (error) {
-        console.error('API Error:', error);
-        return Response.json(
-            {
-                error: error.message || 'Internal server error',
-                details: error.toString()
-            },
-            { status: 500 }
-        );
-    }
-}
-
-// ── Async session saver (fire-and-forget) ─────────────────────────────────────
-async function saveSessionAsync(decoded, lastMessage, sessionId, timeTaken) {
-    await connectDB();
-
-    const user = await User.findById(decoded.userId).select("username mentorStats");
-    if (!user) return;
-
-    await UserAttempt.create({
-        userId: user._id,
-        username: user.username,
-        moduleId: "socialMentor",
-        sessionId: sessionId || `mentor_${Date.now()}`,
-        gameType: "chat",
-        question: lastMessage.text,
-        userAnswer: lastMessage.text,
-        correctAnswer: "",
-        isCorrect: true,
-        score: 5,
-        maxPossibleScore: 10,
-        timeTaken: timeTaken,
-    });
-
-    user.mentorStats.sessionsAttended += 1;
-    user.mentorStats.lastSessionDate = new Date();
-    await user.save();
-}
+});

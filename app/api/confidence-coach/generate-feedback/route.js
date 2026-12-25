@@ -1,11 +1,21 @@
 import { NextResponse } from 'next/server';
+import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
 
-export async function POST(req) {
-    try {
-        console.log("🤖 Received feedback generation request");
-        const body = await req.json();
-        const { metrics, scenarioType, difficulty, question, userTranscript } = body;
+export const POST = route(async (req) => {
+        await requireUser(req, { name: 'coach-feedback', limit: 40 });
+        const body = await readJson(req);
+        const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
+        const difficulty = text(body.difficulty, 'difficulty', { max: 30, required: false }) || 'Beginner';
+        const question = text(body.question, 'question', { max: 1000, required: false });
+        const userTranscript = text(body.userTranscript, 'userTranscript', { max: 10000, required: false });
+        if (!body.metrics || typeof body.metrics !== 'object') throw new ApiError(400, 'metrics are required');
+        const metrics = Object.fromEntries(
+            ['eyeContact', 'posture', 'emotion', 'vocalStability', 'wpm', 'fillers'].map((key) => [
+                key,
+                String(body.metrics[key] ?? 'unknown').slice(0, 30),
+            ])
+        );
 
         // Build optional content section
         const contentSection = question && userTranscript
@@ -80,14 +90,5 @@ export async function POST(req) {
         const content = JSON.parse(rawContent);
         const feedback = content.feedback || [];
 
-        console.log("✅ Feedback generated successfully!");
         return NextResponse.json({ success: true, feedback: feedback.slice(0, 3) });
-
-    } catch (error) {
-        console.error('🛑 Fatal Error in generate-feedback route:', error);
-        return NextResponse.json(
-            { success: false, error: error.message || 'Internal Server Error' },
-            { status: 500 }
-        );
-    }
-}
+});

@@ -5,7 +5,7 @@ import { Mic, Video, Square, Play, CheckCircle, Loader2, Eye, Activity, Zap, Tre
 // Porcupine removed to use native SpeechRecognition commands
 import { startMediaPipeStream } from "./MediaPipeAnalyzer";
 import { AudioAnalyzer } from "./AudioAnalyzer";
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch, getAuthToken } from "@/lib/auth-client";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -520,7 +520,7 @@ export function ConfidenceCoachUI() {
             if (sessionStatus !== "idle") return;
             setIsGeneratingQuestion(true);
             try {
-                const res = await fetch('/api/confidence-coach/generate-questions', {
+                const res = await authFetch('/api/confidence-coach/generate-questions', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ scenarioType: scenarioCategory, difficulty: difficulty, previousQuestions: previousQuestions })
@@ -629,7 +629,7 @@ export function ConfidenceCoachUI() {
         setAiFeedbackError(false);
         setAiFeedback([]); // Clear old feedback immediately
         try {
-            const res = await fetch('/api/confidence-coach/generate-feedback', {
+            const res = await authFetch('/api/confidence-coach/generate-feedback', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -675,7 +675,7 @@ export function ConfidenceCoachUI() {
             if (!playlistIds) throw new Error("Category not found");
 
             // 3. Fetch playlist details from our API
-            const res = await fetch(`/api/micro-learning/playlists?ids=${playlistIds}`);
+            const res = await authFetch(`/api/micro-learning/playlists?ids=${playlistIds}`);
             if (!res.ok) throw new Error("Failed to fetch playlists");
 
             const data = await res.json();
@@ -850,7 +850,7 @@ export function ConfidenceCoachUI() {
         setIsGeneratingIdeal(true);
         setIdealAnswer(null);
         try {
-            const res = await fetch('/api/confidence-coach/ideal-answer', {
+            const res = await authFetch('/api/confidence-coach/ideal-answer', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

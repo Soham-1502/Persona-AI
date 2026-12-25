@@ -83,22 +83,22 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
           if (sub.id === 'accuracy') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.accuracyProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.accuracyLabel
+              progress: liveData.accuracyProgress ?? 0,
+              displayLabel: liveData.accuracyLabel
             };
           }
           if (sub.id === 'questions') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.questionsProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.questionsLabel
+              progress: liveData.questionsProgress ?? 0,
+              displayLabel: liveData.questionsLabel
             };
           }
           if (sub.id === 'score') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.scoreProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.scoreLabel
+              progress: liveData.scoreProgress ?? 0,
+              displayLabel: liveData.scoreLabel
             };
           }
           return sub;
@@ -175,8 +175,8 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
           if (sub.id === 'sessions') {
             return {
               ...sub,
-              progress: liveData.moduleProgress?.socialMentorSessionsProgress ?? 0,
-              displayLabel: liveData.moduleProgress?.socialMentorSessionsLabel || '0 Sessions'
+              progress: liveData.socialMentorSessionsProgress ?? 0,
+              displayLabel: liveData.socialMentorSessionsLabel || '0 Sessions'
             };
           }
           return sub;

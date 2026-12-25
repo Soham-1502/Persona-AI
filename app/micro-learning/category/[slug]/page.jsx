@@ -1,4 +1,5 @@
 "use client";
+import { authFetch } from "@/lib/auth-client";
 import { useEffect, useState, Suspense } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -49,7 +50,7 @@ function CategoryPlaylists() {
       return;
     }
 
-    fetch(`/api/micro-learning/playlists?ids=${ids}`)
+    authFetch(`/api/micro-learning/playlists?ids=${ids}`)
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         setPlaylists(Array.isArray(data) ? data : []);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { User } from "@/models/User";
 import connectDB from "@/lib/db";
+import { sendAccountAlert } from "@/lib/mailer";
 
 const MAX_ATTEMPTS = 5;
 
@@ -23,7 +24,7 @@ export async function POST(req) {
         resetOTPAttempts: { $not: { $gte: MAX_ATTEMPTS } },
       },
       { $inc: { resetOTPAttempts: 1 } },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!user || user.resetOTP !== otp) {
@@ -46,6 +47,11 @@ export async function POST(req) {
     user.resetOTP = undefined;
     user.resetOTPExpiry = undefined;
     await user.save();
+
+    await sendAccountAlert(user, "Your password was changed", [
+      "The password of your PersonaAI account was just reset with a code sent to this address.",
+      "If this wasn't you, reset your password again and secure your email account.",
+    ]);
 
     return NextResponse.json({ message: "Password reset successful" });
   } catch (error) {

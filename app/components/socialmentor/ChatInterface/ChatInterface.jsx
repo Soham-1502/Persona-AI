@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { Mic, Send, Sparkles, Volume2, Square } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch, getAuthToken } from "@/lib/auth-client";
 
 export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
     const [input, setInput] = useState("");
@@ -332,7 +332,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                 console.log("[TTS] Requesting audio for text length:", text.length);
                 onTalkingStateChange?.(true);
 
-                const res = await fetch('/api/tts', {
+                const res = await authFetch('/api/tts', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ text, lang: 'en' })

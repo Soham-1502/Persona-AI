@@ -111,13 +111,12 @@ export default function ReminderSection() {
 
         try {
             const response = await fetch(`/api/dashboard/reminders/${id}`, {
-                method: "PUT",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    ...reminderToUpdate,
-                    status: newStatus,
-                    completedAt: completedAt
-                }),
+                method: "PATCH",
+                headers: {
+                    "Content-Type": "application/json",
+                    'Authorization': `Bearer ${localStorage.getItem('token')}`
+                },
+                body: JSON.stringify({ status: newStatus }),
             });
 
             if (response.ok) {

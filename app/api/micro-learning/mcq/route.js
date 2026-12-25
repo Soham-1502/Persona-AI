@@ -1,63 +1,52 @@
 import { NextResponse } from 'next/server';
+import { ApiError, readJson, requireUser, route } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
+import { videoIdField } from '@/lib/micro-learning';
+import { segmentTranscript } from '@/lib/segmenter';
+import VideoQuiz from '@/models/VideoQuiz';
 
-// In-memory cache with TTL (1 hour)
-const quizCache = new Map();
-const CACHE_TTL = 60 * 60 * 1000; // 1 hour in ms
+// Returns the questions without their answers. /attempt grades them.
+export const GET = route(async (req) => {
+  await requireUser(req);
+  const videoId = videoIdField(new URL(req.url).searchParams.get('videoId'));
 
-// Clean up old cache entries periodically
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, value] of quizCache.entries()) {
-    if (now - value.timestamp > CACHE_TTL) {
-      quizCache.delete(key);
-    }
+  const quiz = await VideoQuiz.findOne({ videoId }).select('mcqs').lean();
+  if (!quiz?.mcqs?.length) {
+    throw new ApiError(404, 'The quiz for this video is not ready yet. Watch at least 70% of the video first.');
   }
-}, 15 * 60 * 1000); // every 15 minutes
+  return NextResponse.json({
+    success: true,
+    mcqs: quiz.mcqs.map(({ question, options }) => ({ question, options })),
+  });
+});
 
-export async function GET(req) {
-  const { searchParams } = new URL(req.url);
-  const videoId = searchParams.get('videoId');
+export const POST = route(async (req) => {
+  await requireUser(req, { name: 'mcq', limit: 30 });
+  const videoId = videoIdField((await readJson(req)).videoId);
 
-  if (!videoId) {
-    return NextResponse.json({ success: false, message: 'Missing videoId parameter' }, { status: 400 });
+  const quiz = await VideoQuiz.findOne({ videoId }).lean();
+  if (!quiz) throw new ApiError(404, 'The transcript for this video is not ready yet.');
+
+  if (!quiz.mcqs?.length) {
+    const mcqs = await generateMcqs(videoId, quiz.transcript);
+    // Never replace a quiz that someone may already be answering
+    await VideoQuiz.updateOne({ videoId, 'mcqs.0': { $exists: false } }, { $set: { mcqs } });
   }
+  return NextResponse.json({ success: true });
+});
 
-  const cached = quizCache.get(videoId);
-  if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-    console.log(`[MCQ GET] Cache hit for ${videoId} (${cached.mcqs.length} questions)`);
-    return NextResponse.json({ success: true, mcqs: cached.mcqs });
-  }
-
-  return NextResponse.json({ success: false, message: 'No valid cached MCQs found for this video' });
-}
-
-export async function POST(req) {
-  try {
-    const { segments, videoId } = await req.json();
-
-    if (!segments || !Array.isArray(segments) || segments.length === 0) {
-      return NextResponse.json({ success: false, message: 'Invalid or missing segments array' }, { status: 400 });
-    }
-
-    // ────────────────────────────────────────────────
-    // Build rich context (prefer context → fallback to text)
-    // ────────────────────────────────────────────────
-    const knowledgeSource = segments
-      .map(s => {
-        if (typeof s === 'string') return s.trim();
-        return s.context?.trim() || s.text?.trim() || '';
-      })
+async function generateMcqs(videoId, transcript) {
+    const knowledgeSource = segmentTranscript(transcript, 1)
+      .map(s => s.context || s.text)
       .filter(Boolean)
       .join('\n\n───\n\n') // clear section dividers
       .substring(0, 48000); // safe limit for Groq context
 
     if (knowledgeSource.length < 200) {
-      console.warn('[MCQ] Insufficient content length:', knowledgeSource.length);
-      return NextResponse.json({ success: false, message: 'Content too short for meaningful assessment' }, { status: 400 });
+      throw new ApiError(422, 'This video is too short for a quiz.');
     }
 
-    console.log(`[MCQ POST] Video: ${videoId || 'unknown'} | Input chars: ${knowledgeSource.length} | Segments: ${segments.length}`);
+    console.log(`[MCQ POST] Video: ${videoId} | Input chars: ${knowledgeSource.length}`);
 
     // ────────────────────────────────────────────────
     // Powerful, strict system prompt
@@ -142,7 +131,7 @@ Now generate based on this content:
     // ────────────────────────────────────────────────
     // Deep validation + normalization
     // ────────────────────────────────────────────────
-    const validatedMcqs = mcqs.map((q, index) => {
+    return mcqs.map((q, index) => {
       if (!q.question || typeof q.question !== 'string' || q.question.trim() === '') {
         throw new Error(`MCQ ${index + 1}: Missing or invalid question text`);
       }
@@ -157,42 +146,9 @@ Now generate based on this content:
 
       return {
         question: q.question.trim(),
-        options: q.options.map(opt => opt.trim()),
-        answer: q.answer.trim(),
-        explanation: (q.explanation || 'No explanation provided.').trim()
+        options: q.options.map(opt => String(opt).trim()),
+        answer: String(q.answer).trim(),
+        explanation: String(q.explanation || 'No explanation provided.').trim()
       };
     });
-
-    // ────────────────────────────────────────────────
-    // Cache with metadata
-    // ────────────────────────────────────────────────
-    if (videoId) {
-      quizCache.set(videoId, {
-        mcqs: validatedMcqs,
-        timestamp: Date.now(),
-        sourceLength: knowledgeSource.length,
-        generatedAt: new Date().toISOString()
-      });
-      console.log(`[MCQ] Successfully cached ${validatedMcqs.length} MCQs for ${videoId}`);
-    }
-
-    return NextResponse.json({ success: true, mcqs: validatedMcqs });
-
-  } catch (error) {
-    console.error('[MCQ POST ERROR]', {
-      message: error.message,
-      stack: error.stack?.substring(0, 500),
-      name: error.name,
-      cause: error.cause
-    });
-
-    return NextResponse.json(
-      {
-        success: false,
-        message: error.message || 'Failed to generate assessment',
-        errorType: error.name || 'Unknown'
-      },
-      { status: 500 }
-    );
-  }
 }

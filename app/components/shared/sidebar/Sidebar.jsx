@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetThisBrowser } from '@/lib/push-client';
 import {
   Sidebar,
   SidebarHeader,
@@ -124,8 +125,14 @@ export default function AppSidebar() {
     return name.substring(0, 2).toUpperCase();
   };
 
-  function handleLogout() {
+  async function handleLogout() {
     setIsLoggingOut(true);
+
+    // At most one second, so logging out never hangs
+    await Promise.race([
+      forgetThisBrowser().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 1000)),
+    ]);
 
     // Clear authentication data directly
     localStorage.removeItem('token');

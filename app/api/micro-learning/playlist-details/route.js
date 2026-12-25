@@ -1,19 +1,14 @@
 import { NextResponse } from 'next/server';
+import { ApiError, requireUser, route } from '@/lib/api';
 
-export async function GET(request) {
-  const { searchParams } = new URL(request.url);
-  const playlistId = searchParams.get('playlistId');
-
-  if (!playlistId) {
-    return NextResponse.json({ error: 'No playlistId provided' }, { status: 400 });
-  }
+export const GET = route(async (request) => {
+  await requireUser(request, { name: 'youtube', limit: 300 });
+  const playlistId = new URL(request.url).searchParams.get('playlistId') || '';
+  if (!/^[\w-]{10,60}$/.test(playlistId)) throw new ApiError(400, 'Invalid playlistId');
 
   const apiKey = process.env.YOUTUBE_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({ error: 'YouTube API key missing' }, { status: 500 });
-  }
+  if (!apiKey) throw new Error('YOUTUBE_API_KEY is not set');
 
-  try {
     // 1. Fetch playlist items (videos in the playlist)
     const itemsRes = await fetch(
       `https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,contentDetails&maxResults=50&playlistId=${playlistId}&key=${apiKey}`,
@@ -53,8 +48,4 @@ export async function GET(request) {
     }
 
     return NextResponse.json({ videos, channelLogos });
-  } catch (error) {
-    console.error('Playlist Details API error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
+});

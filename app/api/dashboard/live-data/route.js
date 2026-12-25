@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import { authenticate } from "@/lib/auth";
+import { requireUser, route } from "@/lib/api";
+import { dayOf, getStreak, startOfDay } from "@/lib/activity";
 import UserAttempt from "@/models/UserAttempt";
 import ActiveQuizSession from "@/models/ActiveQuizSession";
 import ChatSession from "@/models/chatSession.model";
-import { startOfDay, endOfDay, subDays, format } from "date-fns";
-import User from "@/models/User";
 import { ConfidenceCoachSession } from "@/models/ConfidenceCoachSession";
 
 const buildDateFilter = (start) => ({
@@ -12,7 +11,7 @@ const buildDateFilter = (start) => ({
 });
 
 const buildPrevDateFilter = (start, end) => ({
-    timestamp: { $gte: start, $lte: end }
+    timestamp: { $gte: start, $lt: end }
 });
 
 const buildChatDateFilter = (start) => ({
@@ -20,28 +19,25 @@ const buildChatDateFilter = (start) => ({
 });
 
 const buildChatPrevDateFilter = (start, end) => ({
-    updatedAt: { $gte: start, $lte: end }
+    updatedAt: { $gte: start, $lt: end }
 });
 
-export async function GET(request) {
-    try {
-        const user = await authenticate(request);
-        const { searchParams } = new URL(request.url);
-        const range = searchParams.get('range') || 'last7';
+const score = (sessions) => {
+    // Mentor chats have no right or wrong answers, so they are left out
+    const scored = sessions.filter((s) => s.module !== 'socialMentor');
+    if (!scored.length) return null;
+    return Math.round((scored.filter((s) => s.isCorrect).length / scored.length) * 100);
+};
 
-        let currentStart = startOfDay(subDays(new Date(), 7));
-        let prevStart = startOfDay(subDays(new Date(), 14));
-        let prevEnd = endOfDay(subDays(new Date(), 8));
+export const GET = route(async (request) => {
+        const user = await requireUser(request);
+        const range = new URL(request.url).searchParams.get('range') || 'last7';
 
-        if (range === 'last30') {
-            currentStart = startOfDay(subDays(new Date(), 30));
-            prevStart = startOfDay(subDays(new Date(), 60));
-            prevEnd = endOfDay(subDays(new Date(), 31));
-        } else if (range === 'today') {
-            currentStart = startOfDay(new Date());
-            prevStart = startOfDay(subDays(new Date(), 1));
-            prevEnd = endOfDay(subDays(new Date(), 1));
-        }
+        // The current period ends now. The previous one has the same length and ends where it starts.
+        const days = range === 'last30' ? 30 : range === 'today' ? 1 : 7;
+        const currentStart = startOfDay(days - 1);
+        const prevEnd = currentStart;
+        const prevStart = startOfDay(2 * days - 1);
 
         const userId = user._id;
         const baseFilter = { userId };
@@ -54,7 +50,9 @@ export async function GET(request) {
             aggregatedData,
             currentMentorSessionsRaw,
             previousMentorSessionsRaw,
-            confidenceCoachSessionsRaw
+            confidenceCoachSessionsRaw,
+            previousCoachSessionsRaw,
+            streak
         ] = await Promise.all([
             // Current period attempts
             UserAttempt.find({ ...baseFilter, ...buildDateFilter(currentStart) })
@@ -84,17 +82,9 @@ export async function GET(request) {
                                     lastTimestamp: { $max: '$timestamp' },
                                     moduleId: { $first: '$moduleId' }
                                 }
-                            }
-                        ],
-                        uniqueDates: [
-                            {
-                                $group: {
-                                    _id: {
-                                        $dateToString: { format: '%Y-%m-%d', date: '$timestamp', timezone: 'Asia/Kolkata' }
-                                    }
-                                }
                             },
-                            { $sort: { _id: -1 } }
+                            { $sort: { lastTimestamp: -1 } },
+                            { $limit: 1 }
                         ]
                     }
                 }
@@ -112,11 +102,16 @@ export async function GET(request) {
                 
             // All Confidence Coach Sessions in range
             ConfidenceCoachSession.find({ userId, completedAt: { $gte: currentStart } }).sort({ completedAt: -1 }).lean(),
+
+            // Previous Confidence Coach sessions
+            ConfidenceCoachSession.find({ userId, completedAt: { $gte: prevStart, $lt: prevEnd } }).lean(),
+
+            getStreak(userId),
         ]);
 
         const mapAttempt = (a) => ({
             ...a,
-            date: format(new Date(a.timestamp), 'yyyy-MM-dd'),
+            date: dayOf(a.timestamp),
             module: a.moduleId || 'inQuizzo',
             isVoiceQuiz: a.gameType === 'voice'
         });
@@ -124,7 +119,7 @@ export async function GET(request) {
         const mapChatSession = (c) => ({
             _id: c._id,
             timestamp: c.updatedAt,
-            date: format(new Date(c.updatedAt), 'yyyy-MM-dd'),
+            date: dayOf(c.updatedAt),
             module: 'socialMentor',
             sessionId: c.sessionId,
             isCorrect: false, // Not applicable for mentors
@@ -134,7 +129,7 @@ export async function GET(request) {
         const mapCoachSession = (s) => ({
             _id: s._id,
             timestamp: s.completedAt,
-            date: format(new Date(s.completedAt), 'yyyy-MM-dd'),
+            date: dayOf(s.completedAt),
             module: 'confidenceCoach',
             sessionId: s.sessionId || s._id,
             isCorrect: s.score >= 5 ? true : false, // For baseline metric mapping
@@ -149,19 +144,21 @@ export async function GET(request) {
 
         const previousSessions = [
             ...previousAttemptsRaw.map(mapAttempt),
-            ...(previousMentorSessionsRaw || []).map(mapChatSession)
-            // Note: confidence coach hasn't been fetched for previous range yet
+            ...(previousMentorSessionsRaw || []).map(mapChatSession),
+            ...previousCoachSessionsRaw.map(mapCoachSession)
         ];
 
         // --- Compatibility Mapping ---
         const currentUniqueSessionIds = new Set([
             ...currentAttemptsRaw.map(s => s.sessionId),
-            ...(currentMentorSessionsRaw || []).map(s => s.sessionId)
+            ...(currentMentorSessionsRaw || []).map(s => s.sessionId),
+            ...confidenceCoachSessionsRaw.map(s => s.sessionId)
         ].filter(Boolean));
 
         const previousUniqueSessionIds = new Set([
             ...previousAttemptsRaw.map(s => s.sessionId),
-            ...(previousMentorSessionsRaw || []).map(s => s.sessionId)
+            ...(previousMentorSessionsRaw || []).map(s => s.sessionId),
+            ...previousCoachSessionsRaw.map(s => s.sessionId)
         ].filter(Boolean));
 
         const totalSessions = currentUniqueSessionIds.size;
@@ -171,15 +168,11 @@ export async function GET(request) {
         const prevVoiceQuizCount = previousSessions.filter(s => s.isVoiceQuiz && s.module === 'inQuizzo').length;
 
         const aggResult = aggregatedData[0] || {};
-        const currentStreak = (aggResult.uniqueDates || []).length;
+        const currentStreak = streak.current;
 
-        const currentTotalCorrect = currentSessions.filter(s => s.isCorrect).length;
-        const currentTotalAttempts = currentSessions.length;
-        const confidenceScore = currentTotalAttempts > 0 ? Math.round((currentTotalCorrect / currentTotalAttempts) * 100) : 70;
-
-        const prevTotalCorrect = previousSessions.filter(s => s.isCorrect).length;
-        const prevTotalAttempts = previousSessions.length;
-        const prevConfidenceScore = prevTotalAttempts > 0 ? Math.round((prevTotalCorrect / prevTotalAttempts) * 100) : 70;
+        // null means there is nothing to score yet
+        const confidenceScore = score(currentSessions);
+        const prevConfidenceScore = score(previousSessions);
 
         // --- Robust Statistics Aggregation (Range source of truth matching InQuizzo page) ---
         let statsStart = new Date();
@@ -310,12 +303,4 @@ export async function GET(request) {
                 lessonsCompleted: rangeData.totalSessions || 0
             }
         });
-
-    } catch (error) {
-        console.error("Dashboard Live Data Error:", error);
-        return NextResponse.json({
-            success: false,
-            message: "Failed to fetch dashboard data"
-        }, { status: 500 });
-    }
-}
+});

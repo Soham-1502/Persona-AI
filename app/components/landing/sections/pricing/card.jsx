@@ -40,7 +40,8 @@ export function PricingCard({ plan, billingPeriod }) {
           {plan.name.includes('Enterprise') ? (
             <ContactSalesLink>{plan.cta}</ContactSalesLink>
           ) : (
-            <button
+            <Link
+              href="/signup"
               className={cn(
                 'block w-full px-8 py-3.5 mt-7 text-sm font-medium text-center rounded-full transition',
                 {
@@ -52,8 +53,8 @@ export function PricingCard({ plan, billingPeriod }) {
                 }
               )}
             >
-              {plan.cta}``
-            </button>
+              {plan.cta}
+            </Link>
           )}
         </div>
         <div className="px-8 pb-7">

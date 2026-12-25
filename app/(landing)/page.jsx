@@ -14,9 +14,6 @@ export default function Home() {
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
-    // Retain original functionality to trigger the cron
-    fetch('/api/dashboard/cron/init').catch(console.error);
-
     // If a token exists, the user is authenticated and should be redirected to the dashboard
     const token = localStorage.getItem('token');
     if (token) {

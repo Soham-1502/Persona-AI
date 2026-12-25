@@ -1,0 +1,44 @@
+import LegalPage from '@/app/components/landing/LegalPage';
+
+export const metadata = { title: 'Privacy Policy | PersonaAI' };
+
+const sections = [
+  {
+    heading: 'What we store',
+    body: [
+      'Your account: name, username, email, picture, and a protected (hashed) form of your password. If you use Google Sign-In, Google gives us your name, email and picture.',
+      'Your activity: quiz answers and scores, mentor chats, Confidence Coach answers and measurements, lesson results, reminders and settings.',
+      'Messages you send through the contact page or the Help & Feedback window.',
+    ],
+  },
+  {
+    heading: 'Camera and microphone',
+    body: [
+      'Confidence Coach analyses your camera picture in your browser. The video is not sent to us; only the measurements and your spoken answer as text are saved.',
+      'In lesson speaking rounds, your recording is sent to an AI service to be turned into text. We save the text, not the recording. Speech recognition in your browser may also be processed by the browser maker.',
+    ],
+  },
+  {
+    heading: 'Who receives your data',
+    body: [
+      'What you type or say in an AI feature is sent to AI providers (Groq, Google Gemini and OpenAI) to create the reply. Text that is read aloud is sent to Google or Microsoft speech services.',
+      'We also use MongoDB to store data, Vercel to run the website, Google for sign-in and email, and YouTube for videos.',
+    ],
+  },
+  {
+    heading: 'Your choices',
+    body: [
+      'In Settings you can turn reminder emails, account emails, push notifications, your public profile and usage counts on or off. Public profile, reminder emails, push and usage counts are off until you turn them on.',
+      'Usage counts are daily totals per section. They do not include your name or account.',
+      'To see, correct or delete your data, write to us through the contact page.',
+    ],
+  },
+  {
+    heading: 'Browser storage',
+    body: ['Your browser keeps your login, theme and unfinished quizzes so the site works between visits. Logging out removes your login.'],
+  },
+];
+
+export default function PrivacyPage() {
+  return <LegalPage title="Privacy Policy" updated="25 December 2026" sections={sections} />;
+}

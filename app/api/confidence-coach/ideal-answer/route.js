@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server';
+import { readJson, requireUser, route, text } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
 
-export async function POST(req) {
-    try {
-        const body = await req.json();
-        const { question, userTranscript, scenarioType, difficulty } = body;
+export const POST = route(async (req) => {
+        await requireUser(req, { name: 'coach-ideal', limit: 40 });
+        const body = await readJson(req);
+        const question = text(body.question, 'question', { max: 1000 });
+        const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
+        const difficulty = text(body.difficulty, 'difficulty', { max: 30, required: false });
+        const userTranscript = text(body.userTranscript, 'userTranscript', { max: 10000, required: false });
 
-        if (!question || !scenarioType) {
-            return NextResponse.json({ success: false, error: 'question and scenarioType are required' }, { status: 400 });
-        }
-
-        const transcriptSection = userTranscript?.trim()
-            ? `USER'S ACTUAL ANSWER:\n"${userTranscript.trim()}"\n`
+        const transcriptSection = userTranscript
+            ? `USER'S ACTUAL ANSWER:\n"${userTranscript}"\n`
             : `USER'S ACTUAL ANSWER: (no speech detected)\n`;
 
         const prompt = `
@@ -56,12 +56,4 @@ Return STRICT JSON in this format:
             idealAnswer: content.idealAnswer || '',
             annotation: content.annotation || ''
         });
-
-    } catch (error) {
-        console.error('🛑 Fatal Error in ideal-answer route:', error);
-        return NextResponse.json(
-            { success: false, error: error.message || 'Internal Server Error' },
-            { status: 500 }
-        );
-    }
-}
+});

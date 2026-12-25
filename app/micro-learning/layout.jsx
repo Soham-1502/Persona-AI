@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import './micro-learning.css';
 import MicroLearningNoiseMesh from './MicroLearningNoiseMesh';
 import Header from '@/app/components/shared/header/Header';
+import ProtectedRoute from '@/app/components/shared/provider/ProtectedRoute';
 
 export default function MicroLearningLayout({ children }) {
     const { resolvedTheme } = useTheme();
@@ -34,6 +35,7 @@ export default function MicroLearningLayout({ children }) {
     };
 
     return (
+        <ProtectedRoute>
         <div className="ml-mesh-bg" style={{ position: 'relative', minHeight: '100vh' }}>
             {/* Inquizzo-style NoiseMesh (animated orbs + grain + grid) */}
             <MicroLearningNoiseMesh />
@@ -52,5 +54,6 @@ export default function MicroLearningLayout({ children }) {
 
             {children}
         </div>
+        </ProtectedRoute>
     );
 }

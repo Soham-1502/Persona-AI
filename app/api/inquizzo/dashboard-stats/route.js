@@ -1,22 +1,13 @@
 import { NextResponse } from "next/server";
-import { authenticate } from "@/lib/auth";
-import connectDB from "@/lib/db";
+import { requireUser, route } from "@/lib/api";
 import UserAttempt from "@/models/UserAttempt";
 import User from "@/models/User";
 import mongoose from "mongoose";
 
-export async function GET(req) {
-    try {
-        await connectDB();
-        const user = await authenticate(req);
-
-        if (!user) {
-            console.error("❌ Stats Error: User not authenticated");
-            return NextResponse.json({ message: "Not authenticated" }, { status: 401 });
-        }
+export const GET = route(async (req) => {
+        const user = await requireUser(req);
 
         const userId = new mongoose.Types.ObjectId(user._id);
-        console.log(`📊 Fetching stats for user: ${user.username} (${userId})`);
 
         // Extract range from query params
         const { searchParams } = new URL(req.url);
@@ -51,7 +42,6 @@ export async function GET(req) {
             .limit(10)
             .lean();
 
-        console.log(`✅ Found ${recentActivity.length} recent attempts for range ${range}`);
 
         // 2. Aggregate stats from UserAttempt records with session-awareness
         const statsAggregation = await UserAttempt.aggregate([
@@ -78,7 +68,6 @@ export async function GET(req) {
             }
         ]);
 
-        console.log("📈 Aggregation result (session-aware):", JSON.stringify(statsAggregation));
 
         const aggregated = statsAggregation[0] || {
             totalScore: 0,
@@ -136,7 +125,6 @@ export async function GET(req) {
             (allTimeStats.highestSessionScore > 0 && allTimeStats.highestSessionScore > user.gameStats.highestScore);
 
         if (needsRepair) {
-            console.log("🔄 Repairing/Syncing lifetime gameStats to User model...");
             user.gameStats.totalScore = allTimeStats.totalScore;
             user.gameStats.totalQuestions = allTimeStats.questsAnswered;
             user.gameStats.correctAnswers = allTimeStats.correctAnswers;
@@ -151,7 +139,6 @@ export async function GET(req) {
             }
 
             await user.save();
-            console.log("✅ Lifetime stats repair complete");
         }
 
         let scoreTag = "";
@@ -196,12 +183,4 @@ export async function GET(req) {
                 type: item.gameType || 'quiz'
             }))
         });
-
-    } catch (error) {
-        console.error("Dashboard stats error:", error);
-        return NextResponse.json(
-            { message: error.message || "Failed to fetch dashboard stats" },
-            { status: error.message === "No token provided" ? 401 : 500 }
-        );
-    }
-}
+});

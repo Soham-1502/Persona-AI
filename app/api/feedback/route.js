@@ -1,0 +1,46 @@
+import { NextResponse } from "next/server";
+import { ApiError, clientIp, rateLimit, readJson, requireUser, route, text } from "@/lib/api";
+import connectDB from "@/lib/db";
+import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
+import Feedback from "@/models/Feedback";
+
+const TYPES = ["feedback", "bug", "feature", "question", "contact"];
+
+// Used by the Help & Feedback window (logged in) and the /contact page (anyone)
+export const POST = route(async (req) => {
+  let sender;
+  if (req.headers.get("authorization")) {
+    const user = await requireUser(req, { name: "feedback", limit: 10 });
+    sender = { userId: user._id, name: user.fullName, email: user.email };
+  } else {
+    await rateLimit(`contact:${clientIp(req)}`, 5, 3600);
+  }
+
+  const body = await readJson(req);
+  if (!sender) {
+    sender = { name: text(body.name, "Name", { max: 100 }), email: text(body.email, "Email", { max: 200 }) };
+    if (!/^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/.test(sender.email)) throw new ApiError(400, "Invalid email");
+  }
+  const type = TYPES.includes(body.type) ? body.type : "feedback";
+  const subject = text(body.subject, "Subject", { max: 150 }).replace(/\s+/g, " ");
+  const message = text(body.message, "Message", { max: 5000 });
+
+  await connectDB();
+  await Feedback.create({ ...sender, type, subject, message });
+
+  // The message is already saved, so a mail problem is not an error for the sender
+  if (mailConfigured()) {
+    try {
+      await sendMail({
+        to: process.env.EMAIL_USER,
+        replyTo: sender.email,
+        subject: `[${type}] ${subject}`,
+        html: simpleEmail(subject, [`From: ${sender.name} (${sender.email})`, ...message.split("\n")], "Sent from the PersonaAI website."),
+      });
+    } catch (error) {
+      console.error("Feedback was saved but could not be emailed:", error.message);
+    }
+  }
+
+  return NextResponse.json({ success: true, message: "Your message has been sent." });
+});

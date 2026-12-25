@@ -80,13 +80,13 @@ export async function POST(req) {
         counter++;
       }
 
-      const nameParts = (profile.name || '').split(' ');
+      const nameParts = (profile.name || '').trim().split(/\s+/);
       
       user = new User({
         username: finalUsername,
         email: profile.email,
         firstName: nameParts[0] || 'User',
-        lastName: nameParts.slice(1).join(' ') || '',
+        lastName: nameParts.slice(1).join(' '),
         picture: profile.picture,
         googleId: profile.googleId,
         fromGoogle: true,
@@ -110,7 +110,7 @@ export async function POST(req) {
       user: { 
         id: user._id,
         email: user.email, 
-        name: `${user.firstName} ${user.lastName}`,
+        name: user.fullName,
         username: user.username,
         firstName: user.firstName,
         lastName: user.lastName,

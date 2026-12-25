@@ -1,111 +1,67 @@
 import { NextResponse } from "next/server";
 import User from "@/models/User";
-import jwt from "jsonwebtoken";
-import connectDB from "@/lib/db";
+import { ApiError, readJson, requireUser, route, text } from "@/lib/api";
+import { sendAccountAlert } from "@/lib/mailer";
 
-function getUserIdFromRequest(req) {
-    try {
-        const authHeader = req.headers.get("authorization") || "";
-        const token = authHeader.replace("Bearer ", "").trim();
-        if (!token) return null;
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        return decoded.userId;
-    } catch {
-        return null;
-    }
-}
+const profileOf = (user) => ({
+    firstName: user.firstName,
+    lastName: user.lastName,
+    name: user.fullName,
+    username: user.username,
+    email: user.email,
+    picture: user.picture || "",
+    bio: user.profile?.bio || "",
+});
 
 // GET /api/auth/profile — fetch current user's profile
-export async function GET(req) {
-    try {
-        const userId = getUserIdFromRequest(req);
-        if (!userId) {
-            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
-        }
-
-        await connectDB();
-        const user = await User.findById(userId).select(
-            "firstName lastName username email picture profile"
-        );
-
-        if (!user) {
-            return NextResponse.json({ message: "User not found" }, { status: 404 });
-        }
-
-        return NextResponse.json({
-            success: true,
-            user: {
-                firstName: user.firstName,
-                lastName: user.lastName,
-                username: user.username,
-                email: user.email,
-                picture: user.picture || "",
-                bio: user.profile?.bio || "",
-            },
-        });
-    } catch (error) {
-        console.error("Profile GET error:", error);
-        return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
-    }
-}
+export const GET = route(async (req) => {
+    return NextResponse.json({ success: true, user: profileOf(await requireUser(req)) });
+});
 
 // PUT /api/auth/profile — update current user's profile
-export async function PUT(req) {
-    try {
-        const userId = getUserIdFromRequest(req);
-        if (!userId) {
-            return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
+export const PUT = route(async (req) => {
+    const user = await requireUser(req, { name: "profile", limit: 30 });
+    const body = await readJson(req);
+
+    const before = { firstName: user.firstName, lastName: user.lastName, username: user.username };
+    user.firstName = text(body.firstName, "First name", { max: 50, required: false }) || user.firstName;
+    if (body.lastName !== undefined) user.lastName = text(body.lastName, "Last name", { max: 50, required: false });
+    if (body.bio !== undefined) user.profile.bio = text(body.bio, "Bio", { max: 1000, required: false });
+
+    const username = text(body.username, "Username", { max: 64, required: false });
+    if (username && username !== user.username) {
+        if (!/^[a-zA-Z0-9_]{3,20}$/.test(username)) {
+            throw new ApiError(400, "Username must be 3-20 letters, numbers, or underscores");
         }
-
-        const body = await req.json();
-        const { firstName, lastName, username, bio, picture } = body;
-
-        await connectDB();
-
-        // Check username uniqueness (if changed)
-        if (username) {
-            const existing = await User.findOne({ username, _id: { $ne: userId } });
-            if (existing) {
-                return NextResponse.json(
-                    { message: "Username already taken" },
-                    { status: 409 }
-                );
-            }
+        user.username = username.toLowerCase();
+        if (await User.exists({ username: user.username, _id: { $ne: user._id } })) {
+            throw new ApiError(409, "Username already taken");
         }
-
-        const updated = await User.findByIdAndUpdate(
-            userId,
-            {
-                $set: {
-                    ...(firstName && { firstName }),
-                    ...(lastName && { lastName }),
-                    ...(username && { username }),
-                    ...(picture !== undefined && { picture }),
-                    "profile.bio": bio || "",
-                    "profile.firstName": firstName,
-                    "profile.lastName": lastName,
-                    "profile.avatar": picture || "",
-                    updatedAt: new Date(),
-                },
-            },
-            { new: true }
-        ).select("firstName lastName username email picture profile");
-
-        return NextResponse.json({
-            success: true,
-            message: "Profile updated successfully",
-            user: {
-                firstName: updated.firstName,
-                lastName: updated.lastName,
-                name: `${updated.firstName} ${updated.lastName}`.trim(),
-                username: updated.username,
-                email: updated.email,
-                picture: updated.picture || "",
-                bio: updated.profile?.bio || "",
-            },
-        });
-    } catch (error) {
-        console.error("Profile PUT error:", error);
-        return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
     }
-}
+
+    if (body.picture !== undefined) {
+        const picture = text(body.picture, "Picture", { max: 7 * 1024 * 1024, required: false });
+        if (picture && !/^(https:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/.test(picture)) {
+            throw new ApiError(400, "Invalid picture");
+        }
+        user.picture = picture;
+    }
+    Object.assign(user.profile, { firstName: user.firstName, lastName: user.lastName, avatar: user.picture });
+
+    try {
+        await user.save();
+    } catch (error) {
+        if (error.code === 11000) throw new ApiError(409, "Username already taken");
+        throw error;
+    }
+
+    const changed = Object.keys(before).filter((key) => before[key] !== user[key]);
+    if (changed.length) {
+        await sendAccountAlert(user, "Your profile was changed", [
+            `Your name is now ${user.fullName} and your username is ${user.username}.`,
+            "If this wasn't you, reset your password.",
+        ]);
+    }
+
+    return NextResponse.json({ success: true, message: "Profile updated successfully", user: profileOf(user) });
+});

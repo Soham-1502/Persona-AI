@@ -1,4 +1,9 @@
 import { NextResponse } from "next/server";
+import { ApiError, readJson, requireUser, route, takeSlot, text } from "@/lib/api";
+import { videoIdField } from "@/lib/micro-learning";
+import User from "@/models/User";
+import UserAttempt from "@/models/UserAttempt";
+import VideoQuiz from "@/models/VideoQuiz";
 import { withGroqFallback } from '@/lib/groq-keys';
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -6,9 +11,16 @@ const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 // Helper to prevent regex crashes if AI markers contain special characters
 const escapeRegExp = (string) => string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export async function POST(req) {
-  try {
-    const { transcript, userExplanation } = await req.json();
+export const POST = route(async (req) => {
+    const user = await requireUser(req, { name: "ml-explanation", limit: 40 });
+    const body = await readJson(req);
+    const videoId = videoIdField(body.videoId);
+    const sessionId = text(body.sessionId, "sessionId", { max: 100 });
+    const userExplanation = text(body.userExplanation, "Explanation", { max: 10000 });
+
+    const video = await VideoQuiz.findOne({ videoId }).select("transcript").lean();
+    if (!video) throw new ApiError(404, "The transcript for this video has expired. Please open the video again.");
+    const transcript = video.transcript.slice(0, 40000);
 
     const systemPrompt = `
       You are an Elite Linguistic Auditor and Cognitive Scientist. Perform a "Semantic & Rhetorical Audit" on a user's explanation compared to a SOURCE TRANSCRIPT.
@@ -95,10 +107,11 @@ export async function POST(req) {
     const analysis = JSON.parse(completion.choices[0].message.content);
 
     // --- CRITICAL ANALYTICAL FILTERING ---
-    if (analysis.linguisticMarkers) {
+    if (Array.isArray(analysis.linguisticMarkers)) {
       const uniqueMarkers = [...new Set(analysis.linguisticMarkers)];
 
       analysis.linguisticMarkers = uniqueMarkers.filter((marker) => {
+        if (typeof marker !== "string") return false;
         const match = marker.match(/['"]([^'"]+)['"]/);
         if (!match) return false;
 
@@ -133,15 +146,25 @@ export async function POST(req) {
       ].slice(0, 3);
     }
 
+    // The score comes from this analysis, never from the browser, and counts once per session
+    const accuracy = Math.min(100, Math.max(0, Math.round(Number(analysis.accuracy)) || 0));
+    analysis.accuracy = accuracy;
+    if (await takeSlot(`ml-voice:${user._id}:${sessionId}`, 1, 30 * 24 * 60 * 60)) {
+      await UserAttempt.create({
+        moduleId: "microLearning",
+        gameType: "voice",
+        userId: user._id,
+        username: user.username,
+        sessionId,
+        question: "Neural Articulation Round",
+        userAnswer: userExplanation,
+        correctAnswer: "Explanation based on the video transcript",
+        isCorrect: accuracy >= 60,
+        score: accuracy,
+        difficulty: "hard",
+      });
+      await User.updateOne({ _id: user._id }, { $inc: { "microLearningStats.totalXP": accuracy } });
+    }
+
     return NextResponse.json({ success: true, analysis });
-  } catch (error) {
-    console.error("Neural Audit Detailed Error:", error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: "Neural Audit Failed",
-      },
-      { status: 500 },
-    );
-  }
-}
+});

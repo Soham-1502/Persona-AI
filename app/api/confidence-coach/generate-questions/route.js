@@ -1,17 +1,20 @@
 import { NextResponse } from 'next/server';
 import { withGeminiFallback } from '@/lib/gemini-keys';
-import connectDB from '@/lib/db';
+import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
 import { Question } from '@/models/Question';
 
-export async function POST(req) {
-    try {
-        await connectDB();
-        const body = await req.json();
-        const { scenarioType, difficulty = "Beginner", previousQuestions = [] } = body;
+const DIFFICULTIES = ['Beginner', 'Intermediate', 'Expert'];
 
-        if (!scenarioType) {
-            return NextResponse.json({ success: false, error: 'scenarioType is required' }, { status: 400 });
-        }
+export const POST = route(async (req) => {
+        await requireUser(req, { name: 'coach-questions', limit: 120 });
+        const body = await readJson(req);
+        const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
+        const difficulty = body.difficulty ?? 'Beginner';
+        if (!DIFFICULTIES.includes(difficulty)) throw new ApiError(400, 'Invalid difficulty');
+        const previousQuestions = (Array.isArray(body.previousQuestions) ? body.previousQuestions : [])
+            .filter((q) => typeof q === 'string')
+            .slice(-30)
+            .map((q) => q.slice(0, 500));
 
         let selectedQuestion = null;
         let cacheCheckRetries = 3;
@@ -30,7 +33,7 @@ export async function POST(req) {
                     const updateResult = await Question.findOneAndUpdate(
                         { scenario: scenarioType, difficulty, questions: candidate },
                         { $pull: { questions: candidate } },
-                        { new: true }
+                        { returnDocument: "after" }
                     );
 
                     if (updateResult) {
@@ -134,11 +137,4 @@ export async function POST(req) {
         }
 
         return NextResponse.json({ success: true, question: questionToReturn });
-    } catch (error) {
-        console.error('Error generating AI question:', error);
-        return NextResponse.json(
-            { success: false, error: error.message || 'Internal server error while generating question.' },
-            { status: 500 }
-        );
-    }
-}
+});

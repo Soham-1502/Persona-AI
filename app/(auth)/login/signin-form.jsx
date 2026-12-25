@@ -41,6 +41,7 @@ export default function SignInForm() {
                 body: JSON.stringify({
                     email: data.email,
                     password: data.password,
+                    rememberMe,
                 }),
             });
 
@@ -124,7 +125,7 @@ export default function SignInForm() {
                         <Checkbox
                             id="remember_me"
                             checked={rememberMe}
-                            onCheckedChange={setRememberMe}
+                            onCheckedChange={(checked) => setRememberMe(checked === true)}
                             suppressHydrationWarning
                         />
                         <label

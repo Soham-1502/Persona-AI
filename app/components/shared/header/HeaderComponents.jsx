@@ -86,7 +86,7 @@ export function Notifications() {
                     audioRef.current?.play().catch(() => { });
 
                     // Browser notification
-                    if (Notification.permission === 'granted' && latest) {
+                    if (Notification.permission === 'granted' && latest && !localStorage.getItem('pushEnabled')) {
                         new Notification(latest.title, {
                             body: latest.message,
                             icon: '/favicon.ico',

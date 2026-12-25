@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
+import { ApiError, readJson, requireUser, route, text as textField } from "@/lib/api";
 
-export async function POST(req) {
-    try {
-        const { text } = await req.json();
-        if (!text) return NextResponse.json({ message: "Text is required" }, { status: 400 });
+const escapeXml = (s) =>
+    s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]);
+
+export const POST = route(async (req) => {
+        await requireUser(req, { name: "tts", limit: 300 });
+        const text = textField((await readJson(req)).text, "Text", { max: 2000 });
 
         // --- Provider 1: Microsoft Edge Neural (High Quality) ---
         try {
             const edgeVoice = "en-US-AriaNeural"; // Professional and natural
             const edgeUrl = `https://speech.platform.bing.com/consumer/speech/synthesize/readaloud/single-step?api-key=6A5AA1D4EAFF4E9FB37E23D1A48D9886`;
-            const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='${edgeVoice}'><prosody rate='0%' pitch='0%'>${text}</prosody></voice></speak>`;
+            const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='${edgeVoice}'><prosody rate='0%' pitch='0%'>${escapeXml(text)}</prosody></voice></speak>`;
 
             const response = await fetch(edgeUrl, {
                 method: "POST",
@@ -44,10 +47,5 @@ export async function POST(req) {
             console.error("Google TTS failed too:", e.message);
         }
 
-        throw new Error("All TTS providers failed");
-
-    } catch (error) {
-        console.error("❌ TTS Proxy error:", error.message);
-        return NextResponse.json({ message: error.message }, { status: 500 });
-    }
-}
+        throw new ApiError(502, "Speech is not available right now.");
+});

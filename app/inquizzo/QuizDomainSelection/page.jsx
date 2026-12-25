@@ -26,6 +26,7 @@ import { useTheme } from "next-themes";
 import { QUIZ_STRUCTURE } from "@/lib/quizData";
 import { jsPDF } from "jspdf";
 import { toast, Toaster } from "sonner";
+import { authFetch } from "@/lib/auth-client";
 
 // ─── ICON MAPS ───────────────────────────────────────────────────────────────
 const DOMAIN_ICON_MAP = {
@@ -494,8 +495,8 @@ const QuizDomainSelectionInner = () => {
 
     if (currentQ) {
       setCurrentQuestion(currentQ.question);
-      setCorrectAnswer(currentQ.answer);
-      currentQuestionRef.current = { question: currentQ.question, answer: currentQ.answer };
+      setCorrectAnswer(currentQ.answer || "");
+      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
     }
     setIsLoading(false);
     setTimer(30);
@@ -507,14 +508,17 @@ const QuizDomainSelectionInner = () => {
     setError('');
     questionStartTimeRef.current = Date.now();
     isRestoringSessionRef.current = false;
+    // The page was closed after answering, before the next question arrived
+    if (!currentQ) fetchQuestion(session.domain, session.category, session.subCategory, session.topic, session.difficulty);
     toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
   };
 
   useEffect(() => {
     if (currentView === "quiz" && timerActive && timer > 0 && !showResult) {
-      const interval = setInterval(() => { setTimer((prev) => { if (prev <= 1) { handleTimeout(); return 0; } return prev - 1; }); }, 1000);
+      const interval = setInterval(() => setTimer((prev) => Math.max(0, prev - 1)), 1000);
       return () => clearInterval(interval);
     }
+    if (currentView === "quiz" && timerActive && timer === 0 && !showResult) handleTimeout();
   }, [currentView, timerActive, timer, showResult]);
 
   useEffect(() => {
@@ -579,11 +583,11 @@ const QuizDomainSelectionInner = () => {
       }
 
       if (currentData && currentData.question) {
-        setCurrentQuestion(currentData.question); setCorrectAnswer(currentData.answer);
-        currentQuestionRef.current = { question: currentData.question, answer: currentData.answer };
+        setCurrentQuestion(currentData.question); setCorrectAnswer("");
+        currentQuestionRef.current = { id: currentData.questionId, question: currentData.question };
         saveSeenQuestion(currentData.question);
         // Track question for session persistence
-        allQuestionsRef.current = [...allQuestionsRef.current, { question: currentData.question, answer: currentData.answer }];
+        allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
         setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsTimeout(false);
         questionStartTimeRef.current = Date.now();
         // Auto-save session after fetching a new question
@@ -715,15 +719,24 @@ const QuizDomainSelectionInner = () => {
     }
   };
 
-  const saveAttempt = async ({ question, userAnswer, correctAnswer, isCorrect, score, timeTaken }) => {
-    try {
-      const token = getAuthToken();
-      if (!token || !sessionIdRef.current) return;
-      await fetch("/api/inquizzo/attempt", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ moduleId: "inQuizzo", gameType: "voice", sessionId: sessionIdRef.current, question, userAnswer, correctAnswer, isCorrect, score, difficulty: selectedDifficulty, timeTaken }) });
-
-      // Also update active session state
-      await saveActiveSession();
-    } catch { }
+  // Grades on the server, which also saves the attempt and only then reveals the answer.
+  // Offline backup questions have no id and are practice only.
+  const gradeAnswer = async ({ userAnswer = "", outcome = "answer", timeTaken }) => {
+    const { id, question, answer } = currentQuestionRef.current;
+    if (!id && outcome !== "answer") {
+      return {
+        isCorrect: false, correctAnswer: answer, score: 0,
+        feedback: outcome === "timeout" ? `Time's up! The correct answer is: ${answer}` : "You chose to skip this question.",
+      };
+    }
+    const { result } = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
+      method: "POST",
+      body: JSON.stringify(id
+        ? { questionId: id, sessionId: sessionIdRef.current, userAnswer, outcome, timeTaken }
+        : { question, correctAnswer: answer, userAnswer }),
+    });
+    setCorrectAnswer(result.correctAnswer);
+    return result;
   };
 
   const saveActiveSession = async (overrideData = {}) => {
@@ -819,19 +832,19 @@ const QuizDomainSelectionInner = () => {
     const timeTaken = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
     setIsAnswering(true); setTimerActive(false); setIsManualStop(false);
     try {
-      const data = await makeAuthenticatedRequest("/api/inquizzo/evaluate", { method: "POST", body: JSON.stringify({ question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: currentQuestionRef.current.answer, timeTaken }) });
-      setFeedback(data.result.explanation || data.result.feedback); setLastGainedScore(data.result.score || 0); setShowResult(true);
-      const gained = data.result.score || 0;
-      setLastIsCorrect(!!data.result.isCorrect);
+      const result = await gradeAnswer({ userAnswer: finalAnswer, timeTaken });
+      const gained = result.score || 0;
+      setFeedback(result.explanation || result.feedback); setLastGainedScore(gained); setShowResult(true);
+      setLastIsCorrect(!!result.isCorrect);
       setIsTimeout(isTimeoutCall);
-      if (data.result.isCorrect) {
+      if (result.isCorrect) {
         setScore((p) => p + gained);
         setSessionScore((p) => p + gained);
         setCorrectCount((p) => p + 1);
       }
-      await saveAttempt({ question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: data.result.correctAnswer || currentQuestionRef.current.answer, isCorrect: data.result.isCorrect || false, score: gained, timeTaken });
+      await saveActiveSession();
       const newCount = sessionQCount + 1; setSessionQCount(newCount); setQuestionsAnswered((p) => p + 1);
-      const resultData = { question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: data.result.correctAnswer, isCorrect: data.result.isCorrect, feedback: data.result.explanation || data.result.feedback, score: gained };
+      const resultData = { question: currentQuestionRef.current.question, userAnswer: finalAnswer, correctAnswer: result.correctAnswer, isCorrect: result.isCorrect, feedback: result.explanation || result.feedback, score: gained };
       setChatHistory((p) => [...p, resultData]);
 
       // Auto-save session after answering
@@ -839,7 +852,7 @@ const QuizDomainSelectionInner = () => {
         current_index: newCount,
         answers_map: [...chatHistory, resultData],
         score: score + (gained > 0 ? gained : 0),
-        correct_count: correctCount + (data.result.isCorrect ? 1 : 0),
+        correct_count: correctCount + (result.isCorrect ? 1 : 0),
         questions_answered: questionsAnswered + 1,
         session_score: sessionScore + (gained > 0 ? gained : 0),
       });
@@ -859,16 +872,25 @@ const QuizDomainSelectionInner = () => {
     setTranscript("Time's up!");
     setIsTimeout(true);
     setLastIsCorrect(false);
-    setFeedback("Time's up! The correct answer is: " + currentQuestionRef.current.answer);
-    setShowResult(true);
     setTimerActive(false);
+    setIsAnswering(true);
+    let result;
+    try {
+      result = await gradeAnswer({ outcome: "timeout", timeTaken: 30 });
+    } catch {
+      result = { correctAnswer: "", feedback: "Time's up! The answer could not be loaded." };
+    }
+    setFeedback(result.feedback);
+    setIsAnswering(false);
+    setShowResult(true);
     const newCount = sessionQCount + 1;
     setSessionQCount(newCount);
     setQuestionsAnswered((p) => p + 1);
     setIsManualStop(false);
 
     // Auto-save session after timeout
-    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: currentQuestionRef.current.answer, isCorrect: false, score: 0 };
+    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: result.correctAnswer, isCorrect: false, score: 0 };
+    setChatHistory((prev) => [...prev, timeoutResult]);
     saveSession({
       current_index: newCount,
       answers_map: [...chatHistory, timeoutResult],
@@ -881,14 +903,7 @@ const QuizDomainSelectionInner = () => {
       stopListening(true); // CRITICAL: Stop mic on timeout session end
       deleteActiveSession();
     }
-    saveAttempt({
-      question: currentQuestionRef.current.question,
-      userAnswer: "(Timeout)",
-      correctAnswer: currentQuestionRef.current.answer,
-      isCorrect: false,
-      score: 0,
-      timeTaken: 30
-    });
+    else await saveActiveSession();
   };
   const nextQuestion = (diffOverride = null) => {
     isTransitioningRef.current = true;
@@ -990,7 +1005,7 @@ const QuizDomainSelectionInner = () => {
     if (!currentQuestion) return;
     try {
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      const response = await fetch("/api/inquizzo/tts", {
+      const response = await authFetch("/api/inquizzo/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: currentQuestion })

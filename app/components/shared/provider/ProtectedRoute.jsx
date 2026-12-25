@@ -2,16 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { isAuthenticated as hasValidLogin } from '@/lib/auth-client';
 
 export default function ProtectedRoute({ children }) {
     const router = useRouter();
     const [isAuthenticated, setIsAuthenticated] = useState(false);
 
     useEffect(() => {
-        // Check for token in localStorage
-        const token = localStorage.getItem('token');
-
-        if (!token) {
+        // Also clears a login that has expired
+        if (!hasValidLogin()) {
             // If not logged in, redirect to landing page
             router.push('/');
         } else {

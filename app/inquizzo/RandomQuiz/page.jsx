@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
+import { authFetch } from "@/lib/auth-client";
 
 /* ═══════════════════════════════════════════════════════════════
    COMPONENT
@@ -29,6 +30,7 @@ const QuizInner = () => {
   const [feedback, setFeedback] = useState("");
   const [timer, setTimer] = useState(30);
   const [correctAnswer, setCorrectAnswer] = useState("");
+  const [questionId, setQuestionId] = useState(null);
   const [score, setScore] = useState(0);
   const [questionsAnswered, setQuestionsAnswered] = useState(0);
   const [showResult, setShowResult] = useState(false);
@@ -162,8 +164,9 @@ const QuizInner = () => {
 
     if (currentQ) {
       setCurrentQuestion(currentQ.question);
-      setCorrectAnswer(currentQ.answer);
-      currentQuestionRef.current = { question: currentQ.question, answer: currentQ.answer };
+      setCorrectAnswer(currentQ.answer || "");
+      setQuestionId(currentQ.id || null);
+      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
     }
     setIsLoading(false);
     setTimer(30);
@@ -175,6 +178,8 @@ const QuizInner = () => {
     setError('');
     questionStartTimeRef.current = Date.now();
     isRestoringSessionRef.current = false;
+    // The page was closed after answering, before the next question arrived
+    if (!currentQ) getAIQuestion(session.difficulty);
     toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
   };
 
@@ -239,8 +244,8 @@ const QuizInner = () => {
   };
 
   useEffect(() => {
-    currentQuestionRef.current = { question: currentQuestion, answer: correctAnswer };
-  }, [currentQuestion, correctAnswer, isLoading, showResult]);
+    currentQuestionRef.current = { id: questionId, question: currentQuestion, answer: correctAnswer };
+  }, [questionId, currentQuestion, correctAnswer, isLoading, showResult]);
 
   // ── Speech Recognition ─────────────────────────────────────
   const startListening = () => {
@@ -348,9 +353,29 @@ const QuizInner = () => {
     }
   };
 
+  // Grades on the server, which also saves the attempt and only then reveals the answer.
+  // Offline backup questions have no id and are practice only.
+  const gradeAnswer = async ({ userAnswer = "", outcome = "answer", timeTaken }) => {
+    const { id, question, answer } = currentQuestionRef.current;
+    if (!id && outcome !== "answer") {
+      return {
+        isCorrect: false, correctAnswer: answer, score: 0,
+        feedback: outcome === "timeout" ? `Time's up! The correct answer is: ${answer}` : "You chose to skip this question.",
+      };
+    }
+    const { result } = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
+      method: "POST",
+      body: JSON.stringify(id
+        ? { questionId: id, sessionId: sessionIdRef.current, userAnswer, outcome, timeTaken }
+        : { question, correctAnswer: answer, userAnswer }),
+    });
+    setCorrectAnswer(result.correctAnswer);
+    return result;
+  };
+
   // ── Evaluate Answer ────────────────────────────────────────
   const checkAnswer = async (spokenText, isTimeoutCall = false) => {
-    const { question, answer } = currentQuestionRef.current;
+    const { question } = currentQuestionRef.current;
     if (!question) { setFeedback("Error: Missing question data."); setShowResult(true); return; }
 
     setIsAnswering(true);
@@ -360,8 +385,15 @@ const QuizInner = () => {
     const isSkip = skipPhrases.some((p) => userAnswer.includes(p));
 
     if (isSkip) {
-      const feedbackMsg = "You chose to skip this question.";
-      const resultData = { question, correctAnswer: answer, userAnswer: spokenText, isCorrect: false, feedback: feedbackMsg, score: 0 };
+      let result;
+      try {
+        result = await gradeAnswer({ userAnswer: spokenText, outcome: "skip", timeTaken });
+      } catch {
+        setFeedback("Could not save this answer. Please try again."); setShowResult(true); setIsAnswering(false);
+        return;
+      }
+      const feedbackMsg = result.feedback;
+      const resultData = { question, correctAnswer: result.correctAnswer, userAnswer: spokenText, isCorrect: false, feedback: feedbackMsg, score: 0 };
       setFeedback(feedbackMsg); setLastIsCorrect(false); setIsTimeout(false);
       setChatHistory((prev) => [...prev, resultData]);
       setSessionQCount(prev => prev + 1);
@@ -374,19 +406,15 @@ const QuizInner = () => {
         answers_map: [...chatHistory, resultData],
         questions_answered: questionsAnswered + 1,
       });
-      await saveAttempt({ question, userAnswer: spokenText, correctAnswer: answer, isCorrect: false, score: 0, timeTaken });
+      await saveActiveSession();
       if (newIdx >= SESSION_LENGTH) { setShowSessionEnd(true); clearSession(); }
       return;
     }
 
     try {
-      const data = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
-        method: "POST", body: JSON.stringify({ userAnswer: spokenText, question, correctAnswer: answer, timeTaken }),
-      });
-      const { result } = data;
+      const result = await gradeAnswer({ userAnswer: spokenText, timeTaken });
       const { isCorrect, similarity, score: gainedScore, feedback: evalFeedback } = result;
-      // Always use the ORIGINAL correct answer from question generation for display
-      const resultData = { question, correctAnswer: answer, userAnswer: spokenText, similarity, isCorrect, feedback: evalFeedback, score: gainedScore };
+      const resultData = { question, correctAnswer: result.correctAnswer, userAnswer: spokenText, similarity, isCorrect, feedback: evalFeedback, score: gainedScore };
 
       if (gainedScore > 0) { setScore((prev) => prev + gainedScore); setSessionScore((prev) => prev + gainedScore); }
       setLastIsCorrect(!!isCorrect);
@@ -409,7 +437,7 @@ const QuizInner = () => {
         session_score: sessionScore + (gainedScore > 0 ? gainedScore : 0),
       });
 
-      await saveAttempt({ question, userAnswer: spokenText, correctAnswer: answer, isCorrect, score: gainedScore, timeTaken });
+      await saveActiveSession();
       if (newIdx >= SESSION_LENGTH) { setShowSessionEnd(true); clearSession(); }
     } catch { setFeedback("Something went wrong during evaluation."); setShowResult(true); }
     finally { setIsAnswering(false); }
@@ -420,7 +448,7 @@ const QuizInner = () => {
     if (!currentQuestion) return;
     try {
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      const response = await fetch("/api/inquizzo/tts", {
+      const response = await authFetch("/api/inquizzo/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: currentQuestion })
@@ -501,6 +529,40 @@ const QuizInner = () => {
     setChatHistory([]); setQuestionsAnswered(0); resetQuiz();
   };
 
+  const handleTimeout = async (sessionQIdx) => {
+    setLastGainedScore(0);
+    setLastIsCorrect(false);
+    setIsTimeout(true);
+    setIsAnswering(true);
+
+    let result;
+    try {
+      result = await gradeAnswer({ outcome: "timeout", timeTaken: 30 });
+    } catch {
+      result = { correctAnswer: "", feedback: "Time's up! The answer could not be loaded." };
+    }
+    setFeedback(result.feedback);
+    setIsAnswering(false);
+    setShowResult(true);
+    setQuestionsAnswered((prev) => prev + 1);
+    setSessionQCount((prev) => prev + 1);
+
+    const timeoutResult = { question: currentQuestion, userAnswer: '(Timeout)', correctAnswer: result.correctAnswer, isCorrect: false, score: 0 };
+    setChatHistory((prev) => [...prev, timeoutResult]);
+    const newIdx = sessionQIdx + 1;
+    saveSession({
+      current_index: newIdx,
+      answers_map: [...chatHistory, timeoutResult],
+      questions_answered: questionsAnswered + 1,
+    });
+    await saveActiveSession();
+
+    if (newIdx >= SESSION_LENGTH) {
+      setShowSessionEnd(true);
+      clearSession();
+    }
+  };
+
   useEffect(() => {
     if (timer > 0 && timerActive && !showResult) {
       const countdown = setInterval(() => setTimer((t) => t - 1), 1000);
@@ -517,39 +579,7 @@ const QuizInner = () => {
         checkAnswer(finalTranscript, true);
       } else {
         // No answer given - Timeout
-        const timeTaken = 30;
-        setLastGainedScore(0);
-        setLastIsCorrect(false);
-        setIsTimeout(true);
-        setFeedback("Time's up! The correct answer is: " + correctAnswer);
-        setShowResult(true);
-
-        setQuestionsAnswered((prev) => prev + 1);
-        setSessionQCount(prev => prev + 1);
-
-        // Auto-save session after timeout
-        const timeoutResult = { question: currentQuestion, userAnswer: '(Timeout)', correctAnswer, isCorrect: false, score: 0 };
-        const newIdx = sessionQIdx + 1;
-        saveSession({
-          current_index: newIdx,
-          answers_map: [...chatHistory, timeoutResult],
-          questions_answered: questionsAnswered + 1,
-        });
-
-        // Record as failed attempt
-        saveAttempt({
-          question: currentQuestion,
-          userAnswer: "(Timeout - No Answer)",
-          correctAnswer: correctAnswer,
-          isCorrect: false,
-          score: 0,
-          timeTaken
-        });
-
-        if (newIdx >= SESSION_LENGTH) {
-          setShowSessionEnd(true);
-          clearSession();
-        }
+        handleTimeout(sessionQIdx);
       }
     }
   }, [timer, timerActive, showResult]);
@@ -564,21 +594,6 @@ const QuizInner = () => {
       seenQuestionsRef.current = seen;
       localStorage.setItem(key, JSON.stringify(seen));
     }
-  };
-
-  const saveAttempt = async ({ question, userAnswer, correctAnswer, isCorrect, score, timeTaken }) => {
-    try {
-      const token = localStorage.getItem("token");
-      if (!token || !sessionIdRef.current) return;
-      await fetch("/api/inquizzo/attempt", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ moduleId: "inQuizzo", gameType: "voice", sessionId: sessionIdRef.current, question, userAnswer, correctAnswer, isCorrect, score, difficulty: selectedDifficulty, timeTaken }),
-      });
-
-      // Also update active session state
-      await saveActiveSession();
-    } catch { }
   };
 
   const saveActiveSession = async (overrideData = {}) => {
@@ -681,10 +696,10 @@ const QuizInner = () => {
       }
 
       if (currentData?.question) {
-        setCurrentQuestion(currentData.question); setCorrectAnswer(currentData.answer);
+        setCurrentQuestion(currentData.question); setCorrectAnswer(""); setQuestionId(currentData.questionId);
         saveSeenQuestion(currentData.question);
         // Track question for session persistence
-        allQuestionsRef.current = [...allQuestionsRef.current, { question: currentData.question, answer: currentData.answer }];
+        allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
         setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsAnswering(false);
         questionStartTimeRef.current = Date.now();
         // Auto-save session after fetching a new question
@@ -705,6 +720,7 @@ const QuizInner = () => {
         const randomQ = pool[Math.floor(Math.random() * pool.length)];
 
         setError("Connection issue. Using emergency offline question bank.");
+        setQuestionId(null);
         setCurrentQuestion(randomQ.question);
         setCorrectAnswer(randomQ.answer);
 
@@ -714,6 +730,7 @@ const QuizInner = () => {
       } catch (fallbackErr) {
         console.error("Fallback also failed:", fallbackErr);
         setError("Critical Error: Unable to load any questions.");
+        setQuestionId(null);
         setCurrentQuestion("What is the capital of India?");
         setCorrectAnswer("New Delhi");
       }

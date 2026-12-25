@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useTheme } from "next-themes";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,28 +10,57 @@ import { Label } from "@/components/ui/label";
 import { User, Bell, Palette, Moon, Sun, Monitor, ShieldCheck, Mail, Smartphone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { authFetch } from "@/lib/auth-client";
+import { disablePush, enablePush, pushEnabledHere, pushSupport } from "@/lib/push-client";
 
 export default function SettingsModal({ isOpen, onClose }) {
     const { theme, setTheme } = useTheme();
 
-    // Settings State
-    const [settings, setSettings] = useState({
-        emailHints: true,
-        activityEmails: true,
-        marketingEmails: false,
-        pushNotifications: true,
-        dataSharing: false,
-        publicProfile: true,
+    // null until loaded from the account
+    const [settings, setSettings] = useState(null);
+    const [username, setUsername] = useState("");
+    const [savingKey, setSavingKey] = useState(null);
+    const pushProblem = isOpen ? pushSupport() : null;
+
+    useEffect(() => {
+        if (!isOpen) return;
+        authFetch("/api/settings")
+            .then((res) => (res.ok ? res.json() : Promise.reject(new Error())))
+            .then((data) => {
+                setSettings({ ...data.settings, push: data.settings.push && pushEnabledHere() });
+                setUsername(data.username);
+            })
+            .catch(() => toast.error("Your settings could not be loaded."));
+    }, [isOpen]);
+
+    // Each switch is saved at once. It only moves if the change was saved.
+    const handleToggle = async (key) => {
+        const value = !settings[key];
+        setSavingKey(key);
+        try {
+            if (key === "push") {
+                await (value ? enablePush() : disablePush());
+            } else {
+                const res = await authFetch("/api/settings", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ [key]: value }),
+                });
+                if (!res.ok) throw new Error((await res.json()).message);
+            }
+            setSettings((prev) => ({ ...prev, [key]: value }));
+        } catch (error) {
+            toast.error(error.message || "This setting could not be saved.");
+        } finally {
+            setSavingKey(null);
+        }
+    };
+
+    const switchProps = (key) => ({
+        checked: settings?.[key] ?? false,
+        disabled: !settings || savingKey !== null,
+        onCheckedChange: () => handleToggle(key),
     });
-
-    const handleToggle = (key) => {
-        setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
-    };
-
-    const handleSave = () => {
-        toast.success("Settings saved successfully!");
-        onClose();
-    };
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
@@ -129,10 +159,10 @@ export default function SettingsModal({ isOpen, onClose }) {
                                                 <Mail className="w-4 h-4 text-muted-foreground" /> Learning Reminders
                                             </Label>
                                             <p className="text-sm text-muted-foreground dark:text-persona-cream/60">
-                                                Receive daily summaries and module hints.
+                                                Get due reminders and a daily summary by email.
                                             </p>
                                         </div>
-                                        <Switch checked={settings.emailHints} onCheckedChange={() => handleToggle("emailHints")} />
+                                        <Switch {...switchProps("reminderEmails")} aria-label="Learning Reminders" />
                                     </div>
 
                                     <div className="flex items-center justify-between rounded-lg border p-4 dark:border-white/10 bg-background/50 dark:bg-white/5">
@@ -141,10 +171,10 @@ export default function SettingsModal({ isOpen, onClose }) {
                                                 <User className="w-4 h-4 text-muted-foreground" /> Account Activity
                                             </Label>
                                             <p className="text-sm text-muted-foreground dark:text-persona-cream/60">
-                                                Security alerts and profile updates.
+                                                Get an email when your password or profile changes.
                                             </p>
                                         </div>
-                                        <Switch checked={settings.activityEmails} onCheckedChange={() => handleToggle("activityEmails")} />
+                                        <Switch {...switchProps("accountEmails")} aria-label="Account Activity" />
                                     </div>
                                 </div>
                             </div>
@@ -157,10 +187,10 @@ export default function SettingsModal({ isOpen, onClose }) {
                                             <Smartphone className="w-4 h-4 text-muted-foreground" /> Mobile Alerts
                                         </Label>
                                         <p className="text-sm text-muted-foreground dark:text-persona-cream/60">
-                                            Get real-time updates directly on your device.
+                                            {pushProblem || "Get reminders on this device, even when PersonaAI is closed."}
                                         </p>
                                     </div>
-                                    <Switch checked={settings.pushNotifications} onCheckedChange={() => handleToggle("pushNotifications")} />
+                                    <Switch {...switchProps("push")} {...(pushProblem && !settings?.push && { disabled: true })} aria-label="Mobile Alerts" />
                                 </div>
                             </div>
                         </TabsContent>
@@ -174,20 +204,25 @@ export default function SettingsModal({ isOpen, onClose }) {
                                         <div className="space-y-0.5">
                                             <Label className="text-base">Public Profile</Label>
                                             <p className="text-sm text-muted-foreground dark:text-persona-cream/60">
-                                                Allow others to see your learning achievements.
+                                                Anyone with the link can see your name, picture, streak and scores.
                                             </p>
+                                            {settings?.publicProfile && (
+                                                <Link href={`/u/${encodeURIComponent(username)}`} target="_blank" className="text-sm text-primary underline">
+                                                    View your public page
+                                                </Link>
+                                            )}
                                         </div>
-                                        <Switch checked={settings.publicProfile} onCheckedChange={() => handleToggle("publicProfile")} />
+                                        <Switch {...switchProps("publicProfile")} aria-label="Public Profile" />
                                     </div>
 
                                     <div className="flex items-center justify-between rounded-lg border p-4 dark:border-white/10 bg-background/50 dark:bg-white/5">
                                         <div className="space-y-0.5">
                                             <Label className="text-base">Data Sharing (Analytics)</Label>
                                             <p className="text-sm text-muted-foreground dark:text-persona-cream/60">
-                                                Help us improve by sharing anonymous usage data.
+                                                Count which sections you open. Your name and account are not stored.
                                             </p>
                                         </div>
-                                        <Switch checked={settings.dataSharing} onCheckedChange={() => handleToggle("dataSharing")} />
+                                        <Switch {...switchProps("analytics")} aria-label="Data Sharing" />
                                     </div>
                                 </div>
                             </div>
@@ -201,7 +236,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                         Changes are saved automatically.
                     </p>
                     <button
-                        onClick={handleSave}
+                        onClick={onClose}
                         className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-all shadow-md active:scale-95 cursor-pointer"
                     >
                         Done

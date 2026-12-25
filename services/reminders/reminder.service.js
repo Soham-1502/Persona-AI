@@ -1,5 +1,6 @@
 // This is app/services/reminders/reminder.service.js
 
+import { ApiError } from "@/lib/api";
 import Reminder from "@/models/reminder.model";
 
 /**
@@ -95,14 +96,14 @@ export async function updateReminder(reminderId, userId, updateData) {
     });
 
     if (!reminder) {
-      throw new Error("Reminder not found");
+      throw new ApiError(404, "Reminder not found");
     }
 
     if (updateData.date) {
       const newDate = new Date(updateData.date);
       const now = new Date();
 
-      if (newDate > now && reminder.status === "completed") {
+      if (newDate > now && reminder.status === "completed" && updateData.status !== "completed") {
         updateData.status = "pending";
         updateData.completedAt = null;
         console.log(
@@ -135,7 +136,7 @@ export async function completeReminder(reminderId, userId) {
     });
 
     if (!reminder) {
-      throw new Error("Reminder not found");
+      throw new ApiError(404, "Reminder not found");
     }
 
     return await reminder.markAsCompleted();
@@ -159,7 +160,7 @@ export async function deleteReminder(reminderId, userId) {
     });
 
     if (!reminder) {
-      throw new Error("Reminder not found");
+      throw new ApiError(404, "Reminder not found");
     }
 
     return await reminder.softDelete();

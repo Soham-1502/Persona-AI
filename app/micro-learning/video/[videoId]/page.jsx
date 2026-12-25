@@ -1,9 +1,9 @@
 'use client'
 
+import { authFetch } from "@/lib/auth-client";
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useParams, useRouter } from 'next/navigation';
 import DigitalSmartNotesTab from '@/app/components/micro-learning/DigitalSmartNotesTab';
-import { segmentTranscript } from '@/lib/segmenter';
 import { useTheme } from 'next-themes';
 import BackButton from '@/app/components/micro-learning/BackButton';
 import { 
@@ -135,7 +135,7 @@ export default function VideoPlayerPage() {
             console.log("70% reached → Starting transcript generation");
 
             try {
-              const response = await fetch('/api/micro-learning/generate-transcript', {
+              const response = await authFetch('/api/micro-learning/generate-transcript', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ videoId }),
@@ -162,28 +162,24 @@ export default function VideoPlayerPage() {
             setMcqStatus('generating');
             console.log("Transcript ready → Starting MCQ generation");
 
-            const storedTranscript = localStorage.getItem(`transcript_${videoId}`);
-            if (storedTranscript) {
-              try {
-                const segments = segmentTranscript(storedTranscript, 1);
+            // The server builds the quiz from its own copy of the transcript
+            try {
+              const mcqResponse = await authFetch('/api/micro-learning/mcq', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ videoId }),
+              });
 
-                const mcqResponse = await fetch('/api/micro-learning/mcq', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ segments, videoId }),
-                });
-
-                if (mcqResponse.ok) {
-                  setMcqStatus('ready');
-                  console.log("MCQs generated and cached");
-                } else {
-                  console.error("MCQ fail:", mcqResponse.status);
-                  setMcqStatus('error');
-                }
-              } catch (err) {
-                console.error("MCQ generation error:", err);
+              if (mcqResponse.ok) {
+                setMcqStatus('ready');
+                console.log("MCQs generated and cached");
+              } else {
+                console.error("MCQ fail:", mcqResponse.status);
                 setMcqStatus('error');
               }
+            } catch (err) {
+              console.error("MCQ generation error:", err);
+              setMcqStatus('error');
             }
           }
         }

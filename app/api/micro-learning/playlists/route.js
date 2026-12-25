@@ -1,27 +1,17 @@
 // app/api/playlists/route.js
 import { NextResponse } from 'next/server';
+import { ApiError, requireUser, route } from '@/lib/api';
 
-export async function GET(request) {
-  const { searchParams } = new URL(request.url);
-  const idsString = searchParams.get('ids');
+export const GET = route(async (request) => {
+  await requireUser(request, { name: 'youtube', limit: 300 });
 
-  if (!idsString) {
-    return NextResponse.json(
-      { error: 'No playlist IDs provided' },
-      { status: 400 }
-    );
+  const ids = (new URL(request.url).searchParams.get('ids') || '').split(',').map(id => id.trim()).filter(Boolean);
+  if (!ids.length || ids.length > 200 || !ids.every(id => /^[\w-]{10,60}$/.test(id))) {
+    throw new ApiError(400, 'Invalid playlist IDs');
   }
 
-  const ids = idsString.split(',').map(id => id.trim()).filter(id => id !== '');
   const apiKey = process.env.YOUTUBE_API_KEY;
-
-  if (!apiKey) {
-    console.error('YouTube API key missing');
-    return NextResponse.json(
-      { error: 'Server configuration error: API key missing' },
-      { status: 500 }
-    );
-  }
+  if (!apiKey) throw new Error('YOUTUBE_API_KEY is not set');
 
   const results = [];
 
@@ -53,4 +43,4 @@ export async function GET(request) {
 
   // Return clean array of playlist objects
   return NextResponse.json(results);
-}
+});

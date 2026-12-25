@@ -1,95 +1,62 @@
 import { NextResponse } from "next/server";
-import { authenticate } from "@/lib/auth";
-import connectDB from "@/lib/db";
+import { ApiError, readJson, requireUser, route, takeSlot, text } from "@/lib/api";
+import { videoIdField } from "@/lib/micro-learning";
+import User from "@/models/User";
 import UserAttempt from "@/models/UserAttempt";
+import VideoQuiz from "@/models/VideoQuiz";
 
-export async function POST(req) {
-    try {
-        await connectDB();
-        const user = await authenticate(req);
+const DAY = 24 * 60 * 60;
 
-        if (!user) {
-            return NextResponse.json({ message: 'Not authenticated' }, { status: 401 });
-        }
+/** Grades a finished video quiz. `answers` maps question index to the chosen option text. */
+export const POST = route(async (req) => {
+  const user = await requireUser(req, { name: "ml-attempt", limit: 60 });
+  const body = await readJson(req);
+  const videoId = videoIdField(body.videoId);
+  const sessionId = text(body.sessionId, "sessionId", { max: 100 });
+  if (!body.answers || typeof body.answers !== "object") throw new ApiError(400, "answers are required");
+  const timeTaken = Math.min(7200, Math.max(0, Math.round(Number(body.timeTaken)) || 0));
 
-        const {
-            moduleId = "microLearning",
-            gameType = "mcq",
-            sessionId,
-            question,
-            userAnswer,
-            correctAnswer,
-            isCorrect,
-            score = 1,
-            difficulty = "medium",
-            timeTaken = 0,
-        } = await req.json();
+  const quiz = await VideoQuiz.findOne({ videoId }).lean();
+  if (!quiz?.mcqs?.length) {
+    throw new ApiError(404, "This quiz has expired. Please open the video again to get a new one.");
+  }
 
-        // Validate required fields
-        if (!sessionId || !question || userAnswer === undefined || correctAnswer === undefined || isCorrect === undefined) {
-            return NextResponse.json(
-                { message: "Missing required fields: sessionId, question, userAnswer, correctAnswer, isCorrect" },
-                { status: 400 }
-            );
-        }
+  const results = quiz.mcqs.map((q, i) => {
+    const chosen = Object.hasOwn(body.answers, i) ? body.answers[i] : null;
+    const userAnswer = q.options.includes(chosen) ? chosen : null;
+    return { userAnswer, isCorrect: userAnswer === q.answer, answer: q.answer, explanation: q.explanation };
+  });
+  const correctCount = results.filter((r) => r.isCorrect).length;
 
-        console.log("📝 Creating UserAttempt document...");
-        // 1. Save the UserAttempt document
-        const newAttempt = await UserAttempt.create({
-            moduleId,
-            userId: user._id,
-            username: user.username,
-            sessionId,
-            gameType,
-            question,
-            userAnswer,
-            correctAnswer,
-            isCorrect,
-            score,
-            difficulty,
-            timeTaken,
-        });
+  // The answers are revealed below, so a repeated request must not score again
+  if (await takeSlot(`ml-quiz:${user._id}:${sessionId}`, 1, 30 * DAY)) {
+    const scores = results.map((r) => (r.isCorrect ? 10 : r.userAnswer ? 2 : 0));
+    await UserAttempt.insertMany(
+      results.map((r, i) => ({
+        moduleId: "microLearning",
+        gameType: "mcq",
+        userId: user._id,
+        username: user.username,
+        sessionId,
+        question: quiz.mcqs[i].question,
+        userAnswer: r.userAnswer || "Skipped",
+        correctAnswer: r.answer,
+        isCorrect: r.isCorrect,
+        score: scores[i],
+        timeTaken: Math.round(timeTaken / results.length),
+      })),
+    );
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $inc: {
+          "microLearningStats.totalXP": scores.reduce((a, b) => a + b, 0),
+          "microLearningStats.lessonsCompleted": 1,
+        },
+        $set: { "microLearningStats.lastLessonDate": new Date() },
+      },
+    );
+  }
 
-        // 2. Update user gameStats
-        user.gameStats.totalScore += score;
-        user.gameStats.totalQuestions += 1;
-
-        if (isCorrect) {
-            user.gameStats.correctAnswers += 1;
-        }
-
-        // Check if this is a new session for this user to increment gamesPlayed
-        const otherAttemptsInSession = await UserAttempt.countDocuments({
-            sessionId,
-            userId: user._id,
-            _id: { $ne: null } // We just created one, so it's at least 1
-        });
-
-        if (otherAttemptsInSession === 1) {
-            user.gameStats.gamesPlayed += 1;
-        }
-
-        if (user.gameStats.gamesPlayed > 0) {
-            user.gameStats.averageScore = Math.round(
-                user.gameStats.totalScore / user.gameStats.gamesPlayed
-            );
-        }
-
-        user.gameStats.lastGameDate = new Date();
-        await user.save();
-
-        console.log("✅ UserAttempt saved and user stats updated.");
-
-        return NextResponse.json({
-            success: true,
-            xpEarned: score,
-            newTotal: user.gameStats.totalScore,
-        });
-    } catch (error) {
-        console.error("❌ Save micro-learning attempt error:", error);
-        return NextResponse.json(
-            { message: "Failed to save attempt", error: error.message },
-            { status: 500 }
-        );
-    }
-}
+  return NextResponse.json({ success: true, results, correctCount });
+});

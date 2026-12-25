@@ -164,7 +164,7 @@ export default function InsightsCard({ insights, streak, isLoading }) {
             {/* Footer streak */}
             <p className="text-[11px] mt-auto" style={{ color: t.textMuted }}>
                 {currentStreak > 0
-                    ? `🔥 ${currentStreak}-day streak • Updated from your last 7 days`
+                    ? `🔥 ${currentStreak}-day streak • Based on your last 7 days`
                     : 'Updated from your last 7 days of activity'}
             </p>
         </motion.div>

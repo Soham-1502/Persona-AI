@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { User } from "@/models/User";
-import nodemailer from "nodemailer";
 import { randomInt } from "node:crypto";
 import connectDB from "@/lib/db";
+import { mailConfigured, sendMail } from "@/lib/mailer";
 
 // With 5 guesses per code, this allows at most 25 guesses per account per hour
 const MAX_CODES_PER_HOUR = 5;
@@ -40,7 +40,7 @@ export async function POST(req) {
       );
     }
 
-    if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    if (!mailConfigured()) {
       const message = "EMAIL_USER or EMAIL_PASS is not set.";
       console.error(`Forgot password: ${message}`);
       return NextResponse.json(
@@ -78,21 +78,7 @@ export async function POST(req) {
       );
     }
 
-    const transporter = nodemailer.createTransport({
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 10000,
-    });
-
     const mail = {
-      from: `"PersonaAI Support" <${process.env.EMAIL_USER}>`,
       to: user.email,
       subject: `Reset your PersonaAI password: ${otp}`,
       html: `
@@ -132,7 +118,7 @@ export async function POST(req) {
     };
 
     try {
-      await transporter.sendMail(mail);
+      await sendMail(mail);
     } catch (error) {
       console.error("Forgot password: email could not be sent:", error);
       // Do not let failed local attempts use up the hourly limit
