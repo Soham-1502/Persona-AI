@@ -30,17 +30,26 @@ export const aiRequests = [];
 export const logs = [];
 const state = { aiReply: "{}", mailError: null };
 
-/** The text every AI service answers with. null means that all of them fail, and an Error is thrown. */
-export const setAiReply = (reply) => {
-  state.aiReply = reply === null || typeof reply === "string" || reply instanceof Error ? reply : JSON.stringify(reply);
-};
+/**
+ * The text every AI service answers with. null means that all of them fail, and an Error is thrown.
+ * A function is asked for each call: (service, model) => reply. `hang` never answers.
+ */
+export const setAiReply = (reply) => (state.aiReply = reply);
+export const hang = Symbol("no answer");
+/** Every AI call made, as "service model". */
+export const aiCalls = [];
 export const setMailError = (error) => (state.mailError = error);
 
-function askAi(request) {
+async function askAi(request, service, signal, model = request.model) {
   aiRequests.push(JSON.stringify(request));
-  if (state.aiReply instanceof Error) throw state.aiReply;
-  if (state.aiReply === null) throw Object.assign(new Error("AI is down"), { status: 400 });
-  const { aiReply } = state;
+  aiCalls.push(`${service} ${model}`);
+  let aiReply = typeof state.aiReply === "function" ? state.aiReply(service, model) : state.aiReply;
+  if (aiReply === hang) {
+    await new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  }
+  if (aiReply instanceof Error) throw aiReply;
+  if (aiReply === null) throw Object.assign(new Error("AI is down"), { status: 400 });
+  if (typeof aiReply !== "string") aiReply = JSON.stringify(aiReply);
   if (request.stream) {
     return (async function* () {
       yield { choices: [{ delta: { content: aiReply } }] };
@@ -50,22 +59,29 @@ function askAi(request) {
 }
 
 globalThis.standIns = {
-  askAi: async (request) => askAi(request),
+  askAi: (request, options) => askAi(request, "groq", options?.signal),
   sendMail: async (mail) => {
     if (state.mailError) throw new Error(state.mailError);
     mails.push(mail);
   },
 };
-// OpenAI uses fetch. Anything else that tries to leave the computer fails.
+// OpenAI and Gemini use fetch. Anything else that tries to leave the computer fails.
 export const fetchReplies = new Map();
 globalThis.fetch = async (url, init) => {
   const address = String(url?.url ?? url);
+  const failed = (error) => {
+    if (init.signal?.aborted) throw error;
+    return Response.json({ error: { message: error.message } }, { status: error.status ?? 400 });
+  };
   if (address.includes("api.openai.com")) {
-    try {
-      return Response.json(askAi(JSON.parse(init.body)));
-    } catch {
-      return Response.json({ error: { message: "AI is down" } }, { status: 400 });
-    }
+    return askAi(JSON.parse(init.body), "openai", init.signal).then((reply) => Response.json(reply), failed);
+  }
+  if (address.includes("generativelanguage.googleapis.com")) {
+    const model = address.match(/models\/([^:]+):/)[1];
+    return askAi(JSON.parse(init.body), "gemini", init.signal, model).then(
+      ({ text }) => Response.json({ candidates: [{ content: { role: "model", parts: [{ text }] } }] }),
+      failed,
+    );
   }
   for (const [part, reply] of fetchReplies) if (address.includes(part)) return reply(init);
   throw new Error(`Unexpected request to ${address}`);

@@ -4,6 +4,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import FallbackQuestion from "../models/FallbackQuestion.js";
+import { GEMINI_MODELS } from "../lib/ai-models.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,14 +24,14 @@ if (!MONGO_URI || GEMINI_API_KEYS.length === 0) {
 // Global state for keys
 let currentKeyIndex = 0;
 let genAI = new GoogleGenerativeAI(GEMINI_API_KEYS[currentKeyIndex]);
-let model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+let model = genAI.getGenerativeModel({ model: GEMINI_MODELS[0] });
 
 function switchToNextKey() {
     currentKeyIndex++;
     if (currentKeyIndex < GEMINI_API_KEYS.length) {
         console.log(`🔄 Switching to Gemini API Key #${currentKeyIndex + 1}...`);
         genAI = new GoogleGenerativeAI(GEMINI_API_KEYS[currentKeyIndex]);
-        model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+        model = genAI.getGenerativeModel({ model: GEMINI_MODELS[0] });
         return true;
     }
     return false;

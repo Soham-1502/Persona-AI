@@ -40,6 +40,7 @@ Then open http://localhost:3000.
 |---|---|
 | `npm run dev` | Starts the site for development |
 | `npm test` | Runs the automated tests |
+| `npm run check:ai` | Asks every AI model one short question, using the keys in `.env.local` |
 | `npm run build` | Makes the production version |
 | `npm start` | Runs the production version |
 | `npm run lint` | Checks the code style |

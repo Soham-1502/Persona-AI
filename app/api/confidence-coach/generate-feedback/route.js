@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { ApiError, readJson, requireUser, route, text, longText } from '@/lib/api';
 import { PACE_GUIDE } from '@/lib/speech-metrics';
 import { withGroqFallback } from '@/lib/groq-keys';
+import { GROQ_MODELS, GROQ_THINKING } from '@/lib/ai-models';
 import { ConfidenceCoachSession } from '@/models/ConfidenceCoachSession';
 
 export const POST = route(async (req) => {
@@ -81,12 +82,14 @@ export const POST = route(async (req) => {
                     }
                 `;
 
-        const chatCompletion = await withGroqFallback((groqClient) =>
+        const chatCompletion = await withGroqFallback((groqClient, model) =>
             groqClient.chat.completions.create({
                 messages: [{ role: 'user', content: prompt }],
-                model: 'llama-3.3-70b-versatile',
+                model,
+                ...GROQ_THINKING,
                 response_format: { type: 'json_object' }
-            })
+            }),
+            { models: GROQ_MODELS }
         );
 
         const rawContent = chatCompletion.choices[0].message.content;

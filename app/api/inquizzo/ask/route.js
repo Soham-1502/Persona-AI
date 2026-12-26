@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { withGeminiFallback } from "@/lib/gemini-keys";
 import { readJson, requireUser, route, text } from "@/lib/api";
 import { runGroqAction } from "@/lib/ai-handler";
+import { GROQ_THINKING, OPENAI_MODEL } from "@/lib/ai-models";
 import { bankQuestion } from "@/lib/question-bank";
 import FallbackQuestion from "@/models/FallbackQuestion";
 import QuizQuestion from "@/models/QuizQuestion";
@@ -90,36 +91,25 @@ ${avoidClause}`;
           messages: [{ role: "user", content: prompt }],
           model: model,
           temperature: 0.7,
+          ...GROQ_THINKING,
         })
       );
       const content = completion.choices[0]?.message?.content;
       if (!content) throw new Error("Groq returned empty content");
-      return { content, source: "Groq (llama)" };
+      return { content, source: "Groq" };
     })();
     aiPromises.push(groqPromise);
 
-    // 2. OpenAI Promise (gpt-4o / gpt-3.5-turbo backup)
+    // 2. OpenAI Promise
     const openAIPromise = (async () => {
-      try {
-        const completion = await openai.chat.completions.create({
-          messages: [{ role: "user", content: prompt }],
-          model: "gpt-4o",
-          temperature: 0.7,
-          response_format: { type: "json_object" },
-        });
-        const content = completion.choices[0]?.message?.content;
-        if (!content) throw new Error("empty");
-        return { content, source: "OpenAI (gpt-4o)" };
-      } catch (err) {
-        const completion = await openai.chat.completions.create({
-          messages: [{ role: "user", content: prompt }],
-          model: "gpt-3.5-turbo",
-          temperature: 0.7,
-        });
-        const content = completion.choices[0]?.message?.content;
-        if (!content) throw new Error("OpenAI returned empty content");
-        return { content, source: "OpenAI (gpt-3.5-turbo)" };
-      }
+      const completion = await openai.chat.completions.create({
+        messages: [{ role: "user", content: prompt }],
+        model: OPENAI_MODEL,
+        response_format: { type: "json_object" },
+      });
+      const content = completion.choices[0]?.message?.content;
+      if (!content) throw new Error("OpenAI returned empty content");
+      return { content, source: "OpenAI" };
     })();
     aiPromises.push(openAIPromise);
 
@@ -137,6 +127,7 @@ ${avoidClause}`;
             messages: [{ role: "user", content: prompt }],
             model: modelName,
             temperature: 0.7,
+            ...GROQ_THINKING,
           });
           const content = completion.choices[0]?.message?.content;
           if (!content) throw new Error("Groq fallback empty");

@@ -1,5 +1,6 @@
 import { Groq } from 'groq-sdk';
 import { getGroqChain, isKeyRateLimited, markKeyRateLimited } from "@/lib/ai-handler";
+import { GROQ_MODELS, GROQ_THINKING, isModelGone } from "@/lib/ai-models";
 import { ApiError, readJson, requireUser, route } from "@/lib/api";
 import { mentorTone } from "@/lib/personalize";
 import { safeError } from "@/lib/safe-error";
@@ -58,7 +59,7 @@ ${mentorTone(user.preferences?.style)}`
         ];
 
         const keys = getGroqChain();
-        const models = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+        const models = GROQ_MODELS;
         let chatCompletion = null;
 
         for (let m = 0; m < models.length; m++) {
@@ -79,7 +80,8 @@ ${mentorTone(user.preferences?.style)}`
                         messages: groqMessages,
                         model: model,
                         temperature: 0.7,
-                        max_completion_tokens: 1024,
+                        max_completion_tokens: 2048, // the thinking counts too
+                        ...GROQ_THINKING,
                         top_p: 1,
                         stream: true,
                         stop: null
@@ -99,8 +101,8 @@ ${mentorTone(user.preferences?.style)}`
                         console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] Auth Error -> Skipping key...`);
                         markKeyRateLimited(key, model, "try again in 24h");
                         continue;
-                    } else if (status === 400 && message.toLowerCase().includes("decommissioned")) {
-                        console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] decommissioned -> Trying NEXT MODEL...`);
+                    } else if (isModelGone(error)) {
+                        console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] model is gone -> Trying NEXT MODEL...`);
                         break;
                     } else {
                         console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] unknown error: ${safeError(error)}`);

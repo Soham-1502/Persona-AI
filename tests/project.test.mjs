@@ -38,3 +38,8 @@ test("the question bank is only used on the server", () => {
     assert.ok(!read(file).includes("question-bank"), `${file} would show the answers in the browser`);
   }
 });
+
+test("no model that its maker shut down is still named", () => {
+  const old = /llama-3|gemini-[12]\.|gpt-3\.5|gpt-4/;
+  for (const file of sources.filter((name) => /^(app|lib)\//.test(name))) assert.doesNotMatch(read(file), old, file);
+});

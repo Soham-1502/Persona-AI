@@ -4,6 +4,7 @@ import { withGeminiFallback } from "@/lib/gemini-keys";
 import { ApiError, idField, readJson, requireUser, route, text } from "@/lib/api";
 import stringSimilarity from "string-similarity";
 import { runGroqAction } from "@/lib/ai-handler";
+import { GROQ_THINKING, OPENAI_MODEL } from "@/lib/ai-models";
 import { recordQuizAttempt } from "@/lib/scoring";
 import QuizQuestion from "@/models/QuizQuestion";
 import { safeError } from "@/lib/safe-error";
@@ -93,6 +94,7 @@ Respond ONLY in JSON with the following structure:
           messages: [{ role: "user", content: prompt }],
           model: model,
           temperature: 0.3,
+          ...GROQ_THINKING,
         })
       );
       const content = completion.choices[0]?.message?.content;
@@ -103,26 +105,14 @@ Respond ONLY in JSON with the following structure:
 
     // 2. OpenAI Promise
     const openAIPromise = (async () => {
-      try {
-        const completion = await openai.chat.completions.create({
-          messages: [{ role: "user", content: prompt }],
-          model: "gpt-4o",
-          temperature: 0.3,
-          response_format: { type: "json_object" },
-        });
-        const content = completion.choices[0]?.message?.content;
-        if (!content) throw new Error("OpenAI empty");
-        return content;
-      } catch (err) {
-        const completion = await openai.chat.completions.create({
-          messages: [{ role: "user", content: prompt }],
-          model: "gpt-3.5-turbo",
-          temperature: 0.3,
-        });
-        const content = completion.choices[0]?.message?.content;
-        if (!content) throw new Error("OpenAI backup empty");
-        return content;
-      }
+      const completion = await openai.chat.completions.create({
+        messages: [{ role: "user", content: prompt }],
+        model: OPENAI_MODEL,
+        response_format: { type: "json_object" },
+      });
+      const content = completion.choices[0]?.message?.content;
+      if (!content) throw new Error("OpenAI returned empty content");
+      return content;
     })();
     aiPromises.push(openAIPromise);
 
@@ -140,6 +130,7 @@ Respond ONLY in JSON with the following structure:
             messages: [{ role: "user", content: prompt }],
             model: modelName,
             temperature: 0.3,
+            ...GROQ_THINKING,
           });
           return completion.choices[0]?.message?.content || "";
         }

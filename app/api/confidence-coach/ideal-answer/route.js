@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { readJson, requireUser, route, text, longText } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
+import { GROQ_MODELS, GROQ_THINKING } from '@/lib/ai-models';
 import { ConfidenceCoachSession } from '@/models/ConfidenceCoachSession';
 
 export const POST = route(async (req) => {
@@ -43,12 +44,14 @@ Return STRICT JSON in this format:
 }
         `;
 
-        const chatCompletion = await withGroqFallback((groqClient) =>
+        const chatCompletion = await withGroqFallback((groqClient, model) =>
             groqClient.chat.completions.create({
                 messages: [{ role: 'user', content: prompt }],
-                model: 'llama-3.3-70b-versatile',
+                model,
+                ...GROQ_THINKING,
                 response_format: { type: 'json_object' }
-            })
+            }),
+            { models: GROQ_MODELS }
         );
 
         const content = JSON.parse(chatCompletion.choices[0].message.content);
