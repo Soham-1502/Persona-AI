@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser, route } from "@/lib/api";
 import { authenticateAndRead } from "@/lib/auth";
 import { deleteAllNotifications, getUserNotifications, markAllAsRead } from "@/lib/notifications";
+import { safeError } from "@/lib/safe-error";
 import { hasDueReminders, runReminderJob } from "@/services/reminders/ReminderRunner";
 
 // Get user notifications. The page header asks every few seconds, so due reminders are delivered here.
@@ -15,7 +16,7 @@ export const GET = route(async (req) => {
   try {
     await runReminderJob({ userId: user._id });
   } catch (error) {
-    console.error("Due reminders could not be delivered:", error);
+    console.error("Due reminders could not be delivered:", safeError(error));
   }
   return NextResponse.json({ success: true, data: await getUserNotifications(user._id, unreadOnly) });
 });

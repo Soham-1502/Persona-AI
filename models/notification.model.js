@@ -40,5 +40,8 @@ const NotificationSchema = new mongoose.Schema(
   }
 );
 
+// The list: one user's newest first
+NotificationSchema.index({ userId: 1, createdAt: -1 });
+
 const UserDB = mongoose.connection.useDb("User");
 export default UserDB.models.Notification || UserDB.model("Notification", NotificationSchema);

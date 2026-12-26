@@ -17,9 +17,10 @@ import {
 import { cn } from "@/lib/utils";
 import { Bell, Sun, Moon, MonitorCog, X } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { authFetch, isAuthenticated, clearAuth } from "@/lib/auth-client";
-import { playBell } from "@/lib/bell";
+import { playBell, showPopup, whatIsNew } from "@/lib/bell";
+import { pushEnabledHere } from "@/lib/push-client";
 import { toast } from 'sonner';
 
 export function DateFilter({ value, onValueChange }) {
@@ -42,20 +43,41 @@ export function DateFilter({ value, onValueChange }) {
     )
 }
 
+// The time of the newest notification this browser has rung for, shared by all its tabs
+const ANNOUNCED = "announcedNotification";
+
+function announce(notifications) {
+    try {
+        const stored = localStorage.getItem(ANNOUNCED);
+        const { latest, newest } = whatIsNew(notifications, stored === null ? null : Number(stored));
+        localStorage.setItem(ANNOUNCED, String(newest));
+        if (!latest) return;
+        playBell();
+        // With push on, the server's push already shows it
+        if (!pushEnabledHere()) showPopup(latest);
+    } catch (error) {
+        console.warn("The new notification could not be announced:", error.name);
+    }
+}
+
 export function Notifications() {
     const { resolvedTheme } = useTheme();
     const isLight = resolvedTheme === 'light';
     const [notifications, setNotifications] = useState([]);
     const [unreadCount, setUnreadCount] = useState(0);
     const [loading, setLoading] = useState(true); // only for the first time
-    const lastNotificationCount = useRef(0);
+    const [canAsk, setCanAsk] = useState(false); // pop-ups neither allowed nor refused yet
 
-    // Request notification permission
-    useEffect(() => {
-        if ('Notification' in window && Notification.permission === 'default') {
-            Notification.requestPermission();
+    // Looked up each time the menu opens, because Settings can change it too
+    const checkPermission = () => setCanAsk(typeof Notification !== "undefined" && Notification.permission === "default");
+
+    const allowPopups = async () => {
+        try {
+            await Notification.requestPermission();
+        } finally {
+            checkPermission();
         }
-    }, []);
+    };
 
     const fetchNotifications = async () => {
         if (!isAuthenticated()) {
@@ -72,25 +94,9 @@ export function Notifications() {
                 const newNotifications = result.data || [];
                 const newUnreadCount = newNotifications.filter((n) => !n.read).length;
 
-                // New notification detected
-                if (newUnreadCount > lastNotificationCount.current) {
-                    const latest = newNotifications.find(n => !n.read);
-
-                    // Play sound
-                    playBell();
-
-                    // Browser notification
-                    if (Notification.permission === 'granted' && latest && !localStorage.getItem('pushEnabled')) {
-                        new Notification(latest.title, {
-                            body: latest.message,
-                            icon: '/favicon.ico',
-                        });
-                    }
-                }
-
-                lastNotificationCount.current = newUnreadCount;
                 setNotifications(newNotifications);
                 setUnreadCount(newUnreadCount);
+                announce(newNotifications);
             }
         } catch (error) {
             console.error("Error fetching notifications:", error);
@@ -161,7 +167,7 @@ export function Notifications() {
             "h-10 w-10 border-0 border-ring flex items-center justify-center rounded-lg transition-all duration-100 ease-in-out cursor-pointer relative",
             "hover:border-ring hover:border-2"
         )}>
-            <DropdownMenu modal={false}>
+            <DropdownMenu modal={false} onOpenChange={(open) => open && checkPermission()}>
                 <DropdownMenuTrigger asChild className="cursor-pointer">
                     <button className="relative focus:outline-none focus-visible:ring-0">
                         <Bell />
@@ -202,6 +208,15 @@ export function Notifications() {
                             )}
                         </div>
                     </div>
+
+                    {canAsk && (
+                        <button
+                            onClick={allowPopups}
+                            className="shrink-0 px-4 py-2 text-left text-xs font-semibold text-primary border-b border-black/5 dark:border-white/5 hover:bg-primary/5"
+                        >
+                            Show alerts on this device
+                        </button>
+                    )}
 
                     {/* Notifications List — scrolls independently */}
                     <div className="overflow-y-auto flex-1">
