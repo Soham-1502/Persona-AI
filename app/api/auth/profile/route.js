@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import User from "@/models/User";
 import { ApiError, readJson, requireUser, route, text } from "@/lib/api";
 import { sendAccountAlert } from "@/lib/mailer";
+import { MAX_UPLOAD, deletePhoto, newPublicId, photoAddress, readDataUrl, savePhoto } from "@/lib/profile-photos";
 
 const profileOf = (user) => ({
     firstName: user.firstName,
@@ -39,14 +40,26 @@ export const PUT = route(async (req) => {
         }
     }
 
-    if (body.picture !== undefined) {
+    // What happens to the stored photo once the user is saved: a new one, or none
+    let upload = null;
+    let removePhoto = false;
+    // Sending back the current picture changes nothing
+    if (body.picture !== undefined && body.picture !== user.picture) {
         const picture = text(body.picture, "Picture", { max: 7 * 1024 * 1024, required: false });
-        if (picture && !/^(https:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/.test(picture)) {
+        if (picture.startsWith("data:")) {
+            const image = readDataUrl(picture);
+            if (!image) throw new ApiError(400, "Invalid picture");
+            if (image.data.length > MAX_UPLOAD) throw new ApiError(400, "The picture is too large");
+            upload = { publicId: newPublicId(), image };
+            user.picture = photoAddress(upload.publicId);
+        } else if (!picture || picture.startsWith("https://")) {
+            removePhoto = true;
+            user.picture = picture;
+        } else {
             throw new ApiError(400, "Invalid picture");
         }
-        user.picture = picture;
     }
-    Object.assign(user.profile, { firstName: user.firstName, lastName: user.lastName, avatar: user.picture });
+    Object.assign(user.profile, { firstName: user.firstName, lastName: user.lastName, avatar: undefined });
 
     try {
         await user.save();
@@ -54,6 +67,9 @@ export const PUT = route(async (req) => {
         if (error.code === 11000) throw new ApiError(409, "Username already taken");
         throw error;
     }
+    // Only now, so that a failed save leaves the old photo where it is
+    if (upload) await savePhoto(user._id, upload.publicId, upload.image);
+    if (removePhoto) await deletePhoto(user._id);
 
     const changed = Object.keys(before).filter((key) => before[key] !== user[key]);
     if (changed.length) {

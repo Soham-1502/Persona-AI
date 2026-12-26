@@ -8,6 +8,7 @@ import Claim from "@/models/Claim";
 import { ConfidenceCoachSession } from "@/models/ConfidenceCoachSession";
 import Feedback from "@/models/Feedback";
 import Notification from "@/models/notification.model";
+import ProfilePhoto from "@/models/ProfilePhoto";
 import QuizQuestion from "@/models/QuizQuestion";
 import RateLimit from "@/models/RateLimit";
 import Reminder from "@/models/reminder.model";
@@ -18,7 +19,7 @@ import VideoNote from "@/models/VideoNote";
 // Every collection with a userId. Add new ones here, so deleting an account stays complete.
 const OWNED = [
   ActiveQuizSession, ChatSession, ConfidenceCoachSession, Feedback, Notification,
-  QuizQuestion, Reminder, UserAttempt, VideoNote,
+  ProfilePhoto, QuizQuestion, Reminder, UserAttempt, VideoNote,
 ];
 
 // Deletes the account and everything that belongs to it, for good

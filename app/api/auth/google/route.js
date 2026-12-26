@@ -5,6 +5,7 @@ import connectDB from '@/lib/db';
 import { route } from '@/lib/api';
 import { startSession } from '@/lib/auth';
 import { safeError } from '@/lib/safe-error';
+import { deletePhoto } from '@/lib/profile-photos';
 
 // Returns the profile Google vouches for, or null if the token is not valid for this app.
 // The profile is never taken from the request body.
@@ -80,9 +81,11 @@ export const POST = route(async (req) => {
         }
         user.googleId = profile.googleId;
         user.picture = profile.picture;
+        user.profile.avatar = undefined;
         user.fromGoogle = true;
         user.isVerified = true;
         await user.save();
+        await deletePhoto(user._id); // the Google picture takes the place of an uploaded one
       }
     } else {
       // Create new Google user

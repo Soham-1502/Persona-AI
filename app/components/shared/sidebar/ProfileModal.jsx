@@ -7,6 +7,24 @@ import { toast } from "sonner";
 import { useState, useEffect } from "react";
 import { authFetch } from "@/lib/auth-client";
 
+const PHOTO_SIZE = 256;
+
+// The middle square of the picture, small, as a JPEG. Drawing it anew also leaves out where a
+// photo was taken. Fails if the browser can't read the file.
+async function smallPhoto(file) {
+    const image = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const side = Math.min(image.width, image.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = PHOTO_SIZE;
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff"; // a JPEG has no transparency
+    context.fillRect(0, 0, PHOTO_SIZE, PHOTO_SIZE);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+    image.close();
+    return canvas.toDataURL("image/jpeg", 0.85);
+}
+
 export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
     const [isSavingProfile, setIsSavingProfile] = useState(false);
     const [profileForm, setProfileForm] = useState({
@@ -15,6 +33,9 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
         username: "",
         picture: "",
     });
+    const [savedPicture, setSavedPicture] = useState("");
+    // An uploaded photo, not an address the user typed
+    const isUploaded = /^(data:image|\/api\/photos\/)/.test(profileForm.picture);
 
     // Keep local state in sync with localStorage data when modal opens
     useEffect(() => {
@@ -34,6 +55,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                 username: userData.username || "",
                 picture: userData.picture || "",
             });
+            setSavedPicture(userData.picture || "");
         }
     }, [isOpen]);
 
@@ -46,18 +68,20 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
         return name.substring(0, 2).toUpperCase();
     };
 
-    const handleImageUpload = (e) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error("Image must be less than 5MB");
-                return;
-            }
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setProfileForm((f) => ({ ...f, picture: reader.result }));
-            };
-            reader.readAsDataURL(file);
+    const handleImageUpload = async (e) => {
+        const input = e.target;
+        const file = input.files?.[0];
+        input.value = ""; // so that choosing the same file again is noticed
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+            toast.error("Image must be less than 5MB");
+            return;
+        }
+        try {
+            const picture = await smallPhoto(file);
+            setProfileForm((f) => ({ ...f, picture }));
+        } catch {
+            toast.error("This picture can't be read. Please choose a JPEG or PNG.");
         }
     };
 
@@ -73,7 +97,8 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                     firstName: profileForm.firstName,
                     lastName: profileForm.lastName,
                     username: profileForm.username,
-                    picture: profileForm.picture,
+                    // Only when changed, so a photo changed on another device stays
+                    picture: profileForm.picture === savedPicture ? undefined : profileForm.picture,
                 }),
             });
 
@@ -157,19 +182,19 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                             </div>
                             <input
                                 type="text"
-                                placeholder={profileForm.picture?.startsWith('data:image') ? "Local image attached..." : "https://example.com/avatar.jpg"}
-                                value={profileForm.picture?.startsWith('data:image') ? "" : profileForm.picture}
+                                placeholder={isUploaded ? "Uploaded photo" : "https://example.com/avatar.jpg"}
+                                value={isUploaded ? "" : profileForm.picture}
                                 onChange={(e) => setProfileForm((f) => ({ ...f, picture: e.target.value }))}
-                                disabled={profileForm.picture?.startsWith('data:image')}
+                                disabled={isUploaded}
                                 className="mt-1.5 w-full text-sm px-3 py-2 rounded-lg border border-border dark:border-white/10 bg-background/50 dark:bg-white/5 dark:text-persona-cream placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 disabled:opacity-50 disabled:cursor-not-allowed"
                             />
-                            {profileForm.picture?.startsWith('data:image') && (
+                            {isUploaded && (
                                 <button
                                     type="button"
                                     onClick={() => setProfileForm(f => ({ ...f, picture: "" }))}
                                     className="mt-1.5 text-xs text-red-500 hover:text-red-700 transition-colors cursor-pointer font-medium"
                                 >
-                                    Remove local image
+                                    Remove photo
                                 </button>
                             )}
                         </div>

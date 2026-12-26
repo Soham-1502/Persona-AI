@@ -39,7 +39,7 @@ export default async function PublicProfilePage({ params }) {
     <div className="w-full max-w-2xl mx-auto px-4 py-16">
       <div className="flex items-center gap-4">
         {user.picture && (
-          // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures are data URLs
+          // eslint-disable-next-line @next/next/no-img-element -- served by our own route, or elsewhere
           <img src={user.picture} alt="" referrerPolicy="no-referrer" className="size-20 rounded-full object-cover" />
         )}
         <div>

@@ -110,7 +110,7 @@ const userSchema = new mongoose.Schema({
   profile: {
     firstName: String,
     lastName: String,
-    avatar: String,
+    avatar: String, // no longer written; here so that old copies can be cleared
     bio: String,
   },
 
@@ -230,14 +230,6 @@ userSchema.methods.getUserRank = async function () {
     "gameStats.totalScore": { $gt: this.gameStats.totalScore },
   });
   return usersWithHigherScores + 1;
-};
-
-// ✅ Static method to get leaderboard
-userSchema.statics.getLeaderboard = async function (limit = 10) {
-  return this.find({ "gameStats.gamesPlayed": { $gt: 0 } })
-    .select("username firstName lastName gameStats profile.avatar")
-    .sort({ "gameStats.totalScore": -1 })
-    .limit(limit);
 };
 
 // Logs out every device, and stops push messages to them. Call save() afterwards.
