@@ -14,11 +14,23 @@ const buildPrevDateFilter = (start, end) => ({
     timestamp: { $gte: start, $lt: end }
 });
 
-const score = (sessions) => {
+const score = (answers) => {
     // Mentor chats have no right or wrong answers, so they are left out
-    const scored = sessions.filter((s) => s.module !== 'socialMentor');
+    const scored = answers.filter((s) => s.module !== 'socialMentor');
     if (!scored.length) return null;
     return Math.round((scored.filter((s) => s.isCorrect).length / scored.length) * 100);
+};
+
+// One row per session, dated by its last activity in the period
+const toSessions = (answers) => {
+    const sessions = new Map();
+    for (const { module, sessionId, timestamp } of answers) {
+        const key = `${module}:${sessionId}`;
+        if (!sessions.has(key) || sessions.get(key).timestamp < timestamp) {
+            sessions.set(key, { sessionId, module, timestamp, date: dayOf(timestamp) });
+        }
+    }
+    return [...sessions.values()];
 };
 
 export const GET = route(async (request) => {
@@ -125,68 +137,49 @@ export const GET = route(async (request) => {
 
         const mapAttempt = (a) => ({
             ...a,
-            date: dayOf(a.timestamp),
-            module: a.moduleId || 'inQuizzo',
-            isVoiceQuiz: a.gameType === 'voice'
+            module: a.moduleId || 'inQuizzo'
         });
 
         const mapChatSession = (c) => ({
-            _id: c._id,
             timestamp: c.lastUsed,
-            date: dayOf(c.lastUsed),
             module: 'socialMentor',
-            sessionId: c.sessionId,
-            isCorrect: false, // Not applicable for mentors
-            isVoiceQuiz: false
+            sessionId: c.sessionId
         });
 
         const mapCoachSession = (s) => ({
-            _id: s._id,
             timestamp: s.completedAt,
-            date: dayOf(s.completedAt),
             module: 'confidenceCoach',
-            sessionId: s.sessionId || s._id,
-            isCorrect: s.score >= 5 ? true : false, // For baseline metric mapping
-            isVoiceQuiz: true
+            sessionId: s.sessionId || String(s._id),
+            isCorrect: s.score >= 5 // For baseline metric mapping
         });
 
-        const currentSessions = [
+        // Every answer, which the score needs
+        const currentAnswers = [
             ...currentAttemptsRaw.map(mapAttempt),
-            ...(currentMentorSessionsRaw || []).map(mapChatSession),
-            ...(confidenceCoachSessionsRaw || []).map(mapCoachSession)
+            ...currentMentorSessionsRaw.map(mapChatSession),
+            ...confidenceCoachSessionsRaw.map(mapCoachSession)
         ];
-
-        const previousSessions = [
+        const previousAnswers = [
             ...previousAttemptsRaw.map(mapAttempt),
-            ...(previousMentorSessionsRaw || []).map(mapChatSession),
+            ...previousMentorSessionsRaw.map(mapChatSession),
             ...previousCoachSessionsRaw.map(mapCoachSession)
         ];
 
-        // --- Compatibility Mapping ---
-        const currentUniqueSessionIds = new Set([
-            ...currentAttemptsRaw.map(s => s.sessionId),
-            ...(currentMentorSessionsRaw || []).map(s => s.sessionId),
-            ...confidenceCoachSessionsRaw.map(s => s.sessionId)
-        ].filter(Boolean));
+        const currentSessions = toSessions(currentAnswers);
+        const previousSessions = toSessions(previousAnswers);
+        const totalSessions = currentSessions.length;
+        const prevTotalSessions = previousSessions.length;
 
-        const previousUniqueSessionIds = new Set([
-            ...previousAttemptsRaw.map(s => s.sessionId),
-            ...(previousMentorSessionsRaw || []).map(s => s.sessionId),
-            ...previousCoachSessionsRaw.map(s => s.sessionId)
-        ].filter(Boolean));
-
-        const totalSessions = currentUniqueSessionIds.size;
-        const prevTotalSessions = previousUniqueSessionIds.size;
-
-        const voiceQuizCount = currentSessions.filter(s => s.isVoiceQuiz && s.module === 'inQuizzo').length;
-        const prevVoiceQuizCount = previousSessions.filter(s => s.isVoiceQuiz && s.module === 'inQuizzo').length;
+        const quizzes = (sessions) => sessions.filter((s) => s.module === 'inQuizzo').length;
+        const voiceQuizCount = quizzes(currentSessions);
+        const prevVoiceQuizCount = quizzes(previousSessions);
 
         const aggResult = aggregatedData[0] || {};
         const currentStreak = streak.current;
 
         // null means there is nothing to score yet
-        const confidenceScore = score(currentSessions);
-        const prevConfidenceScore = score(previousSessions);
+        const confidenceScore = score(currentAnswers);
+        const prevConfidenceScore = score(previousAnswers);
 
         const rangeData = statsAgg[0] || { count: 0, correct: 0, totalScore: 0, totalSessions: 0 };
         const rangeCount = rangeData.count;
@@ -225,7 +218,6 @@ export const GET = route(async (request) => {
         return NextResponse.json({
             success: true,
             currentSessions,
-            previousSessions,
             voiceQuizCount,
             prevVoiceQuizCount,
             currentStreak,
@@ -260,8 +252,8 @@ export const GET = route(async (request) => {
                 confidenceCoachSessions: user.confidenceCoachStats?.sessionsCompleted || 0,
                 // Display labels for the UI
                 accuracyLabel: `${accuracyProgress}%`,
-                questionsLabel: `${questionsProgress}%`,
-                scoreLabel: `${scoreProgress}%`,
+                questionsLabel: `${rangeCount}`,
+                scoreLabel: `${rangeScore}`,
                 socialMentorSessionsLabel: `${smCount} Sessions`,
                 confidenceCoachScoreLabel: `${user.confidenceCoachStats?.averageScore || 0}/10 Avg`,
                 confidenceCoachSessionsLabel: `${user.confidenceCoachStats?.sessionsCompleted || 0} Sessions`,

@@ -136,3 +136,29 @@ test("a deleted chat leaves the counts, chart and insights, but not the streak",
   assert.equal((await insightCounts(user)).socialMentor, 1);
   assert.equal(data.currentStreak, 2);
 });
+
+test("quizzes and sessions are counted, not answers", async () => {
+  const user = await newUser();
+  await answer(user, 0, { sessionId: "one" });
+  await answer(user, 1000, { sessionId: "one" });
+  await answer(user, 2000, { sessionId: "one", isCorrect: false });
+  await answer(user, -DAY, { sessionId: "two" });
+  await answer(user, 3000, { sessionId: "two" }); // continued today
+  await answer(user, 4000, { sessionId: "lesson", moduleId: "microLearning" });
+  await answer(user, -8 * DAY, { sessionId: "old" });
+  await answer(user, -8 * DAY, { sessionId: "old" });
+  await chat(user, "sessions-chat", 0);
+
+  const data = await liveFor(user, "last7");
+  assert.equal(data.voiceQuizCount, 2);
+  assert.equal(data.prevVoiceQuizCount, 1);
+  assert.equal(data.totalSessions, 4);
+  assert.equal(data.prevTotalSessions, 1);
+  assert.equal(data.currentSessions.length, data.totalSessions);
+  assert.equal(data.currentSessions.find((s) => s.sessionId === "two").date, dayOf(Date.now()));
+  assert.equal(data.confidenceScore, 83); // 5 of 6 answers
+  assert.equal("previousSessions" in data, false);
+  assert.equal(data.moduleProgress.questionsLabel, "5");
+  assert.equal(data.moduleProgress.scoreLabel, "50");
+  assert.equal(data.moduleProgress.questionsProgress, 5);
+});

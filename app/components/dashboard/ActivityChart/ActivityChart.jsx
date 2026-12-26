@@ -23,6 +23,8 @@ const chartConfig = {
   inQuizzo: { label: "InQuizzo", color: "var(--chart-4)" },
 };
 
+const periodText = { today: "from today", last7: "from the last 7 days", last30: "from the last 30 days" };
+
 export const ActivityChart = React.memo(function ActivityChart({ data, selectedDate, isLoading = false }) {
   const [activeChart, setActiveChart] = React.useState("confidenceCoach");
 
@@ -38,11 +40,12 @@ export const ActivityChart = React.memo(function ActivityChart({ data, selectedD
 
   const tickFormatter = React.useCallback((value) => {
     const date = new Date(value);
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    // The dates are plain days (YYYY-MM-DD), read as UTC so they don't move by one
+    return date.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
   }, []);
 
   const tooltipLabelFormatter = React.useCallback((value) => {
-    return new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return new Date(value).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
   }, []);
 
   const { resolvedTheme } = useTheme();
@@ -130,7 +133,7 @@ export const ActivityChart = React.memo(function ActivityChart({ data, selectedD
         <div className="flex flex-col sm:flex-row" style={{ borderBottom: `1px solid ${t.tabBorder}` }}>
           <div className="flex flex-col justify-center gap-1 px-6 py-4">
             <span className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: t.textMuted }}>Activity Chart</span>
-            <p className="text-[11px]" style={{ color: t.textMuted + 'aa' }}>{`Showing total sessions from the last 7 days`}</p>
+            <p className="text-[11px]" style={{ color: t.textMuted + 'aa' }}>{`Showing total sessions ${periodText[selectedDate] ?? periodText.last7}`}</p>
           </div>
 
           <div className="flex overflow-x-auto flex-nowrap sm:ml-auto">
