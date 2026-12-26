@@ -80,7 +80,6 @@ export function NewReminderDialog({ children, onReminderCreated }) {
         throw new Error(result.error || "Failed to create reminder");
       }
 
-      console.log("Reminder created successfully:", result);
 
       // Reset form
       setFormData({

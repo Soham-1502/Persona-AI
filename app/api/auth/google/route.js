@@ -4,6 +4,7 @@ import User from '@/models/User';
 import connectDB from '@/lib/db';
 import { route } from '@/lib/api';
 import { startSession } from '@/lib/auth';
+import { safeError } from '@/lib/safe-error';
 
 // Returns the profile Google vouches for, or null if the token is not valid for this app.
 // The profile is never taken from the request body.
@@ -31,7 +32,8 @@ async function verifyGoogleProfile({ credential, accessToken }) {
       profile = await res.json();
     }
   } catch (err) {
-    console.warn('Google token verification failed:', err.message);
+    // Some of these errors end with the token's content, which names the person
+    console.warn('Google token verification failed:', String(err.message).split('{')[0]);
     return null;
   }
 
@@ -81,7 +83,6 @@ export const POST = route(async (req) => {
         user.fromGoogle = true;
         user.isVerified = true;
         await user.save();
-        console.log("✅ Updated existing user with Google data");
       }
     } else {
       // Create new Google user
@@ -107,7 +108,6 @@ export const POST = route(async (req) => {
       });
 
       await user.save();
-      console.log("✅ New Google user created:", user._id);
     }
 
     return startSession(req, user, 7, {
@@ -124,7 +124,7 @@ export const POST = route(async (req) => {
     });
 
   } catch (err) {
-    console.error("❌ Google auth error:", err);
+    console.error("❌ Google auth error:", safeError(err));
     return NextResponse.json({
       message: 'Google sign-in failed'
     }, { status: 500 });

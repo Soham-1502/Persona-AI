@@ -222,7 +222,6 @@ export function ConfidenceCoachUI() {
         const initCamera = async () => {
             if (streamRef.current || urlSessionId) return;
 
-            console.log("🎥 Requesting Camera/Mic Access...");
             try {
                 // First get basic stream to trigger permission prompt so labels become visible
                 const tempStream = await openCamera({ video: true, audio: true });
@@ -239,7 +238,6 @@ export function ConfidenceCoachUI() {
                     d.label.toLowerCase().includes('uvc webcam')
                 );
 
-                console.log("📸 Available cameras:", videoInputs.map(d => d.label));
 
                 const videoConstraints = targetCamera ? {
                     deviceId: { exact: targetCamera.deviceId },
@@ -250,18 +248,11 @@ export function ConfidenceCoachUI() {
                     height: { ideal: 720 }
                 };
 
-                if (targetCamera) {
-                    console.log(`🎯 Using specific camera: ${targetCamera.label}`);
-                } else {
-                    console.log(`⚠️ Specific camera not found, using generic constraints.`);
-                }
-
                 const mediaStream = await openCamera({
                     video: videoConstraints,
                     audio: true
                 });
 
-                console.log("✅ Camera/Mic Access Granted:", mediaStream.id);
                 streamRef.current = mediaStream;
                 setStream(mediaStream);
 
@@ -272,7 +263,6 @@ export function ConfidenceCoachUI() {
                 if (leftPageRef.current || streamRef.current) return;
                 console.error("❌ Failed to access camera/mic:", err);
                 try {
-                    console.log("🔄 Retrying with absolute basic constraints...");
                     const basicStream = await openCamera({ video: true, audio: true });
                     streamRef.current = basicStream;
                     setStream(basicStream);
@@ -337,14 +327,12 @@ export function ConfidenceCoachUI() {
     // Sync stream with video element
     useEffect(() => {
         if (stream && videoRef.current) {
-            console.log("📺 Attaching stream to video element");
             videoRef.current.srcObject = stream;
             
             // Listen for track ending (e.g. unplugged or system override)
             const videoTrack = stream.getVideoTracks()[0];
             if (videoTrack) {
                 const handleEnd = () => {
-                    console.log("📹 Camera track ended unexpectedly");
                     setStream(null);
                     streamRef.current = null;
                 };
@@ -365,7 +353,6 @@ export function ConfidenceCoachUI() {
     useEffect(() => {
         let interval;
         if (sessionStatus === "analyzing" && startTime) {
-            console.log("📈 Starting Live Metrics Loop");
             interval = setInterval(() => {
                 const now = Date.now();
                 const durationMinutes = (now - startTime) / 60000;
@@ -412,7 +399,6 @@ export function ConfidenceCoachUI() {
         }
         return () => {
             if (interval) {
-                console.log("📉 Clearing Live Metrics Loop");
                 clearInterval(interval);
             }
         };
@@ -448,7 +434,6 @@ export function ConfidenceCoachUI() {
 
         let recognition = recognitionRef.current;
         if (!recognition) {
-            console.log("🎤 Initializing Speech Recognition for Active Session");
             recognition = new SpeechRecognition();
             recognition.continuous = true;
             recognition.interimResults = true;
@@ -471,13 +456,11 @@ export function ConfidenceCoachUI() {
 
                 // --- COMMAND SCANNER ---
                 if (sessionStatus === "idle" && (rawText === "start" || rawText === "begin" || rawText.includes("begin session"))) {
-                    console.log("🗣️ Voice Command detected: START");
                     startSession();
                     return;
                 }
 
                 if (sessionStatus === "analyzing" && (rawText.includes("end this speech") || rawText === "finish" || rawText === "stop session")) {
-                    console.log("🗣️ Voice Command detected: END");
                     endSession();
                     return;
                 }
@@ -600,24 +583,18 @@ export function ConfidenceCoachUI() {
         setAiFeedbackError(false);
         setLiveMetrics({ eyeContact: 0, posture: 0, pitch: 0, energy: 0, pace: 0, wpm: 0, isSpeaking: false });
 
-        console.log("🚀 Initializing session analysis components...");
         setSessionStatus("analyzing");
 
         const audioAnalyzer = new AudioAnalyzer();
         audioAnalyzerRef.current = audioAnalyzer;
         try {
-            console.log("🎤 Starting Audio Analyzer with shared stream");
             await audioAnalyzer.start(stream);
         } catch (e) {
             console.error("Audio Analyzer Start Error:", e);
         }
 
         if (videoRef.current) {
-            console.log("🎥 Starting MediaPipe stream analysis. Video readyState:", videoRef.current.readyState);
             mediaPipeCleanupRef.current = startMediaPipeStream(videoRef.current, (results) => {
-                // DEBUG: enable this line to spam logs if needed
-                // console.log("🧠 MediaPipe Frame processed:", results.focus, results.emotion);
-
                 setMlStats(prev => {
                     // -1 means nobody was seen, which counts as 0
                     const postureTotal = prev.postureTotal + Math.max(0, results.postureScore);
@@ -736,7 +713,6 @@ export function ConfidenceCoachUI() {
 
         // Crucial Fix: Completely shut down the camera/mic hardware hardware when the session ends
         if (streamRef.current) {
-            console.log("🛑 Stopping camera/mic streams for results screen");
             streamRef.current.getTracks().forEach(track => track.stop());
             streamRef.current = null;
             setStream(null);

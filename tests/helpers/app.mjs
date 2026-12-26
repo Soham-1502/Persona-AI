@@ -30,14 +30,15 @@ export const aiRequests = [];
 export const logs = [];
 const state = { aiReply: "{}", mailError: null };
 
-/** The text every AI service answers with. null means that all of them fail. */
+/** The text every AI service answers with. null means that all of them fail, and an Error is thrown. */
 export const setAiReply = (reply) => {
-  state.aiReply = reply === null || typeof reply === "string" ? reply : JSON.stringify(reply);
+  state.aiReply = reply === null || typeof reply === "string" || reply instanceof Error ? reply : JSON.stringify(reply);
 };
 export const setMailError = (error) => (state.mailError = error);
 
 function askAi(request) {
   aiRequests.push(JSON.stringify(request));
+  if (state.aiReply instanceof Error) throw state.aiReply;
   if (state.aiReply === null) throw Object.assign(new Error("AI is down"), { status: 400 });
   const { aiReply } = state;
   if (request.stream) {

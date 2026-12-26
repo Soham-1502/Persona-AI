@@ -4,6 +4,7 @@ import { hasSession } from "@/lib/auth";
 import connectDB from "@/lib/db";
 import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
 import Feedback from "@/models/Feedback";
+import { safeError } from "@/lib/safe-error";
 
 const TYPES = ["feedback", "bug", "feature", "question", "contact", "waitlist"];
 
@@ -48,7 +49,7 @@ export const POST = route(async (req) => {
         html: simpleEmail(subject, [`From: ${sender.name} (${sender.email})`, ...message.split("\n")], "Sent from the PersonaAI website."),
       });
     } catch (error) {
-      console.error("Feedback was saved but could not be emailed:", error.message);
+      console.error("Feedback was saved but could not be emailed:", safeError(error));
     }
   }
 

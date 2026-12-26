@@ -134,12 +134,8 @@ export default function SocialMentorPage() {
     const fetchHistory = () => {
         setIsRefreshing(true);
         authFetch('/api/mentor/history')
-            .then(res => {
-                console.log("[SocialMentor] History fetch status:", res.status);
-                return res.json();
-            })
+            .then(res => res.json())
             .then(data => {
-                console.log("[SocialMentor] History data received:", data);
                 if (data.success) {
                     setSessions(data.data || []);
                 } else {

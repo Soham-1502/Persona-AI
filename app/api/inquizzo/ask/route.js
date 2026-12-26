@@ -6,6 +6,7 @@ import { runGroqAction } from "@/lib/ai-handler";
 import { bankQuestion } from "@/lib/question-bank";
 import FallbackQuestion from "@/models/FallbackQuestion";
 import QuizQuestion from "@/models/QuizQuestion";
+import { safeError } from "@/lib/safe-error";
 
 // Initialize OpenAI
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || "", maxRetries: 0 });
@@ -31,7 +32,7 @@ function extractJSON(text) {
         throw new Error("Could not parse extracted JSON object pattern");
       }
     }
-    throw new Error("Could not extract JSON from AI response: " + text.substring(0, 100));
+    throw new Error("Could not extract JSON from AI response");
   }
 }
 
@@ -152,7 +153,7 @@ ${avoidClause}`;
         return { question: parsed.question, answer: String(parsed.answer) };
       }
     } catch (error) {
-      console.warn("AI question generation failed, using a stored question:", error.message);
+      console.warn("AI question generation failed, using a stored question:", safeError(error));
     }
 
     const [stored] = await FallbackQuestion.aggregate([

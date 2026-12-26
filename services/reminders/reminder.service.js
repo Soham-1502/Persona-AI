@@ -3,6 +3,7 @@
 import { ApiError } from "@/lib/api";
 import Notification from "@/models/notification.model";
 import Reminder from "@/models/reminder.model";
+import { safeError } from "@/lib/safe-error";
 
 /**
  * Create a new reminder for a user
@@ -15,7 +16,7 @@ export async function createReminder(reminderData) {
     await reminder.save();
     return reminder;
   } catch (error) {
-    console.error("Error creating reminder:", error);
+    console.error("Error creating reminder:", safeError(error));
     throw error;
   }
 }
@@ -29,7 +30,7 @@ export async function getUserReminders(userId) {
   try {
     return await Reminder.getUserReminders(userId);
   } catch (error) {
-    console.error("Error fetching user reminders:", error);
+    console.error("Error fetching user reminders:", safeError(error));
     throw error;
   }
 }
@@ -43,7 +44,7 @@ export async function getUserPendingReminders(userId) {
   try {
     return await Reminder.getUserPendingReminders(userId);
   } catch (error) {
-    console.error("Error fetching user pending reminders:", error);
+    console.error("Error fetching user pending reminders:", safeError(error));
     throw error;
   }
 }
@@ -57,7 +58,7 @@ export async function getUserUpcomingReminders(userId) {
   try {
     return await Reminder.getUserUpcomingReminders(userId);
   } catch (error) {
-    console.error("Error fetching user upcoming reminders:", error);
+    console.error("Error fetching user upcoming reminders:", safeError(error));
     throw error;
   }
 }
@@ -76,7 +77,7 @@ export async function getReminderById(reminderId, userId) {
       isDeleted: false,
     });
   } catch (error) {
-    console.error("Error fetching reminder by ID:", error);
+    console.error("Error fetching reminder by ID:", safeError(error));
     throw error;
   }
 }
@@ -108,9 +109,6 @@ export async function updateReminder(reminderId, userId, updateData) {
       if (newDate > now && reminder.status === "completed" && updateData.status !== "completed") {
         updateData.status = "pending";
         updateData.completedAt = null;
-        console.log(
-          `🔄 Resetting completed reminder to pending (new date: ${newDate})`,
-        );
       }
     }
 
@@ -123,7 +121,7 @@ export async function updateReminder(reminderId, userId, updateData) {
     await reminder.save();
     return reminder;
   } catch (error) {
-    console.error("Error updating reminder:", error);
+    console.error("Error updating reminder:", safeError(error));
     throw error;
   }
 }
@@ -148,7 +146,7 @@ export async function completeReminder(reminderId, userId) {
 
     return await reminder.markAsCompleted();
   } catch (error) {
-    console.error("Error completing reminder:", error);
+    console.error("Error completing reminder:", safeError(error));
     throw error;
   }
 }
@@ -175,7 +173,7 @@ export async function deleteReminder(reminderId, userId) {
     await reminder.deleteOne();
     return reminder;
   } catch (error) {
-    console.error("Error deleting reminder:", error);
+    console.error("Error deleting reminder:", safeError(error));
     throw error;
   }
 }
@@ -212,7 +210,7 @@ export async function getReminderStats(userId) {
       overdue,
     };
   } catch (error) {
-    console.error("Error fetching reminder stats:", error);
+    console.error("Error fetching reminder stats:", safeError(error));
     throw error;
   }
 }

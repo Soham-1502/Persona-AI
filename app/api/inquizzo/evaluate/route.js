@@ -6,6 +6,7 @@ import stringSimilarity from "string-similarity";
 import { runGroqAction } from "@/lib/ai-handler";
 import { recordQuizAttempt } from "@/lib/scoring";
 import QuizQuestion from "@/models/QuizQuestion";
+import { safeError } from "@/lib/safe-error";
 
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || "", maxRetries: 0 });
 
@@ -150,7 +151,7 @@ Respond ONLY in JSON with the following structure:
     try {
       evaluationText = await Promise.any(aiPromises);
     } catch (aggregateError) {
-      console.error("All AI evaluators failed:", aggregateError.errors);
+      console.error("All AI evaluators failed:", safeError(aggregateError));
       throw new Error("All evaluation models failed");
     }
 

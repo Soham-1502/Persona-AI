@@ -2,6 +2,7 @@ import { Groq } from 'groq-sdk';
 import { getGroqChain, isKeyRateLimited, markKeyRateLimited } from "@/lib/ai-handler";
 import { ApiError, readJson, requireUser, route } from "@/lib/api";
 import { mentorTone } from "@/lib/personalize";
+import { safeError } from "@/lib/safe-error";
 
 const MAX_MESSAGES = 40;
 const MAX_MESSAGE_LENGTH = 4000;
@@ -91,7 +92,7 @@ ${mentorTone(user.preferences?.style)}`
                     const message = error.message || "";
 
                     if (status === 429 || message.toLowerCase().includes("rate limit")) {
-                        console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] failed: ${message} -> Marking Exhausted & Trying NEXT KEY...`);
+                        console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] failed: ${safeError(error)} -> Marking Exhausted & Trying NEXT KEY...`);
                         markKeyRateLimited(key, model, message);
                         continue;
                     } else if (status === 401) {
@@ -102,7 +103,7 @@ ${mentorTone(user.preferences?.style)}`
                         console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] decommissioned -> Trying NEXT MODEL...`);
                         break;
                     } else {
-                        console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] unknown error: ${message}`);
+                        console.warn(`⚠️ [Mentor Groq Key ${i} | ${model}] unknown error: ${safeError(error)}`);
                         continue;
                     }
                 }
@@ -128,7 +129,9 @@ ${mentorTone(user.preferences?.style)}`
                     controller.enqueue(encoder.encode('data: [DONE]\n\n'));
                     controller.close();
                 } catch (error) {
-                    console.error('Stream error:', error);
+                    console.error('Stream error:', safeError(error));
+                    // The server logs what a stream fails with, so it gets no details
+                    error = new Error('The reply stopped');
                     controller.error(error);
                 }
             }

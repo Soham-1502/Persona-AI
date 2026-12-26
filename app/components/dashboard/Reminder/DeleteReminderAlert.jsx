@@ -36,7 +36,6 @@ export function DeleteReminderAlert({ children, reminder, onReminderDeleted }) {
         throw new Error(result.error || "Failed to delete reminder");
       }
 
-      console.log("Reminder deleted:", result);
 
       // Close the dialog
       setOpen(false);

@@ -62,7 +62,6 @@ export default function ReminderRow({ reminder, onToggle, onReminderUpdated, onR
                         <EditReminderDialog
                             reminder={reminder}
                             onReminderUpdated={(updatedReminder) => {
-                                console.log("Reminder updated:", updatedReminder);
                                 if (onReminderUpdated) {
                                     onReminderUpdated(updatedReminder);
                                 }

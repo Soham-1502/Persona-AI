@@ -5,6 +5,7 @@ import connectDB from "@/lib/db";
 import { eraseDeleted } from "@/lib/erase-deleted";
 import { runReminderJob } from "@/services/reminders/ReminderRunner";
 import { sendDailySummaries } from "@/services/reminders/dailySummary";
+import { safeError } from "@/lib/safe-error";
 
 export const maxDuration = 60;
 
@@ -24,7 +25,7 @@ export const GET = route(async (req) => {
     await connectDB();
     await eraseDeleted();
   } catch (error) {
-    console.error("Deleted items could not be erased:", error.name);
+    console.error("Deleted items could not be erased:", safeError(error));
   }
 
   // Both steps must fit in maxDuration, with time left for the email in progress.

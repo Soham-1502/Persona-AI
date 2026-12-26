@@ -99,7 +99,6 @@ export function EditReminderDialog({ children, reminder, onReminderUpdated }) {
         throw new Error(result.error || "Failed to update reminder");
       }
 
-      console.log("Reminder updated successfully:", result);
 
       // Close dialog and notify parent
       setOpen(false);

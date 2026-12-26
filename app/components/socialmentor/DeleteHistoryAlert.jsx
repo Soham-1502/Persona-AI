@@ -36,8 +36,6 @@ export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
                 throw new Error(result.error || "Failed to delete session");
             }
 
-            console.log("Session deleted:", result);
-
             // Close the dialog
             setOpen(false);
 

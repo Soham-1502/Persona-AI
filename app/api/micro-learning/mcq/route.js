@@ -4,6 +4,7 @@ import { withGroqFallback } from '@/lib/groq-keys';
 import { videoIdField } from '@/lib/micro-learning';
 import { segmentTranscript } from '@/lib/segmenter';
 import VideoQuiz from '@/models/VideoQuiz';
+import { safeError } from '@/lib/safe-error';
 
 // Returns the questions without their answers. /attempt grades them.
 export const GET = route(async (req) => {
@@ -111,14 +112,13 @@ Now generate based on this content:
     }
 
     const rawResponse = completion.choices[0].message.content;
-    console.log('[MCQ] Raw Groq response (first 300 chars):', rawResponse.substring(0, 300));
 
     // Parse safely
     let parsed;
     try {
       parsed = JSON.parse(rawResponse);
     } catch (parseErr) {
-      console.error('[MCQ] JSON parse failed:', parseErr.message);
+      console.error('[MCQ] JSON parse failed:', safeError(parseErr));
       throw new Error('Groq returned invalid JSON');
     }
 

@@ -5,6 +5,7 @@ import { sendPush } from "@/lib/push";
 import Notification from "@/models/notification.model";
 import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
+import { safeError } from "@/lib/safe-error";
 
 const dueBefore = (now) => ({
   date: { $lte: now },
@@ -50,7 +51,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       });
     } catch (error) {
       // Put it back for the next run and go on with the others
-      console.error(`Reminder ${reminder._id} could not be delivered:`, error);
+      console.error(`Reminder ${reminder._id} could not be delivered:`, safeError(error));
       failed.push(reminder._id);
       await Reminder.updateOne(
         { _id: reminder._id },
@@ -84,6 +85,6 @@ async function sendOutsideApp(reminder) {
       });
     }
   } catch (error) {
-    console.error(`Reminder ${reminder._id} was not sent by push or email:`, error.message);
+    console.error(`Reminder ${reminder._id} was not sent by push or email:`, safeError(error));
   }
 }

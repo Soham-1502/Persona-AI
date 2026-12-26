@@ -88,7 +88,7 @@ async function fetchTranscript(videoId) {
       }
 
       const { result_url } = await initiateResponse.json();
-      console.log(`[Transcript] Gladia task initiated. Result URL: ${result_url}`);
+      console.log(`[Transcript] Gladia task initiated.`);
 
       // Step B: Polling for completion
       let status = 'queued';
