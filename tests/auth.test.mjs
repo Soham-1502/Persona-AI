@@ -18,6 +18,7 @@ const confirm = (signupId, code, extra = {}) =>
   api("POST", "auth/verify-signup", { body: { signupId, code, ...extra }, headers: newNetwork() });
 const resend = (signupId) => api("POST", "auth/resend-signup", { body: { signupId }, headers: newNetwork() });
 const not = (code) => (code === "111111" ? "222222" : "111111");
+const tokenIn = (answer) => answer.cookie.match(/^persona_session=([^;]*)/)[1];
 const stillWorks = async (token) => (await api("GET", "settings", { token })).status === 200;
 
 test("Google sign-in accepts only tokens that Google made for this app", async () => {
@@ -36,7 +37,7 @@ test("a stranger who registered someone's email loses access when the owner uses
   googleTokens.set("owner", { sub: "owner", email: "Owner@example.com", email_verified: true, name: "Real Owner" });
   const owner = await google("owner");
   assert.equal(owner.user.name, "Real Owner");
-  assert.ok(await stillWorks(owner.data));
+  assert.ok(await stillWorks(tokenIn(owner)));
   assert.ok(!(await stillWorks(stranger.token)));
   assert.equal((await login("owner@example.com", "stranger1")).status, 401);
 });
@@ -173,15 +174,72 @@ test("password guessing stops after 10 tries, but not for the owner somewhere el
   assert.equal((await login(user.email, "original1", {}, from("8.8.8.8"))).status, 200);
 });
 
-test('"Keep me logged in" decides how long the login lasts', async () => {
+test('the login is a cookie that scripts can\'t read, and "Keep me logged in" decides how long', async () => {
   const user = await newUser();
-  const days = async (rememberMe) => {
-    const { data } = await login(user.email, "original1", { rememberMe });
-    const { iat, exp } = JSON.parse(Buffer.from(data.split(".")[1], "base64url"));
-    return (exp - iat) / 86400;
-  };
-  assert.equal(await days(true), 30);
-  assert.equal(await days(false), 1);
+  for (const [rememberMe, days] of [[true, 30], [false, 1]]) {
+    const answer = await login(user.email, "original1", { rememberMe });
+    assert.match(answer.cookie, /; Path=\/;/);
+    assert.match(answer.cookie, /HttpOnly/);
+    assert.match(answer.cookie, /SameSite=lax/i);
+    assert.doesNotMatch(answer.cookie, /Secure/);
+    assert.match(answer.cookie, new RegExp(`Max-Age=${days * 86400}(;|$)`));
+    assert.ok(Math.abs(answer.expiresAt - Date.now() - days * 86400000) < 5000);
+    const { iat, exp } = JSON.parse(Buffer.from(tokenIn(answer).split(".")[1], "base64url"));
+    assert.equal(exp - iat, days * 86400);
+    const { cookie, ...body } = answer;
+    assert.ok(!JSON.stringify(body).includes(tokenIn(answer)));
+    assert.equal(body.data, undefined);
+  }
+  const https = await login(user.email, "original1", {}, { "x-forwarded-proto": "https" });
+  assert.match(https.cookie, /Secure/);
+});
+
+test("Google sign-in and sign-up send no token in the reply either, and last 7 days", async () => {
+  googleTokens.set("cookie", { sub: "cookie", email: "cookie@example.com", email_verified: true, name: "Coo Kie" });
+  const { signupId } = await signUp("cookiejar");
+  for (const answer of [await google("cookie"), await confirm(signupId, lastCode())]) {
+    assert.match(answer.cookie, /HttpOnly/);
+    assert.match(answer.cookie, /Max-Age=604800/);
+    const { cookie, ...body } = answer;
+    assert.ok(!JSON.stringify(body).includes(tokenIn(answer)));
+  }
+});
+
+test("logging out and deleting the account remove the cookie", async () => {
+  const removed = /^persona_session=;.*Max-Age=0/;
+  assert.match((await api("POST", "auth/logout")).cookie, removed);
+  const user = await newUser();
+  const gone = await api("DELETE", "auth/account", { token: user.token, body: { email: user.email, password: "original1" } });
+  assert.match(gone.cookie, removed);
+});
+
+test("a login in the Authorization header, as before, is refused", async () => {
+  const user = await newUser();
+  assert.equal((await api("GET", "settings", { headers: { authorization: `Bearer ${user.token}` } })).status, 401);
+  assert.equal((await api("GET", "settings", { headers: { cookie: `theme=dark; persona_session=${user.token}` } })).status, 200);
+});
+
+test("changes sent from another website are refused", async () => {
+  const user = await newUser();
+  const change = (headers) => api("PATCH", "settings", { token: user.token, body: { analytics: true }, headers });
+  for (const headers of [{ origin: "https://evil.example" }, { origin: "null" }, { "sec-fetch-site": "cross-site" }]) {
+    assert.equal((await change(headers)).status, 403, JSON.stringify(headers));
+    assert.equal((await api("POST", "auth/logout", { headers })).status, 403);
+    assert.equal((await login(user.email, "original1", {}, headers)).status, 403);
+  }
+  assert.equal((await User.findById(user.id)).settings.analytics, false);
+  assert.equal((await change({ origin: "http://test", "sec-fetch-site": "same-origin" })).status, 200);
+  const vercel = { origin: "https://persona.example", "x-forwarded-host": "persona.example" };
+  assert.equal((await change(vercel)).status, 200);
+});
+
+test("an ended login counts as a guest on the contact page", async () => {
+  const user = await newUser();
+  await User.updateOne({ _id: user.id }, { $inc: { tokenVersion: 1 } });
+  const send = (body) => api("POST", "feedback", { token: user.token, body, headers: newNetwork() });
+  const message = { subject: "Hi", message: "Hello" };
+  assert.equal((await send({ ...message, name: "Guest", email: "guest@example.com" })).status, 200);
+  assert.equal((await send(message)).status, 401); // the window for logged-in users
 });
 
 test("new passwords need 8 characters and at most 72 bytes", async () => {
@@ -221,7 +279,7 @@ test("an account exists only after the emailed code is entered", async () => {
   assert.equal((await confirm(signupId, not(code))).status, 400);
   const made = await confirm(signupId, code);
   assert.equal(made.status, 201);
-  assert.ok(await stillWorks(made.data));
+  assert.ok(await stillWorks(tokenIn(made)));
   assert.ok((await User.findOne({ username: "newperson" })).isVerified);
   assert.equal((await login("newperson@example.com", "password1")).status, 200);
   assert.equal((await confirm(signupId, code)).status, 400); // used up

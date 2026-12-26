@@ -1,5 +1,6 @@
 'use client';
 
+import { setAuth } from '@/lib/auth-client';
 import Link from 'next/link';
 import SignUpForm from './signup-form';
 import { GoogleLogin } from '@react-oauth/google';
@@ -36,10 +37,7 @@ export default function SignUpPage() {
         return;
       }
 
-      localStorage.setItem('token', responseData.data);
-      if (responseData.user) {
-        localStorage.setItem('user', JSON.stringify(responseData.user));
-      }
+      setAuth(responseData);
 
       toast.success('Account created successfully!');
       router.push('/dashboard');

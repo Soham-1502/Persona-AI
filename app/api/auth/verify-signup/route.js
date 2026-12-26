@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, readJson, route, text } from "@/lib/api";
+import { startSession } from "@/lib/auth";
 import connectDB from "@/lib/db";
 import { codeMatches, takeGuessSlot } from "@/lib/email-codes";
 import { authValidation } from "@/lib/zod/auth.schema";
@@ -60,9 +61,11 @@ export const POST = route(async (req) => {
   }
   await PendingSignup.deleteOne({ _id: signupId });
 
-  return NextResponse.json(
+  return startSession(
+    req,
+    user,
+    7,
     {
-      data: user.generateAuthToken(),
       message: "Account created successfully",
       user: {
         id: user._id,

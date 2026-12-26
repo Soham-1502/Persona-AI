@@ -104,12 +104,13 @@ export async function api(method, path, { token, body, query = "", params = {}, 
   const handler = (await load(`app/api/${path}/route.js`))[method];
   const request = new Request(`http://test/api/${path}${query}`, {
     method,
-    headers: { ...(token && { authorization: `Bearer ${token}` }), ...headers },
+    headers: { ...(token && { cookie: `persona_session=${token}` }), ...headers },
     body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
   });
   const response = await handler(request, { params: Promise.resolve(params) });
   const answer = await response.json().catch(() => ({}));
-  return { ...answer, status: response.status };
+  const cookie = response.headers.get("set-cookie");
+  return { ...answer, status: response.status, ...(cookie && { cookie }) };
 }
 
 let count = 0;

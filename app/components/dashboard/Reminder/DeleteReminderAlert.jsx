@@ -14,6 +14,7 @@ import {
 import { Trash2, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { authFetch } from "@/lib/auth-client";
 
 export function DeleteReminderAlert({ children, reminder, onReminderDeleted }) {
   const [loading, setLoading] = useState(false);
@@ -25,11 +26,8 @@ export function DeleteReminderAlert({ children, reminder, onReminderDeleted }) {
     setLoading(true);
 
     try {
-      const response = await fetch(`/api/dashboard/reminders/${reminder._id}`, {
+      const response = await authFetch(`/api/dashboard/reminders/${reminder._id}`, {
         method: "DELETE",
-        headers: {
-          "Authorization": `Bearer ${localStorage.getItem('token')}`, // ADD THIS
-        },
       });
 
       const result = await response.json();

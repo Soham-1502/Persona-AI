@@ -5,7 +5,7 @@ import { Mic, Video, Square, Play, CheckCircle, Loader2, Eye, Activity, Zap, Tre
 // Porcupine removed to use native SpeechRecognition commands
 import { startMediaPipeStream } from "./MediaPipeAnalyzer";
 import { AudioAnalyzer } from "./AudioAnalyzer";
-import { authFetch, getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
 import { dominantExpression, paceOf } from "@/lib/speech-metrics";
 import { createTranscript } from "@/lib/speech-transcript";
 import { toast } from "sonner";
@@ -126,10 +126,7 @@ export function ConfidenceCoachUI() {
             setSessionStatus("analyzing");
             setIsLoadingTraining(true);
             try {
-                const token = getAuthToken();
-                const res = await fetch(`/api/confidence-coach/session?sessionId=${urlSessionId}`, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
+                const res = await authFetch(`/api/confidence-coach/session?sessionId=${urlSessionId}`);
                 if (res.ok) {
                     const json = await res.json();
                     const s = json.session;

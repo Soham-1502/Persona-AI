@@ -1,5 +1,6 @@
 'use client';
 
+import { setAuth } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -9,7 +10,7 @@ import { toast } from 'sonner';
 const FIELD = "w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground";
 
 /** The second step of signing up: the code that was emailed. */
-export default function CodeStep({ pending, onDone }) {
+export default function CodeStep({ pending, onCreated, onDone }) {
     const router = useRouter();
     const [code, setCode] = useState('');
     const [username, setUsername] = useState('');
@@ -50,10 +51,8 @@ export default function CodeStep({ pending, onDone }) {
         const data = await send('verify-signup', { code, ...(username && { username }) });
         if (!data) return;
 
-        // Store token and user data
-        localStorage.setItem('token', data.data);
-        localStorage.setItem('user', JSON.stringify(data.user));
-        onDone();
+        setAuth(data);
+        onCreated();
         toast.success('Account created successfully!');
         router.push('/dashboard');
     }

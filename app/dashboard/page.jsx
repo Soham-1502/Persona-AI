@@ -20,7 +20,7 @@ import {
   getVoiceQuizzes,
   getVoiceQuizzesBadge
 } from '../components/dashboard/Card/Metrics';
-import { authFetch, getAuthToken } from '@/lib/auth-client';
+import { authFetch } from "@/lib/auth-client";
 export default function Home() {
   const [selectedDate, onDateChange] = useState('today');
 
@@ -42,12 +42,7 @@ export default function Home() {
   const fetchLiveData = useCallback(async (range) => {
     setLiveLoading(true);
     try {
-      const token = getAuthToken();
-      if (!token) return;
-
-      const res = await fetch(`/api/dashboard/live-data?range=${range}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await authFetch(`/api/dashboard/live-data?range=${range}`);
 
       if (res.ok) {
         const json = await res.json();

@@ -9,7 +9,7 @@ import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
 import { Plus, Loader2, RefreshCw, Bell } from "lucide-react";
 import { NewReminderDialog } from "./NewReminderDialog.jsx";
-import { isAuthenticated, clearAuth } from "@/lib/auth-client";
+import { authFetch, isAuthenticated, clearAuth } from "@/lib/auth-client";
 
 export default function ReminderSection() {
     const [selectedFilter, setSelectedFilter] = useState('all');
@@ -27,11 +27,7 @@ export default function ReminderSection() {
 
         try {
             setLoading(true);
-            const response = await fetch("/api/dashboard/reminders", {
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
-                }
-            });
+            const response = await authFetch("/api/dashboard/reminders");
             const result = await response.json();
 
             if (response.ok && result.success) {
@@ -59,11 +55,7 @@ export default function ReminderSection() {
         setRefreshing(true);
         try {
             const [response] = await Promise.all([
-                fetch("/api/dashboard/reminders", {
-                    headers: {
-                        'Authorization': `Bearer ${localStorage.getItem('token')}`
-                    }
-                }),
+                authFetch("/api/dashboard/reminders"),
                 new Promise(resolve => setTimeout(resolve, 600)) // Min delay to show animation
             ]);
 
@@ -110,11 +102,10 @@ export default function ReminderSection() {
         const completedAt = newStatus === "completed" ? new Date().toISOString() : null;
 
         try {
-            const response = await fetch(`/api/dashboard/reminders/${id}`, {
+            const response = await authFetch(`/api/dashboard/reminders/${id}`, {
                 method: "PATCH",
                 headers: {
                     "Content-Type": "application/json",
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
                 },
                 body: JSON.stringify({ status: newStatus }),
             });

@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { authFetch } from '@/lib/auth-client';
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import { toast } from 'sonner';
 import BackButton from '@/app/components/micro-learning/BackButton';
 import { 
@@ -73,11 +73,8 @@ function QuizContent() {
 
       // 2. Try to load existing active session
       try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const res = await fetch('/api/micro-learning/active-session', {
-            headers: { Authorization: `Bearer ${token}` }
-          });
+        if (isAuthenticated()) {
+          const res = await authFetch('/api/micro-learning/active-session');
           const data = await res.json();
           if (data?.session) {
             const s = data.session;
@@ -141,18 +138,16 @@ function QuizContent() {
     maxAcc = maxReached
   ) => {
     try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
+      if (!isAuthenticated()) return;
 
       const answeredCount = Object.keys(answers).length + skipSet.size;
       // Carry over title/videoId from localStorage if stored by video page
       const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
 
-      await fetch('/api/micro-learning/active-session', {
+      await authFetch('/api/micro-learning/active-session', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
           sessionId,
@@ -252,11 +247,9 @@ function QuizContent() {
 
       // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
       try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          await fetch('/api/micro-learning/active-session', {
+        if (isAuthenticated()) {
+          await authFetch('/api/micro-learning/active-session', {
             method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${token}` }
           });
         }
       } catch (err) {

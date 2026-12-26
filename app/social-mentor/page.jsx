@@ -6,7 +6,7 @@ import { ChatInterface } from "@/app/components/socialmentor/ChatInterface/ChatI
 import dynamic from "next/dynamic";
 import { History, X, Trash2, Search, RefreshCw, Archive, ArchiveRestore } from "lucide-react";
 
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
 import { DeleteHistoryAlert } from "@/app/components/socialmentor/DeleteHistoryAlert";
 import { useTheme } from "next-themes";
 import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
@@ -125,14 +125,7 @@ export default function SocialMentorPage() {
 
     const fetchHistory = () => {
         setIsRefreshing(true);
-        const token = getAuthToken();
-        console.log("[SocialMentor] Fetching history with token:", token ? "Token exists" : "No token");
-
-        fetch('/api/mentor/history', {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        })
+        authFetch('/api/mentor/history')
             .then(res => {
                 console.log("[SocialMentor] History fetch status:", res.status);
                 return res.json();
@@ -153,13 +146,11 @@ export default function SocialMentorPage() {
 
     const toggleArchiveSession = async (session, e) => {
         e.stopPropagation();
-        const token = getAuthToken();
         try {
-            const res = await fetch('/api/mentor/history/archive', {
+            const res = await authFetch('/api/mentor/history/archive', {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
                     sessionId: session.sessionId,

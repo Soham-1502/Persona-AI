@@ -1,6 +1,6 @@
 'use client'
 
-import { authFetch } from "@/lib/auth-client";
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -48,13 +48,12 @@ export default function ArticulationRound() {
   useEffect(() => {
     const markArticulationStage = async () => {
       try {
-        const token = localStorage.getItem('token');
         const { sessionId, videoId } = quizSession();
         const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
-        if (!token || !videoId) return;
-        await fetch('/api/micro-learning/active-session', {
+        if (!isAuthenticated() || !videoId) return;
+        await authFetch('/api/micro-learning/active-session', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sessionId,
             gameType: 'voice',
@@ -201,14 +200,11 @@ export default function ArticulationRound() {
           xpEarned: data.xpEarned
         }));
 
-        const token = localStorage.getItem('token');
-
         // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
         try {
-          if (token) {
-            await fetch('/api/micro-learning/active-session', {
+          if (isAuthenticated()) {
+            await authFetch('/api/micro-learning/active-session', {
               method: 'DELETE',
-              headers: { 'Authorization': `Bearer ${token}` }
             });
           }
         } catch (err) {

@@ -14,7 +14,7 @@ import {
 import { Trash2, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
 
 export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
     const [loading, setLoading] = useState(false);
@@ -26,12 +26,8 @@ export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
         setLoading(true);
 
         try {
-            const token = getAuthToken();
-            const response = await fetch(`/api/mentor/history?sessionId=${session.sessionId}`, {
+            const response = await authFetch(`/api/mentor/history?sessionId=${session.sessionId}`, {
                 method: "DELETE",
-                headers: {
-                    "Authorization": `Bearer ${token}`,
-                },
             });
 
             const result = await response.json();

@@ -26,6 +26,7 @@ export default function ContactPage() {
     setSending(true);
     try {
       const res = await fetch('/api/feedback', {
+        credentials: 'omit', // sent as typed, also by someone who is logged in
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...form, type: 'contact' }),

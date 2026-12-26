@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import Joi from "joi";
-import { NextResponse } from "next/server";
 import { ApiError, clientIp, readJson, route, takeSlot } from "@/lib/api";
+import { startSession } from "@/lib/auth";
 import connectDB from "@/lib/db";
 import User from "@/models/User";
 
@@ -44,10 +44,7 @@ export const POST = route(async (req) => {
     : (await bcrypt.compare(body.password, NO_PASSWORD_HASH), false);
   if (!valid) throw new ApiError(401, REFUSED);
 
-  const token = user.generateAuthToken(body.rememberMe ? "30d" : "1d");
-
-  return NextResponse.json({
-    data: token,
+  return startSession(req, user, body.rememberMe ? 30 : 1, {
     message: "Login successful",
     user: {
       id: user._id,

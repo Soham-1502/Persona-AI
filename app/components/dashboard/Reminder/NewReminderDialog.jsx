@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { authFetch } from "@/lib/auth-client";
 
 export function NewReminderDialog({ children, onReminderCreated }) {
   const [open, setOpen] = useState(false);
@@ -65,11 +66,10 @@ export function NewReminderDialog({ children, onReminderCreated }) {
       };
 
       // Send to API
-      const response = await fetch("/api/dashboard/reminders", {
+      const response = await authFetch("/api/dashboard/reminders", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify(reminderData),
       });

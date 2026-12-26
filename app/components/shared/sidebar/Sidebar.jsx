@@ -1,6 +1,6 @@
 "use client";
 
-import { clearLocalData } from '@/lib/auth-client';
+import { clearLocalData, logout } from '@/lib/auth-client';
 import { forgetThisBrowser } from '@/lib/push-client';
 import { moveOldNotesToAccount } from '@/lib/video-notes';
 import {
@@ -133,6 +133,12 @@ export default function AppSidebar() {
       new Promise((resolve) => setTimeout(resolve, 3000)),
     ]);
 
+    // Only the server can remove the login cookie, so without it the user stays logged in
+    if (!(await logout())) {
+      toast.error('Could not log out. Check your connection and try again.');
+      setIsLoggingOut(false);
+      return;
+    }
     clearLocalData();
 
     // Show success message

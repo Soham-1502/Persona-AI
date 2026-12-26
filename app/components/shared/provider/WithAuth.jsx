@@ -2,26 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { isAuthenticated } from '@/lib/auth-client';
 
 export default function WithAuth(WrappedComponent) {
     return function ProtectedRoute(props) {
         const router = useRouter();
-        const [isAuthenticated, setIsAuthenticated] = useState(false);
+        const [allowed, setAllowed] = useState(false);
 
         useEffect(() => {
-            // Check for token in localStorage
-            const token = localStorage.getItem('token');
-
-            if (!token) {
+            if (!isAuthenticated()) {
                 // If not logged in, redirect to landing page
                 router.push('/');
             } else {
-                setIsAuthenticated(true);
+                setAllowed(true);
             }
         }, [router]);
 
         // Show loading spinner while checking auth state
-        if (!isAuthenticated) {
+        if (!allowed) {
             return (
                 <div className="min-h-screen w-full flex items-center justify-center bg-background">
                     <div className="text-center">

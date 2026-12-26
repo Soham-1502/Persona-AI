@@ -86,7 +86,14 @@ export default function SignUpForm() {
     }
 
     if (stored) {
-        return <CodeStep pending={JSON.parse(stored)} onDone={() => setPending(null)} />;
+        return (
+            <CodeStep
+                pending={JSON.parse(stored)}
+                // Forgotten without redrawing, so the form doesn't flash up before the dashboard opens
+                onCreated={() => sessionStorage.removeItem(PENDING)}
+                onDone={() => setPending(null)}
+            />
+        );
     }
 
     return (

@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { Bell, Sun, Moon, MonitorCog, X } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useEffect, useState, useRef } from "react";
-import { isAuthenticated, clearAuth } from "@/lib/auth-client";
+import { authFetch, isAuthenticated, clearAuth } from "@/lib/auth-client";
 import { playBell } from "@/lib/bell";
 import { toast } from 'sonner';
 
@@ -65,18 +65,7 @@ export function Notifications() {
         }
 
         try {
-            const response = await fetch("/api/notifications", {
-                headers: {
-                    Authorization: `Bearer ${localStorage.getItem("token")}`,
-                },
-            });
-
-            if (response.status === 401) {
-                // Logged out from another device, for example by a password reset
-                clearAuth();
-                window.location.href = '/login';
-                return;
-            }
+            const response = await authFetch("/api/notifications");
 
             if (response.ok) {
                 const result = await response.json();
@@ -112,11 +101,8 @@ export function Notifications() {
 
     const markAsRead = async (id) => {
         try {
-            await fetch(`/api/notifications/${id}`, {
+            await authFetch(`/api/notifications/${id}`, {
                 method: "PATCH",
-                headers: {
-                    Authorization: `Bearer ${localStorage.getItem("token")}`,
-                },
             });
             fetchNotifications();
         } catch (error) {
@@ -126,11 +112,8 @@ export function Notifications() {
 
     const markAllAsRead = async () => {
         try {
-            await fetch("/api/notifications", {
+            await authFetch("/api/notifications", {
                 method: "PATCH",
-                headers: {
-                    Authorization: `Bearer ${localStorage.getItem("token")}`,
-                },
             });
             fetchNotifications();
         } catch (error) {
@@ -141,11 +124,8 @@ export function Notifications() {
     const deleteNotification = async (id, e) => {
         e.stopPropagation(); // Prevent marking as read when clicking delete
         try {
-            const response = await fetch(`/api/notifications/${id}`, {
+            const response = await authFetch(`/api/notifications/${id}`, {
                 method: "DELETE",
-                headers: {
-                    Authorization: `Bearer ${localStorage.getItem("token")}`,
-                },
             });
             if (response.ok) {
                 toast.success('Notification deleted');
@@ -158,11 +138,8 @@ export function Notifications() {
 
     const deleteAllNotifications = async () => {
         try {
-            const response = await fetch("/api/notifications", {
+            const response = await authFetch("/api/notifications", {
                 method: "DELETE",
-                headers: {
-                    Authorization: `Bearer ${localStorage.getItem("token")}`,
-                },
             });
             if (response.ok) {
                 toast.success('All notifications cleared');

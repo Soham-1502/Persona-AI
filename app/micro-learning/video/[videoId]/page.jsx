@@ -1,6 +1,6 @@
 'use client'
 
-import { authFetch } from "@/lib/auth-client";
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useParams, useRouter } from 'next/navigation';
 import DigitalSmartNotesTab from '@/app/components/micro-learning/DigitalSmartNotesTab';
@@ -25,11 +25,10 @@ async function saveVideoSession({ sessionId, videoId, playlistId, videoTitle, cu
   if (_videoSaveInFlight) return; // Skip if a save is already running
   _videoSaveInFlight = true;
   try {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    if (!token || !sessionId) return;
-    await fetch('/api/micro-learning/active-session', {
+    if (!isAuthenticated() || !sessionId) return;
+    await authFetch('/api/micro-learning/active-session', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionId,
         gameType: 'mcq',

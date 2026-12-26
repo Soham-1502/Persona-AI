@@ -5,6 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Camera, UserIcon, AtSign, FileText, X, Save } from "lucide-react";
 import { toast } from "sonner";
 import { useState, useEffect } from "react";
+import { authFetch } from "@/lib/auth-client";
 
 export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
     const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -63,13 +64,10 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
     const handleSaveProfile = async () => {
         setIsSavingProfile(true);
         try {
-            const token = localStorage.getItem("token");
-
-            const res = await fetch("/api/auth/profile", {
+            const res = await authFetch("/api/auth/profile", {
                 method: "PUT",
                 headers: {
                     "Content-Type": "application/json",
-                    Authorization: `Bearer ${token}`,
                 },
                 body: JSON.stringify({
                     firstName: profileForm.firstName,
