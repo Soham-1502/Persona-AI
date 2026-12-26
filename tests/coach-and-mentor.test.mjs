@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aiRequests, api, fetchReplies, load, newUser, setAiReply, User } from "./helpers/app.mjs";
+import { aiRequests, api, fetchReplies, load, model, newUser, setAiReply, User } from "./helpers/app.mjs";
+
+await model("chatSession.model"); // the test about private conversations needs its unique index
 
 const { paceOf, isLookingAtCamera, dominantExpression } = await load("lib/speech-metrics.js");
 let count = 0;
