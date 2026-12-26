@@ -1,16 +1,10 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
-import { withGeminiFallback } from "@/lib/gemini-keys";
 import { readJson, requireUser, route, text } from "@/lib/api";
-import { runGroqAction } from "@/lib/ai-handler";
-import { GROQ_THINKING, OPENAI_MODEL } from "@/lib/ai-models";
+import { askQuizAi } from "@/lib/quiz-ai";
 import { bankQuestion } from "@/lib/question-bank";
 import FallbackQuestion from "@/models/FallbackQuestion";
 import QuizQuestion from "@/models/QuizQuestion";
 import { safeError } from "@/lib/safe-error";
-
-// Initialize OpenAI
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || "", maxRetries: 0 });
 
 // Helper to extract JSON from potentially markdown-wrapped responses
 function extractJSON(text) {
@@ -35,6 +29,14 @@ function extractJSON(text) {
     }
     throw new Error("Could not extract JSON from AI response");
   }
+}
+
+function readQuestion(content) {
+  const parsed = extractJSON(content);
+  if (typeof parsed.question !== "string" || !parsed.question || !parsed.answer) {
+    throw new Error("The AI reply had no question and answer");
+  }
+  return { question: parsed.question, answer: String(parsed.answer) };
 }
 
 const LEVELS = ["easy", "medium", "hard"];
@@ -81,68 +83,8 @@ Rules: Return ONLY valid JSON: {"question":"...","answer":"..."}
 Be creative and original. Seed: ${rngSeed}.
 ${avoidClause}`;
 
-    // Race top AI providers to get the fastest response
-    const aiPromises = [];
-
-    // 1. Groq Promise (Fastest usually)
-    const groqPromise = (async () => {
-      const completion = await runGroqAction((groq, model) =>
-        groq.chat.completions.create({
-          messages: [{ role: "user", content: prompt }],
-          model: model,
-          temperature: 0.7,
-          ...GROQ_THINKING,
-        })
-      );
-      const content = completion.choices[0]?.message?.content;
-      if (!content) throw new Error("Groq returned empty content");
-      return { content, source: "Groq" };
-    })();
-    aiPromises.push(groqPromise);
-
-    // 2. OpenAI Promise
-    const openAIPromise = (async () => {
-      const completion = await openai.chat.completions.create({
-        messages: [{ role: "user", content: prompt }],
-        model: OPENAI_MODEL,
-        response_format: { type: "json_object" },
-      });
-      const content = completion.choices[0]?.message?.content;
-      if (!content) throw new Error("OpenAI returned empty content");
-      return { content, source: "OpenAI" };
-    })();
-    aiPromises.push(openAIPromise);
-
-    // 3. Gemini Promise (with fallback chain)
-    const geminiPromise = (async () => {
-      return await withGeminiFallback(async (client, modelName, provider) => {
-        if (provider === 'gemini') {
-          const model = client.getGenerativeModel({ model: modelName });
-          const result = await model.generateContent(prompt);
-          const content = result.response.text();
-          if (!content) throw new Error("Gemini returned empty content");
-          return { content, source: `Gemini (${modelName})` };
-        } else {
-          const completion = await client.chat.completions.create({
-            messages: [{ role: "user", content: prompt }],
-            model: modelName,
-            temperature: 0.7,
-            ...GROQ_THINKING,
-          });
-          const content = completion.choices[0]?.message?.content;
-          if (!content) throw new Error("Groq fallback empty");
-          return { content, source: `Groq Fallback (${modelName})` };
-        }
-      });
-    })();
-    aiPromises.push(geminiPromise);
-
     try {
-      const bestResult = await Promise.any(aiPromises);
-      const parsed = extractJSON(bestResult.content);
-      if (typeof parsed.question === "string" && parsed.question && parsed.answer) {
-        return { question: parsed.question, answer: String(parsed.answer) };
-      }
+      return await askQuizAi(prompt, { temperature: 0.7, read: readQuestion });
     } catch (error) {
       console.warn("AI question generation failed, using a stored question:", safeError(error));
     }

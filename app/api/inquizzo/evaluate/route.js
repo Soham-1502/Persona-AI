@@ -1,15 +1,9 @@
 import { NextResponse } from "next/server";
-import OpenAI from "openai";
-import { withGeminiFallback } from "@/lib/gemini-keys";
 import { ApiError, idField, readJson, requireUser, route, text } from "@/lib/api";
 import stringSimilarity from "string-similarity";
-import { runGroqAction } from "@/lib/ai-handler";
-import { GROQ_THINKING, OPENAI_MODEL } from "@/lib/ai-models";
+import { askQuizAi } from "@/lib/quiz-ai";
 import { recordQuizAttempt } from "@/lib/scoring";
 import QuizQuestion from "@/models/QuizQuestion";
-import { safeError } from "@/lib/safe-error";
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY || "", maxRetries: 0 });
 
 export const POST = route(async (req) => {
   const user = await requireUser(req, { name: "evaluate", limit: 200 });
@@ -64,6 +58,25 @@ export const POST = route(async (req) => {
   return NextResponse.json({ result });
 });
 
+// The reply may wrap the JSON in markdown or other text
+function extractJSON(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    const match = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (match) return JSON.parse(match[1].trim());
+    const jsonMatch = text.match(/\{[\s\S]*"isCorrect"[\s\S]*\}/);
+    if (jsonMatch) return JSON.parse(jsonMatch[0]);
+    return {};
+  }
+}
+
+function readVerdict(content) {
+  const evaluation = extractJSON(content);
+  if (typeof evaluation.isCorrect !== "boolean") throw new Error("The AI reply had no verdict");
+  return evaluation;
+}
+
 async function grade(question, correctAnswer, userAnswer, outcome) {
   if (outcome !== "answer") {
     const feedback =
@@ -84,82 +97,7 @@ Respond ONLY in JSON with the following structure:
   "explanation": "A detailed 4-5 sentence educational explanation about the topic/answer. Do NOT mention 'the user', 'your answer', or 'the user's answer'. Focus entirely on the subject matter and why the answer is what it is."
 }`;
 
-    // Race AI evaluation using Multi-Key Chain vs OpenAI vs Gemini
-    const aiPromises = [];
-
-    // 1. Groq Promise
-    const groqPromise = (async () => {
-      const completion = await runGroqAction((groq, model) =>
-        groq.chat.completions.create({
-          messages: [{ role: "user", content: prompt }],
-          model: model,
-          temperature: 0.3,
-          ...GROQ_THINKING,
-        })
-      );
-      const content = completion.choices[0]?.message?.content;
-      if (!content) throw new Error("Groq empty");
-      return content;
-    })();
-    aiPromises.push(groqPromise);
-
-    // 2. OpenAI Promise
-    const openAIPromise = (async () => {
-      const completion = await openai.chat.completions.create({
-        messages: [{ role: "user", content: prompt }],
-        model: OPENAI_MODEL,
-        response_format: { type: "json_object" },
-      });
-      const content = completion.choices[0]?.message?.content;
-      if (!content) throw new Error("OpenAI returned empty content");
-      return content;
-    })();
-    aiPromises.push(openAIPromise);
-
-    // 3. Gemini Promise
-    const geminiPromise = (async () => {
-      return await withGeminiFallback(async (client, modelName, provider) => {
-        if (provider === 'gemini') {
-          const model = client.getGenerativeModel({ model: modelName });
-          const result = await model.generateContent(prompt);
-          const content = result.response.text();
-          if (!content) throw new Error("Gemini empty");
-          return content;
-        } else {
-          const completion = await client.chat.completions.create({
-            messages: [{ role: "user", content: prompt }],
-            model: modelName,
-            temperature: 0.3,
-            ...GROQ_THINKING,
-          });
-          return completion.choices[0]?.message?.content || "";
-        }
-      });
-    })();
-    aiPromises.push(geminiPromise);
-
-    let evaluationText;
-    try {
-      evaluationText = await Promise.any(aiPromises);
-    } catch (aggregateError) {
-      console.error("All AI evaluators failed:", safeError(aggregateError));
-      throw new Error("All evaluation models failed");
-    }
-
-    // Helper to extract JSON from potentially markdown-wrapped evaluation
-    const extractJSON = (text) => {
-      try { return JSON.parse(text); } catch {
-        const match = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-        if (match) return JSON.parse(match[1].trim());
-        const jsonMatch = text.match(/\{[\s\S]*"isCorrect"[\s\S]*\}/);
-        if (jsonMatch) return JSON.parse(jsonMatch[0]);
-        return {};
-      }
-    };
-
-    const evaluation = extractJSON(evaluationText || "{}");
-
-    if (typeof evaluation.isCorrect !== "boolean") throw new Error("The AI reply had no verdict");
+    const evaluation = await askQuizAi(prompt, { temperature: 0.3, read: readVerdict });
     const { isCorrect } = evaluation;
     const similarity = stringSimilarity.compareTwoStrings(userAnswer.toLowerCase(), correctAnswer.toLowerCase());
 
