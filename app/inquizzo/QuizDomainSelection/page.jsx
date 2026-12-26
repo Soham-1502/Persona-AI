@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
 import { QUIZ_STRUCTURE } from "@/lib/quizData";
 import { toast, Toaster } from "sonner";
-import { authFetch } from "@/lib/auth-client";
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import SoftOrb from '@/app/components/shared/SoftOrb';
 import SessionRewards from '@/app/components/pip/SessionRewards';
 import { pipAnswer } from '@/lib/pip';
@@ -326,23 +326,18 @@ const QuizDomainSelectionInner = () => {
     searchPlaceholder: '#94A3B8',
   };
 
-  const getAuthToken = () => localStorage.getItem("token") || localStorage.getItem("authToken");
-
   const makeAuthenticatedRequest = async (url, options = {}) => {
-    const token = getAuthToken();
-    if (!token) throw new Error("No authentication token found");
-
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 120000); // 2-minute limit
 
     const config = {
       ...options,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...options.headers },
+      headers: { "Content-Type": "application/json", ...options.headers },
       signal: controller.signal
     };
 
     try {
-      const response = await fetch(url, config);
+      const response = await authFetch(url, config);
       clearTimeout(timeoutId);
 
       if (response.status === 401) throw new Error("Authentication failed");
@@ -722,8 +717,7 @@ const QuizDomainSelectionInner = () => {
 
   const saveActiveSession = async (overrideData = {}) => {
     try {
-      const token = getAuthToken();
-      if (!token || !sessionIdRef.current || showSessionEnd) return;
+      if (!isAuthenticated() || !sessionIdRef.current || showSessionEnd) return;
 
       const sessionData = {
         sessionId: sessionIdRef.current,
@@ -742,9 +736,9 @@ const QuizDomainSelectionInner = () => {
         ...overrideData
       };
 
-      await fetch("/api/inquizzo/active-session", {
+      await authFetch("/api/inquizzo/active-session", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(sessionData),
       });
     } catch (err) {
@@ -765,8 +759,7 @@ const QuizDomainSelectionInner = () => {
 
   const loadActiveSession = async () => {
     try {
-      const token = getAuthToken();
-      if (!token) return false;
+      if (!isAuthenticated()) return false;
 
       const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
       if (data?.session) {
@@ -814,11 +807,9 @@ const QuizDomainSelectionInner = () => {
 
   const deleteActiveSession = async () => {
     try {
-      const token = getAuthToken();
-      if (!token) return;
-      await fetch("/api/inquizzo/active-session", {
+      if (!isAuthenticated()) return;
+      await authFetch("/api/inquizzo/active-session", {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` }
       });
     } catch (err) {
       console.error("Failed to delete active session:", err);

@@ -15,7 +15,7 @@ import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { authFetch } from "@/lib/auth-client";
+import { authFetch, isAuthenticated as hasLogin } from "@/lib/auth-client";
 import { isSkipRequest } from "@/lib/skip-phrases";
 import SoftOrb from '@/app/components/shared/SoftOrb';
 import SessionRewards from '@/app/components/pip/SessionRewards';
@@ -89,9 +89,8 @@ const QuizInner = () => {
 
   // ── Init ───────────────────────────────────────────────────
   useEffect(() => {
-    const token = localStorage.getItem("token");
     const userStr = localStorage.getItem("user");
-    if (token && userStr) {
+    if (hasLogin() && userStr) {
       try {
         const userData = JSON.parse(userStr);
         setUsername(userData.name || userData.username || userData.email || "");
@@ -213,30 +212,25 @@ const QuizInner = () => {
     }
   }, []);
 
-  const getAuthToken = () => localStorage.getItem("token") || localStorage.getItem("authToken");
-
   const handleAuthError = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("authToken");
     setIsAuthenticated(false);
     setError("Authentication failed. Please login again.");
   };
 
   const makeAuthenticatedRequest = async (url, options = {}) => {
-    const token = getAuthToken();
-    if (!token) { handleAuthError(); throw new Error("No authentication token found"); }
+    if (!hasLogin()) { handleAuthError(); throw new Error("Authentication failed"); }
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 120000); // 2-minute timeout limit
 
     const config = {
       ...options,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...options.headers },
+      headers: { "Content-Type": "application/json", ...options.headers },
       signal: controller.signal
     };
 
     try {
-      const response = await fetch(url, config);
+      const response = await authFetch(url, config);
       clearTimeout(timeoutId);
 
       if (response.status === 401) { handleAuthError(); throw new Error("Authentication failed"); }
@@ -605,8 +599,7 @@ const QuizInner = () => {
 
   const saveActiveSession = async (overrideData = {}) => {
     try {
-      const token = getAuthToken();
-      if (!token || !sessionIdRef.current || showSessionEnd) return;
+      if (!hasLogin() || !sessionIdRef.current || showSessionEnd) return;
 
       const sessionData = {
         sessionId: sessionIdRef.current,
@@ -622,9 +615,9 @@ const QuizInner = () => {
         ...overrideData
       };
 
-      await fetch("/api/inquizzo/active-session", {
+      await authFetch("/api/inquizzo/active-session", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(sessionData),
       });
     } catch (err) {
@@ -645,8 +638,7 @@ const QuizInner = () => {
 
   const loadActiveSession = async () => {
     try {
-      const token = getAuthToken();
-      if (!token) return false;
+      if (!hasLogin()) return false;
 
       const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
       // A session with a domain belongs to the subject quiz
@@ -679,11 +671,9 @@ const QuizInner = () => {
 
   const deleteActiveSession = async () => {
     try {
-      const token = getAuthToken();
-      if (!token) return;
-      await fetch("/api/inquizzo/active-session", {
+      if (!hasLogin()) return;
+      await authFetch("/api/inquizzo/active-session", {
         method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` }
       });
     } catch (err) {
       console.error("Failed to delete active session:", err);
@@ -691,8 +681,7 @@ const QuizInner = () => {
   };
 
   const getAIQuestion = async (diffOverride = null) => {
-    const token = getAuthToken();
-    if (!token) { setError("Please login to access quiz questions."); setIsAuthenticated(false); return; }
+    if (!hasLogin()) { setError("Please login to access quiz questions."); setIsAuthenticated(false); return; }
     setIsLoading(true); setError("");
     const actualDifficulty = (typeof diffOverride === "string" && ["easy", "medium", "hard"].includes(diffOverride)) ? diffOverride : (selectedDifficulty || "medium");
     const topics = ["general knowledge", "science", "history", "geography", "technology", "sports", "mathematics", "coding"];

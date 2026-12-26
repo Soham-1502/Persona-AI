@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { CalendarClock } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { authFetch } from "@/lib/auth-client";
 
 export function EditReminderDialog({ children, reminder, onReminderUpdated }) {
   const [open, setOpen] = useState(false);
@@ -84,11 +85,10 @@ export function EditReminderDialog({ children, reminder, onReminderUpdated }) {
       };
 
       // Dynamic PUT request to your API
-      const response = await fetch(`/api/dashboard/reminders/${reminder._id}`, {
+      const response = await authFetch(`/api/dashboard/reminders/${reminder._id}`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${localStorage.getItem('token')}`, // ADD THIS
         },
         body: JSON.stringify(reminderData),
       });

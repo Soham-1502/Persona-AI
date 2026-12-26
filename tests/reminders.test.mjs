@@ -61,7 +61,7 @@ test("the daily run needs its secret, and mails each summary once to those who w
   const user = await newUser();
   await newUser();
   await User.updateOne({ _id: user.id }, { "settings.reminderEmails": true });
-  const run = (token) => api("GET", "cron/daily", { token });
+  const run = (secret) => api("GET", "cron/daily", { headers: { authorization: `Bearer ${secret}` } });
   assert.equal((await run("wrong")).status, 401);
   mails.length = 0;
   await Promise.all([run("cron-secret"), run("cron-secret")]);

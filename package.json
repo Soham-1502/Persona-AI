@@ -47,7 +47,6 @@
     "joi": "^18.0.2",
     "jsonwebtoken": "^9.0.3",
     "jspdf": "^4.2.0",
-    "jwt-decode": "^4.0.0",
     "lucide-react": "^0.563.0",
     "mongoose": "^9.1.6",
     "next": "16.5.3",

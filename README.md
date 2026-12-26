@@ -25,6 +25,9 @@ npm install
 
 Copy `.env.example` to `.env.local` and fill it in. The file explains where each value comes from.
 
+Signing up with an email address sends a code to it. Without `EMAIL_USER` and `EMAIL_PASS`, `npm run dev`
+prints that code in the terminal instead. The live site needs both, or only Google sign-up works.
+
 ```bash
 npm run dev
 ```
@@ -62,7 +65,10 @@ GitHub runs the tests and the build on every push (`.github/workflows/test.yml`)
 
 Rules worth knowing:
 
-- Wrap every new route in `route()`, and call `requireUser()` first unless guests may use it.
+- Wrap every new route in `route()`, and call `requireUser()` first unless guests may use it. `route()`
+  also refuses changes sent from other websites.
+- The login is a cookie that scripts can't read. In the browser, call the app's routes with `authFetch()`.
+- Pages may only load from the services listed in `next.config.mjs`. Add a new outside service there.
 - Answers and points are decided on the server. Never trust a score sent by the browser.
 - A new model with a `userId` must be added to `app/api/auth/account/route.js`, so deleting an account stays
   complete. A test checks this.

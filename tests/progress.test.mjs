@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { api, load, model, newUser, User } from "./helpers/app.mjs";
+import { api, load, mails, model, newNetwork, newUser, User } from "./helpers/app.mjs";
 
 const Coach = await model("ConfidenceCoachSession", "ConfidenceCoachSession");
 const ChatSession = await model("chatSession.model");
@@ -79,7 +79,12 @@ test("XP comes from all modules, and a retaken quiz question counts once", async
 });
 
 test("email and password are enough to register, and two alike get different usernames", async () => {
-  const register = (email) => api("POST", "auth/register", { body: { email, password: "secret12" } });
+  const register = async (email) => {
+    const started = await api("POST", "auth/register", { body: { email, password: "secret12" }, headers: newNetwork() });
+    assert.equal(started.status, 201);
+    const code = mails.at(-1).subject.match(/\d{6}/)[0];
+    return api("POST", "auth/verify-signup", { body: { signupId: started.signupId, code }, headers: newNetwork() });
+  };
   const first = await register("jane.doe@one.com");
   const second = await register("jane.doe@two.com");
   assert.equal(first.status, 201);

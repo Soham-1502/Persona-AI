@@ -1,5 +1,6 @@
 'use client';
 
+import { setAuth } from '@/lib/auth-client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useGoogleLogin } from '@react-oauth/google';
@@ -27,10 +28,7 @@ export default function GoogleSignInButton({ onError }) {
           return;
         }
 
-        localStorage.setItem('token', responseData.data);
-        if (responseData.user) {
-          localStorage.setItem('user', JSON.stringify(responseData.user));
-        }
+        setAuth(responseData);
 
         toast.success('Login successful!');
         router.push('/dashboard');

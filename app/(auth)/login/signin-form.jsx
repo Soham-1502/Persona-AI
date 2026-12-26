@@ -1,5 +1,6 @@
 'use client';
 
+import { setAuth } from '@/lib/auth-client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Eye, EyeOff } from 'lucide-react';
@@ -53,11 +54,7 @@ export default function SignInForm() {
                 return;
             }
 
-            // Store token and user data
-            localStorage.setItem('token', responseData.data);
-            if (responseData.user) {
-                localStorage.setItem('user', JSON.stringify(responseData.user));
-            }
+            setAuth(responseData);
 
             toast.success('Login successful!');
             router.push('/dashboard');

@@ -168,8 +168,6 @@ const userSchema = new mongoose.Schema({
   resetOTP: { type: String },
   resetOTPExpiry: { type: Date },
   resetOTPAttempts: { type: Number, default: 0 },
-  resetOTPSendCount: { type: Number, default: 0 },
-  resetOTPWindowStart: { type: Date },
 
   // Timestamps
   createdAt: {
@@ -202,6 +200,8 @@ userSchema.pre("save", async function () {
 
   // Always hash a new password, including on accounts linked to Google
   if (!this.isModified("password") || !this.password) return;
+  // Sign-up hashes the password before the account exists. $locals can only be set by server code.
+  if (this.$locals.passwordIsHashed && this.hasPassword()) return;
 
   try {
     const salt = await bcrypt.genSalt(12);

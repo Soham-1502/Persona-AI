@@ -6,6 +6,7 @@ import axios from "axios";
 import Link from 'next/link';
 import { ArrowLeft, KeyRound, Lock, Eye, EyeOff } from 'lucide-react';
 import { toast } from "sonner";
+import { newPassword as passwordRule } from '@/lib/zod/auth.schema';
 import { useTheme } from 'next-themes';
 import FloatingLines from '@/app/components/landing/ui/FloatingLines';
 
@@ -55,6 +56,11 @@ const ResetPasswordForm = () => {
     e.preventDefault();
     if (!otp || !newPassword) {
       toast.error("Please fill in all fields");
+      return;
+    }
+    const checked = passwordRule.safeParse(newPassword);
+    if (!checked.success) {
+      toast.error(checked.error.issues[0].message);
       return;
     }
 
@@ -148,7 +154,7 @@ const ResetPasswordForm = () => {
                   <input
                     id="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="••••••••"
+                    placeholder="At least 8 characters"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="w-full px-4 py-3 rounded-lg bg-background border border-input text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 transition-all shadow-xs"

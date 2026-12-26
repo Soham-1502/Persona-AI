@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, readJson, requireUser, route } from "@/lib/api";
+import { endSession } from "@/lib/auth";
 import { sendAccountAlert } from "@/lib/mailer";
 import ActiveQuizSession from "@/models/ActiveQuizSession";
 import ChatSession from "@/models/chatSession.model";
@@ -45,5 +46,5 @@ export const DELETE = route(async (req) => {
   await sendAccountAlert(user, "Your account was deleted", [
     "Your PersonaAI account and its data were deleted, as requested in Settings.",
   ]);
-  return NextResponse.json({ success: true });
+  return endSession(req, NextResponse.json({ success: true }));
 });

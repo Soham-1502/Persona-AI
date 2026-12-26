@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import axios from "axios";
 import { useRouter } from "next/navigation";
 import Link from 'next/link';
-import GoogleSignInButton from '@/app/components/shared/auth/GoogleSignInButton';
 import { ArrowLeft, Mail } from 'lucide-react';
 import { toast } from "sonner";
 import { useTheme } from 'next-themes';
@@ -15,7 +14,6 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const [googleNotice, setGoogleNotice] = useState("");
   const router = useRouter();
   const { theme } = useTheme();
 
@@ -31,7 +29,6 @@ export default function ForgotPassword() {
     }
 
     setIsLoading(true);
-    setGoogleNotice("");
 
     try {
       const res = await axios.post(
@@ -46,11 +43,7 @@ export default function ForgotPassword() {
       }, 1500);
 
     } catch (err) {
-      if (err.response?.data?.code === "GOOGLE_ACCOUNT") {
-        setGoogleNotice(err.response.data.message);
-      } else {
-        toast.error(err.response?.data?.message || "Failed to send recovery email");
-      }
+      toast.error(err.response?.data?.message || "Failed to send recovery email");
     } finally {
       setIsLoading(false);
     }
@@ -109,10 +102,7 @@ export default function ForgotPassword() {
                   type="email"
                   placeholder="name@example.com"
                   value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    setGoogleNotice("");
-                  }}
+                  onChange={(e) => setEmail(e.target.value)}
                   className="w-full px-4 py-3 rounded-lg bg-background border border-input text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 transition-all shadow-xs"
                   required
                 />
@@ -130,13 +120,6 @@ export default function ForgotPassword() {
                 )}
               </button>
             </form>
-
-            {googleNotice && (
-              <div role="status" className="p-4 rounded-lg bg-primary/10 border border-primary/20 space-y-3">
-                <p className="text-sm text-foreground text-center">{googleNotice}</p>
-                <GoogleSignInButton onError={(message) => toast.error(message)} />
-              </div>
-            )}
 
             <div className="text-center mt-6">
               <p className="text-sm text-muted-foreground">

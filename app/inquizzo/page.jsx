@@ -13,7 +13,7 @@ import {
 import { useRouter } from 'next/navigation';
 import Header from '@/app/components/shared/header/Header.jsx';
 import { cn } from "@/lib/utils";
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import SoftOrb from '@/app/components/shared/SoftOrb';
@@ -214,12 +214,7 @@ export default function InQuizzoDashboard() {
   const fetchDashboardStats = async (range) => {
     try {
       setLoading(true);
-      const token = getAuthToken();
-      const response = await fetch(`/api/inquizzo/dashboard-stats?range=${range}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await authFetch(`/api/inquizzo/dashboard-stats?range=${range}`);
 
       if (!response.ok) throw new Error('Failed to fetch stats');
 
