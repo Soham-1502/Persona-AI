@@ -6,6 +6,8 @@ import { useTheme } from 'next-themes';
 import { authFetch } from '@/lib/auth-client';
 import { toast } from 'sonner';
 import BackButton from '@/app/components/micro-learning/BackButton';
+import SessionRewards from '@/app/components/pip/SessionRewards';
+import { pipSay } from '@/lib/pip';
 import { 
   Brain, 
   Lock, 
@@ -247,6 +249,7 @@ function QuizContent() {
       setResults(data.results);
       setXpEarned(data.xpEarned);
       setSubmitted(true);
+      pipSay(`${data.correctCount} of ${data.results.length} right. Read the explanations below, then say it back in your own words.`, { mood: 'cheer' });
       // For the articulation-results page
       localStorage.setItem('mainMcqPoints', data.xpEarned.toString());
 
@@ -422,6 +425,8 @@ function QuizContent() {
               color: t.accent,
             }}>{xpEarned > 0 ? `+${xpEarned} XP` : 'Already earned for this video'}</span>
           </div>
+
+          <SessionRewards className="mb-8" />
 
           {/* Detailed Review */}
           <h3 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '16px' }}>Detailed Review</h3>

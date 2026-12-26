@@ -15,9 +15,7 @@ export default function SignUpForm() {
     const form = useForm({
         resolver: zodResolver(authValidation.register),
         defaultValues: {
-            username: '',
             firstName: '',
-            lastName: '',
             email: '',
             password: '',
         },
@@ -47,9 +45,7 @@ export default function SignUpForm() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    username: data.username,
-                    firstName: data.firstName,
-                    lastName: data.lastName,
+                    firstName: data.firstName.trim(),
                     email: data.email,
                     password: data.password,
                 }),
@@ -83,31 +79,13 @@ export default function SignUpForm() {
     return (
         <form onSubmit={form.handleSubmit(onSubmit)} className="w-full max-w-92.5">
             <div className="space-y-4">
-                {/* Username Input */}
-                <div>
-                    <Input
-                        type="text"
-                        placeholder="Username"
-                        disabled={isLoading}
-                        suppressHydrationWarning
-                        className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
-                        {...form.register('username')}
-                    />
-                    {form.formState.errors.username && (
-                        <p className="text-destructive text-sm mt-1">
-                            {form.formState.errors.username.message}
-                        </p>
-                    )}
-                    <p className="text-muted-foreground text-xs mt-1">
-                        Letters, numbers, and underscores only
-                    </p>
-                </div>
-
                 {/* First Name Input */}
                 <div>
                     <Input
                         type="text"
-                        placeholder="First Name"
+                        placeholder="First name (optional)"
+                        aria-label="First name"
+                        autoComplete="given-name"
                         disabled={isLoading}
                         suppressHydrationWarning
                         className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
@@ -116,23 +94,6 @@ export default function SignUpForm() {
                     {form.formState.errors.firstName && (
                         <p className="text-destructive text-sm mt-1">
                             {form.formState.errors.firstName.message}
-                        </p>
-                    )}
-                </div>
-
-                {/* Last Name Input */}
-                <div>
-                    <Input
-                        type="text"
-                        placeholder="Last Name"
-                        disabled={isLoading}
-                        suppressHydrationWarning
-                        className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
-                        {...form.register('lastName')}
-                    />
-                    {form.formState.errors.lastName && (
-                        <p className="text-destructive text-sm mt-1">
-                            {form.formState.errors.lastName.message}
                         </p>
                     )}
                 </div>

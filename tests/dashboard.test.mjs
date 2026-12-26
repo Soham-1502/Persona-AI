@@ -10,11 +10,11 @@ const live = ({ token }) => api("GET", "dashboard/live-data", { token });
 
 test("the streak counts days in a row, up to today or yesterday", () => {
   const streak = (...days) => computeStreak(days, "2026-03-02");
-  assert.deepEqual(streak(), { current: 0, longest: 0 });
-  assert.deepEqual(streak("2026-03-02", "2026-03-01", "2026-02-28", "2026-02-20"), { current: 3, longest: 3 });
+  assert.deepEqual(streak(), { current: 0, longest: 0, freezes: 0 });
+  assert.deepEqual(streak("2026-03-02", "2026-03-01", "2026-02-28", "2026-02-20"), { current: 3, longest: 3, freezes: 0 });
   assert.equal(streak("2026-03-01", "2026-02-28").current, 2);
   assert.equal(streak("2026-02-28", "2026-02-27").current, 0);
-  assert.deepEqual(streak("2026-01-01", "2026-01-02", "2026-03-02"), { current: 1, longest: 2 });
+  assert.deepEqual(streak("2026-01-01", "2026-01-02", "2026-03-02"), { current: 1, longest: 2, freezes: 0 });
 });
 
 test("days start at midnight in India", () => {

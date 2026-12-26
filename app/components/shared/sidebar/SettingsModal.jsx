@@ -149,6 +149,13 @@ export default function SettingsModal({ isOpen, onClose }) {
                                     </button>
                                 </div>
                             </div>
+                            <Link href="/onboarding" onClick={onClose} className="flex items-center justify-between rounded-lg border p-4 dark:border-white/10 hover:border-primary/50">
+                                <span>
+                                    <span className="block font-medium text-foreground">Your plan</span>
+                                    <span className="block text-sm text-muted-foreground">Change your goal, daily pace, coaching style and mentor.</span>
+                                </span>
+                                <span aria-hidden="true">→</span>
+                            </Link>
                         </TabsContent>
 
                         {/* NOTIFICATIONS TAB */}

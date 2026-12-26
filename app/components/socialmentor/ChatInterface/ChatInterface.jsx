@@ -10,6 +10,9 @@ import { authFetch } from "@/lib/auth-client";
 import { avatarSpeech } from "@/lib/avatar-speech";
 import { conversationOf } from "@/lib/mentor-chat";
 import { readEvents } from "@/lib/sse";
+import SessionRewards from "@/app/components/pip/SessionRewards";
+import { pipSay, progressChanged } from "@/lib/pip";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // Shown in the chat in place of a reply, with a button to try again. Never saved or sent to the AI.
 const failedNote = (text) => ({ id: `failed-${Date.now()}`, role: "ai", text: `⚠️ ${text}`, timestamp: new Date(), failed: true });
@@ -20,6 +23,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
     const [currentSessionId, setCurrentSessionId] = useState("");
     const [isListening, setIsListening] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
+    const [showWrapUp, setShowWrapUp] = useState(false);
     const [maleVoices, setMaleVoices] = useState([]);
     const [femaleVoices, setFemaleVoices] = useState([]);
     const [selectedMaleVoice, setSelectedMaleVoice] = useState("");
@@ -499,6 +503,9 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
 
             setIsLoading(false);
             saveToDB(currentSessionId, [...history, { ...aiMsg, text: reply, timestamp: new Date() }]);
+            saveQueueRef.current.then(progressChanged);
+            const turns = history.filter((m) => m.role === "user").length;
+            if (turns % 5 === 0) pipSay(`${turns} messages in. Try saying your favourite line out loud once.`, { mood: "cheer" });
             handleSpeakMessage(reply);
         } catch (error) {
             setIsLoading(false);
@@ -568,6 +575,17 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                         </div>
                     </div>
                 </div>
+                <div className="flex items-center gap-2">
+                {messages.some((m) => m.role === "user") && (
+                    <button
+                        onClick={() => setShowWrapUp(true)}
+                        suppressHydrationWarning
+                        className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border transition-all hover:scale-105 active:scale-95"
+                        style={{ borderColor: t.btnPrimaryBg, color: t.textPrimary }}
+                    >
+                        Wrap up
+                    </button>
+                )}
                 <button
                     onClick={onNewChat}
                     suppressHydrationWarning
@@ -576,6 +594,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                 >
                     + New
                 </button>
+                </div>
             </div>
 
             {/* Messages */}
@@ -721,6 +740,15 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                     </button>
                 </div>
             </div>
+
+            <Dialog open={showWrapUp} onOpenChange={setShowWrapUp}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Nice conversation</DialogTitle>
+                    </DialogHeader>
+                    {showWrapUp && <SessionRewards />}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

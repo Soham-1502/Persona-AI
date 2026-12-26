@@ -32,7 +32,7 @@ export default function AboutSection() {
                         </div>
                         <h3 className="text-xl font-bold mb-3 text-foreground">Who We Are</h3>
                         <p className="text-muted-foreground leading-relaxed">
-                            A team of educators, psychologists, and AI developers who experienced confidence struggles ourselves. We're making personality development accessible and judgment-free for everyone.
+                            People who know what it&apos;s like to freeze when it's their turn to speak, building a place to practise without being judged.
                         </p>
                     </motion.div>
 
@@ -45,7 +45,7 @@ export default function AboutSection() {
                         </div>
                         <h3 className="text-xl font-bold mb-3 text-foreground">Our Mission</h3>
                         <p className="text-muted-foreground leading-relaxed">
-                            Help 100,000 students and professionals build authentic confidence through personalized AI modules. Success isn't just what you know, it's how confidently you communicate it.
+                            Make speaking practice something anyone can do daily. Success isn't just what you know, it's how confidently you communicate it.
                         </p>
                     </motion.div>
 
@@ -58,7 +58,7 @@ export default function AboutSection() {
                         </div>
                         <h3 className="text-xl font-bold mb-3 text-foreground">Our Approach</h3>
                         <p className="text-muted-foreground leading-relaxed">
-                            Five AI-powered modules: Confidence Coach, Voice Quiz, Microlearning, Social Mentor, and progress tracking. Each adapts to your pace and celebrates your growth.
+                            Short sessions, instant feedback and a plan that follows your goal. Small steps, repeated often.
                         </p>
                     </motion.div>
                 </div>

@@ -1,30 +1,33 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
+import { motion } from "framer-motion";
+import { useTheme } from "next-themes";
+import { useEffect, useState } from "react";
+import { Check } from "lucide-react";
 import { Subheading } from "./subheading";
-import { GetStartedButton } from "../../ui/MagneticButtons";
 import { WordReveal } from "../../ui/WordReveal";
 import FloatingLines from "../../ui/FloatingLines";
 
-import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+const fade = (delay) => ({
+  initial: { opacity: 0, y: 12 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.6, delay },
+});
 
 export default function HeroSection() {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
+    setMounted(true); // eslint-disable-line react-hooks/set-state-in-effect -- the theme is only known in the browser
   }, []);
 
-  const isLight = mounted && resolvedTheme === 'light';
+  const isLight = mounted && resolvedTheme === "light";
 
   return (
-    <section className="pb-24 pt-20 relative overflow-hidden bg-background min-h-[100vh] flex items-center transition-colors duration-300">
-
-      {/* FLOATING LINES – FULL BLEED BACKGROUND */}
-      <div className="absolute inset-0 z-[5] pointer-events-auto">
+    <section className="relative flex min-h-[92vh] items-center overflow-hidden bg-background pb-20 pt-24 transition-colors duration-300">
+      <div className="pointer-events-auto absolute inset-0 z-0 opacity-70">
         <FloatingLines
           linesGradient={["#9067c6", "#8d86c9", "#242038"]}
           animationSpeed={isLight ? 1 : 1.1}
@@ -33,57 +36,41 @@ export default function HeroSection() {
           mouseDamping={isLight ? 0.05 : 0.07}
         />
       </div>
+      {/* A soft veil, so the text stays readable over the lines */}
+      <div className="pointer-events-none absolute inset-0 z-10 bg-[radial-gradient(ellipse_at_center,var(--background)_30%,transparent_75%)]" />
 
+      <div className="wrapper pointer-events-none relative z-20 w-full">
+        <div className="mx-auto max-w-3xl text-center">
+          <motion.div {...fade(0.1)} className="pointer-events-auto">
+            <Subheading text="Your AI speaking and confidence coach" />
+          </motion.div>
 
+          <WordReveal
+            text="Speak with confidence, a few minutes a day"
+            className="mx-auto mb-6 font-serif text-4xl font-bold tracking-tight text-foreground sm:text-6xl sm:leading-[1.08]"
+          />
 
-      <div className="max-w-[120rem] mx-auto relative z-20 w-full pointer-events-none">
-        <div className="wrapper pointer-events-auto">
-          <div className="max-w-[900px] mx-auto">
-            <div className="text-center pb-16">
+          <motion.p {...fade(0.5)} className="mx-auto max-w-xl text-lg text-muted-foreground sm:text-xl">
+            PersonaAI builds a daily plan around your goal: practise interviews, talks and hard conversations,
+            and see what to work on next.
+          </motion.p>
 
-              <motion-div className="pointer-events-auto" initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, delay: 0.2 }}>
-                <Subheading text="AI-Powered Confidence & Learning Platform" />
-              </motion-div>
+          <motion.div {...fade(0.7)} className="pointer-events-auto mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link href="/signup" className="w-full rounded-full bg-primary px-9 py-4 text-base font-semibold text-primary-foreground shadow-xl shadow-primary/30 transition-transform hover:scale-105 sm:w-auto">
+              Start free
+            </Link>
+            <a href="#try" className="w-full rounded-full border border-border bg-card/80 px-9 py-4 text-base font-semibold text-foreground transition-colors hover:border-primary sm:w-auto">
+              Try a 1-minute sample
+            </a>
+          </motion.div>
 
-              {/* BRAND NAME LOGO */}
-              <motion-div initial={{ opacity: 0, scale: 0.95, y: -10 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ duration: 0.6, delay: 0.1 }}>
-                <div className="flex justify-center items-center mb-6">
-                  <p className='text-5xl sm:text-7xl md:text-8xl font-bold font-serif tracking-tight text-primary'>
-                    <span className='text-foreground'>Persona</span>AI
-                  </p>
-                </div>
-              </motion-div>
-
-              {/* ANTIGRAVITY TYPOGRAPHY - BOLD SERIF */}
-              <WordReveal
-                text="Become the best version of yourself"
-                className="font-serif text-foreground mx-auto font-bold mb-6 text-4xl sm:text-[52px] sm:leading-[1.1] max-w-[800px] tracking-tight"
-              />
-
-              {/* CLEAN SANS-SERIF BODY */}
-              <motion-p
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 1, delay: 1 }}
-                className="max-w-[600px] text-center mx-auto text-muted-foreground text-lg sm:text-xl font-sans"
-              >
-                PersonaAI helps students and young professionals improve
-                confidence, communication, and learning through personalized
-                AI-powered coaching and insights.
-              </motion-p>
-
-              <motion-div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.5, delay: 1.2 }}
-                className="mt-12 flex sm:flex-row flex-col gap-4 relative z-30 items-center justify-center"
-              >
-                <Link href="/login" className="w-full sm:w-auto">
-                  <GetStartedButton />
-                </Link>
-              </motion-div>
-            </div>
-          </div>
+          <motion.ul {...fade(0.9)} className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+            {["Free to start", "No card needed", "Camera video stays in your browser"].map((point) => (
+              <li key={point} className="flex items-center gap-1.5">
+                <Check className="size-4 text-primary" /> {point}
+              </li>
+            ))}
+          </motion.ul>
         </div>
       </div>
     </section>

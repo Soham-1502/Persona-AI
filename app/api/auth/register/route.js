@@ -47,18 +47,24 @@ export async function POST(req) {
       );
     }
 
-    // Check if username already exists (case-insensitive)
-    const username = body.username.toLowerCase();
-    const existingUsername = await User.findOne({ 
-      username: { $regex: new RegExp(`^${username}$`, 'i') } 
-    });
-    if (existingUsername) {
-      return NextResponse.json(
-        {
-          message: "This username is already taken. Please choose another one.",
-        },
-        { status: 409 },
-      );
+    // Without a username, one is made from the email address
+    const emailName = body.email.split("@")[0];
+    let username = (body.username || "").toLowerCase();
+    if (username) {
+      // Check if username already exists (case-insensitive)
+      const existingUsername = await User.findOne({
+        username: { $regex: new RegExp(`^${username}$`, 'i') }
+      });
+      if (existingUsername) {
+        return NextResponse.json(
+          {
+            message: "This username is already taken. Please choose another one.",
+          },
+          { status: 409 },
+        );
+      }
+    } else {
+      username = await freeUsername(emailName);
     }
 
     // Create new user
@@ -66,8 +72,8 @@ export async function POST(req) {
       username,
       email: body.email,
       password: body.password, // Will be hashed automatically by pre-save middleware
-      firstName: body.firstName,
-      lastName: body.lastName,
+      firstName: body.firstName || firstNameFrom(emailName),
+      lastName: body.lastName || "",
       fromGoogle: false,
       isVerified: false,
       isActive: true,
@@ -102,19 +108,31 @@ export async function POST(req) {
   }
 }
 
+async function freeUsername(emailName) {
+  const base = emailName.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 14).padEnd(3, "0");
+  let username = base;
+  while (await User.exists({ username })) username = `${base}${Math.floor(Math.random() * 100000)}`;
+  return username;
+}
+
+function firstNameFrom(emailName) {
+  const word = emailName.split(/[^\p{L}]+/u).find(Boolean) || "Friend";
+  return (word[0].toUpperCase() + word.slice(1)).slice(0, 50);
+}
+
 const validate = (data) => {
   const schema = Joi.object({
     username: Joi.string()
       .min(3)
       .max(20)
       .pattern(/^[a-zA-Z0-9_]+$/)
-      .required()
+      .allow("")
       .label("Username")
       .messages({
         'string.pattern.base': 'Username can only contain letters, numbers, and underscores',
       }),
-    firstName: Joi.string().min(2).max(50).required().label("First name"),
-    lastName: Joi.string().min(2).max(50).required().label("Last name"),
+    firstName: Joi.string().max(50).allow("").label("First name"),
+    lastName: Joi.string().max(50).allow("").label("Last name"),
     email: Joi.string().email().required().label("Email"),
     password: Joi.string().min(6).max(100).required().label("Password"),
   });

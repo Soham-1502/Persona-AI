@@ -8,9 +8,12 @@ A website for practising quizzes, speaking, social situations and short video le
 | Confidence Coach | `/confidence-coach` | Speaking practice with camera and microphone feedback |
 | Social Mentor | `/social-mentor` | Chat about social situations, with a talking avatar |
 | Micro-Learning | `/micro-learning` | YouTube lessons with a quiz and a speaking round |
-| Dashboard | `/dashboard` | Progress, streak and reminders |
+| Dashboard | `/dashboard` | What to do today, daily goal, streak, progress and reminders |
+| Setup | `/onboarding` | Five questions: goal, confidence area, daily pace, coaching style, mentor |
 
 Built with Next.js 16 (App Router), React 19, MongoDB (Mongoose) and Tailwind CSS.
+
+XP, streaks and recommendations are worked out on the server in `lib/progress.js` and `lib/activity.js`; the choices and their wording are in `lib/personalize.js`. Pip, the mascot, is in `app/components/pip/`.
 
 ## Start it on your computer
 

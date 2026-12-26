@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Target
 } from "lucide-react";
+import SessionRewards from '@/app/components/pip/SessionRewards';
 
 function ArticulationResultsContent() {
   const { resolvedTheme } = useTheme();
@@ -516,7 +517,9 @@ function ArticulationResultsContent() {
         )}
 
         {/* ═══ 7. RESTART BUTTON ═══ */}
-        <button
+<SessionRewards className="mt-16 w-full max-w-2xl" />
+
+                <button
           onClick={() => { window.location.href = '/micro-learning'; }}
           className="restart-btn"
           style={{

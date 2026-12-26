@@ -18,6 +18,8 @@ import { toast } from "sonner";
 import { authFetch } from "@/lib/auth-client";
 import { isSkipRequest } from "@/lib/skip-phrases";
 import SoftOrb from '@/app/components/shared/SoftOrb';
+import SessionRewards from '@/app/components/pip/SessionRewards';
+import { pipAnswer } from '@/lib/pip';
 
 /* ═══════════════════════════════════════════════════════════════
    COMPONENT
@@ -68,6 +70,13 @@ const QuizInner = () => {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedTopic, setSelectedTopic] = useState(null);
   const [chatHistory, setChatHistory] = useState([]);
+
+  // Pip reacts to each graded answer, with the explanation behind "Why?". Only graded answers
+  // reach the history, so error messages get no reaction.
+  useEffect(() => {
+    const last = chatHistory.at(-1);
+    if (showResult && last) pipAnswer(last.isCorrect, last.feedback);
+  }, [chatHistory.length]); // eslint-disable-line react-hooks/exhaustive-deps -- once per answer
 
   const isTransitioningRef = useRef(false);
   const recognitionRef = useRef(null);
@@ -1223,7 +1232,7 @@ const QuizInner = () => {
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider" style={{ color: t.textMuted }}>Answer</p>
                         <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-500" : isCorrectResult ? "text-green-500" : "text-red-500")}>
-                          {isTimeout ? "Time's Up!" : isCorrectResult ? "Right" : "Wrong"}
+                          {isTimeout ? "Time's Up!" : isCorrectResult ? "That's right" : "Not quite yet"}
                         </h4>
                       </div>
                     </div>
@@ -1353,9 +1362,9 @@ const QuizInner = () => {
 
       {/* ── Session End Overlay ────────────────────── */}
       {showSessionEnd && (
-        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex items-center justify-center p-4 overflow-hidden" style={{ backgroundColor: t.overlayBg }}>
+        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex p-4 overflow-y-auto" style={{ backgroundColor: t.overlayBg }}>
           <SoftOrb size={500} blur={120} color={isLight ? 'rgba(171,146,191,0.15)' : 'rgba(147,76,240,0.2)'} className="absolute top-1/4 left-1/4" />
-          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative px-4">
+          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative px-4 m-auto">
             <div
               className="relative rounded-2xl md:rounded-3xl p-5 md:p-8 overflow-hidden text-center shadow-2xl"
               style={{ background: t.overlayCardBg, border: `1px solid ${t.overlayBorder}` }}
@@ -1372,10 +1381,11 @@ const QuizInner = () => {
                   <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.textPrimary }}>{sessionScore}</p>
                 </div>
                 <div className="p-3 md:p-5 rounded-xl md:rounded-2xl" style={{ backgroundColor: t.overlayStatBg, border: `1px solid ${t.overlayBorder}` }}>
-                  <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: t.statLabel }}>Total XP</p>
-                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{score}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: t.statLabel }}>Correct</p>
+                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{chatHistory.filter((entry) => entry.isCorrect).length}/{chatHistory.length}</p>
                 </div>
               </div>
+              <SessionRewards className="mb-4" />
               <div className="flex flex-col gap-3 md:gap-4">
                 <button
                   data-cursor="button"

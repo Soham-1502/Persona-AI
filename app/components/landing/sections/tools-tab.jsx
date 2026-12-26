@@ -10,6 +10,7 @@ import {
   Brain,
 } from 'lucide-react';
 import Image from 'next/image';
+import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { PillSubheading } from '../ui/PillSubheading';
 
@@ -47,7 +48,7 @@ export default function AIToolsTabs() {
       darkImage: '/images/tab-image/socialmentor.jpeg',
       title: 'Navigate Social Dynamics',
       description:
-        'Prepare for difficult conversations, interviews, and networking events through personalized AI roleplay scenarios.',
+        'Prepare for difficult conversations, interviews, and networking events by talking them through with an AI mentor.',
     },
     {
       id: 'micro',
@@ -78,14 +79,12 @@ export default function AIToolsTabs() {
     <section id="ai-tools" className="py-14 md:py-28 dark:bg-dark-primary">
       <div className="wrapper">
         <div className="max-w-2xl mx-auto mb-12 text-center">
-          <PillSubheading text="AI Toolkit" />
+          <PillSubheading text="The modules" />
           <h2 className="mb-3 font-bold text-center text-foreground text-3xl md:text-title-lg">
-            All the AI tools you need, at your Fingertips.
+            Four ways to practise, one plan
           </h2>
           <p className="max-w-2xl mx-auto leading-6 text-muted-foreground">
-            Unlock the Potential of Innovation, Discover the Advanced AI Tools
-            Transforming Your Ideas into Reality with Unmatched Precision and
-            Intelligence.
+            Your dashboard brings them together and suggests the next one.
           </p>
         </div>
 
@@ -150,9 +149,9 @@ export default function AIToolsTabs() {
               <p className="max-w-xl mx-auto mb-6 text-sm text-muted-foreground">
                 {currentTab.description}
               </p>
-              <button className="px-6 py-3 text-sm font-medium text-white transition-colors rounded-full bg-primary hover:opacity-90">
+              <Link href="/signup" className="inline-block px-6 py-3 text-sm font-medium text-white transition-colors rounded-full bg-primary hover:opacity-90">
                 Try it now for free
-              </button>
+              </Link>
             </div>
           </div>
         </div>

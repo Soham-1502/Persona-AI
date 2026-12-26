@@ -4,7 +4,7 @@ import connectDB from "@/lib/db";
 import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
 import Feedback from "@/models/Feedback";
 
-const TYPES = ["feedback", "bug", "feature", "question", "contact"];
+const TYPES = ["feedback", "bug", "feature", "question", "contact", "waitlist"];
 
 // Used by the Help & Feedback window (logged in) and the /contact page (anyone)
 export const POST = route(async (req) => {

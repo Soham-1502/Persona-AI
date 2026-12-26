@@ -150,6 +150,13 @@ export function MobileMenu() {
                                     </div>
 
                                     <button
+                                        onClick={() => handleScrollToSection('pricing')}
+                                        className="text-left text-lg font-medium text-foreground/80 hover:text-foreground transition-colors"
+                                    >
+                                        Pricing
+                                    </button>
+
+                                    <button
                                         onClick={() => handleScrollToSection('about')}
                                         className="text-left text-lg font-medium text-foreground/80 hover:text-foreground transition-colors"
                                     >

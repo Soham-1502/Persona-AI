@@ -6,7 +6,7 @@ import { ChatInterface } from "@/app/components/socialmentor/ChatInterface/ChatI
 import dynamic from "next/dynamic";
 import { History, X, Trash2, Search, RefreshCw, Archive, ArchiveRestore } from "lucide-react";
 
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch, getAuthToken } from "@/lib/auth-client";
 import { DeleteHistoryAlert } from "@/app/components/socialmentor/DeleteHistoryAlert";
 import { useTheme } from "next-themes";
 import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
@@ -27,6 +27,14 @@ export default function SocialMentorPage() {
     const [avatarState, setAvatarState] = useState("idle"); // idle, thinking or talking
     const [isListening, setIsListening] = useState(false);
     const [avatarType, setAvatarType] = useState("male");
+
+    // Starts with the mentor chosen during onboarding
+    useEffect(() => {
+        authFetch('/api/preferences')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => data?.preferences.mentor && setAvatarType(data.preferences.mentor))
+            .catch(() => {});
+    }, []);
 
     const [showHistory, setShowHistory] = useState(false);
     const [sessions, setSessions] = useState([]);

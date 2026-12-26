@@ -114,6 +114,17 @@ const userSchema = new mongoose.Schema({
     bio: String,
   },
 
+  // Choices from onboarding. Empty until the user picks; onboardedAt is also set when they skip.
+  preferences: {
+    goal: String,
+    area: String,
+    pace: String,
+    style: String,
+    mentor: String,
+    timeZone: String,
+    onboardedAt: Date,
+  },
+
   // Choices made in the Settings window. Anything that sends mail or makes data public is opt-in.
   settings: {
     reminderEmails: { type: Boolean, default: false },

@@ -5,7 +5,7 @@
 import Header from '@/app/components/shared/header/Header.jsx';
 import MetricCard from '../components/dashboard/Card/MetricCard';
 import MetricCardSwiper from '../components/dashboard/Card/MetricCardSwiper';
-import { Trophy, Mic, Sparkles, Activity } from "lucide-react";
+import { Mic, Sparkles, Activity } from "lucide-react";
 import { ActivityChart, getActivityChartData } from '../components/dashboard/ActivityChart/ActivityChart.jsx';
 import InsightsCard from '../components/dashboard/Card/InsightsCard';
 import ModuleProgressSection from '../components/dashboard/ModuleProgressSection/ModuleProgressSection.jsx';
@@ -14,15 +14,25 @@ import { useMemo, useState, useEffect, useCallback } from 'react';
 import {
   getConfidenceScore,
   getConfidenceScoreBadge,
-  getCurrentStreakBadge,
   getTotalSessions,
   getTotalSessionsBadge,
   getVoiceQuizzes,
   getVoiceQuizzesBadge
 } from '../components/dashboard/Card/Metrics';
 import { authFetch, getAuthToken } from '@/lib/auth-client';
+import TodayCard from '../components/dashboard/Today/TodayCard';
+import { useProgress } from '@/lib/use-progress';
+import { useRouter } from 'next/navigation';
 export default function Home() {
   const [selectedDate, onDateChange] = useState('today');
+
+  const router = useRouter();
+  const { progress, failed: progressFailed, reload } = useProgress();
+
+  // Someone who has not chosen or skipped yet is asked first
+  useEffect(() => {
+    if (progress && !progress.onboarded) router.replace('/onboarding');
+  }, [progress, router]);
 
   // ── Live data state (InQuizzo DB — no mocks) ─────────────────────────────
   const [liveData, setLiveData] = useState({
@@ -95,12 +105,10 @@ export default function Home() {
   const totalSessions = getTotalSessions(liveData.totalSessions);
   const ConfidenceCoach = getConfidenceScore(liveData.confidenceScore);
   const VoiceQuizzes = getVoiceQuizzes(liveData.voiceQuizCount);
-  const CurrentStreak = liveData.currentStreak;
 
   const totalSessionsBadge = getTotalSessionsBadge(liveData.totalSessions, liveData.prevTotalSessions);
   const ConfidenceCoachBadge = getConfidenceScoreBadge(liveData.confidenceScore, liveData.prevConfidenceScore);
   const VoiceQuizzesBadge = getVoiceQuizzesBadge(liveData.voiceQuizCount, liveData.prevVoiceQuizCount, selectedDate);
-  const CurrentStreakBadge = getCurrentStreakBadge(CurrentStreak);
 
   const ActivityChartData = useMemo(
     () => getActivityChartData(liveData.currentSessions),
@@ -113,9 +121,12 @@ export default function Home() {
         <Header DateValue={selectedDate} onDateChange={onDateChange} tempDate={today} />
       </div>
 
-      {/* Mobile: swiper shows 1 card at a time; Desktop: 4-col grid */}
-      <div className='h-fit p-2 px-3 rounded-md flex flex-col gap-3 md:grid md:grid-cols-2 lg:grid-cols-4'>
-        <MetricCardSwiper count={4}>
+      <div className='h-fit p-2 px-3 pt-3 rounded-md flex flex-col gap-3 md:grid md:grid-cols-2 lg:grid-cols-4'>
+        <TodayCard progress={progress} failed={progressFailed} onRetry={reload} />
+
+        {/* Mobile: swiper shows 1 card at a time; wider screens: a row of three */}
+        <div className='col-span-full flex flex-col gap-3 md:grid md:grid-cols-3'>
+          <MetricCardSwiper count={3}>
           <MetricCard
             icon={Activity}
             label="Total Sessions"
@@ -127,7 +138,7 @@ export default function Home() {
           />
           <MetricCard
             icon={Sparkles}
-            label="Confidence Score"
+            label="Answer Accuracy"
             value={ConfidenceCoach === null ? '—' : `${ConfidenceCoach}%`}
             badgeText={ConfidenceCoachBadge.text}
             badgeTone={ConfidenceCoachBadge.tone}
@@ -143,16 +154,8 @@ export default function Home() {
             subtitle={selectedDate}
             isLoading={liveLoading}
           />
-          <MetricCard
-            icon={Trophy}
-            label="Current Streak"
-            value={CurrentStreak}
-            badgeText={CurrentStreakBadge.text}
-            badgeTone={CurrentStreakBadge.tone}
-            subtitle={selectedDate}
-            isLoading={liveLoading}
-          />
-        </MetricCardSwiper>
+          </MetricCardSwiper>
+        </div>
 
         <div className='col-span-full lg:col-span-3'>
           <ActivityChart data={ActivityChartData} selectedDate={selectedDate} isLoading={liveLoading} />

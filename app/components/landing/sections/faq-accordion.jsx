@@ -41,10 +41,16 @@ export default function FaqAccordion() {
         "PersonaAI features a dedicated Performance Analytics dashboard where you can visualize your growth, track daily streaks, and see data-backed insights into your improvement across all modules.",
     },
     {
+      id: 7,
+      question: "Is PersonaAI free?",
+      answer:
+        "Yes, you can start for free and no card is needed. A Pro plan is planned; you can join its waitlist in the Pricing section.",
+    },
+    {
       id: 6,
       question: "Is my personal data secure?",
       answer:
-        "Absolutely. We prioritize your privacy and data security. Your interactions and personal growth data are securely stored and used exclusively to enhance your personalized coaching experience.",
+        "Your account and practice history are stored so you can see your progress. What you type or say to an AI feature is sent to AI providers to create the reply. The Privacy page lists them, and you can delete your account and its data in Settings.",
     },
   ];
 

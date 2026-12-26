@@ -13,6 +13,10 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CATEGORY_MAP } from "@/lib/data";
+import SessionRewards from "@/app/components/pip/SessionRewards";
+import Pip from "@/app/components/pip/Pip";
+import { pipSay } from "@/lib/pip";
+import { COACH_SCENARIOS } from "@/lib/personalize";
 
 const METRIC_TO_CATEGORY = {
     eyeContact: 'posture',
@@ -96,6 +100,7 @@ export function ConfidenceCoachUI() {
     // Final Payload
     const [finalScore, setFinalScore] = useState(null);
     const [finalDataPayload, setFinalDataPayload] = useState(null);
+    const [savedSessionId, setSavedSessionId] = useState(null); // set once a new session is stored
     const [aiFeedback, setAiFeedback] = useState([]);
     const [isGeneratingFeedback, setIsGeneratingFeedback] = useState(false);
     const [aiFeedbackError, setAiFeedbackError] = useState(false);
@@ -117,6 +122,16 @@ export function ConfidenceCoachUI() {
     useEffect(() => { interimAnswerRef.current = interimAnswer; }, [interimAnswer]);
 
     const scenarios = ["Job Interview", "Presentation", "Networking", "Negotiation", "Crisis Management", "Impromptu Pitch", "Hostile Q&A", "Salary Discussion"];
+
+    useEffect(() => {
+        authFetch("/api/preferences")
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                const scenario = COACH_SCENARIOS[data?.preferences.goal];
+                if (scenario) setScenarioCategory(scenario);
+            })
+            .catch(() => {});
+    }, []);
 
     // Fetch historical session if navigated via Review button
     useEffect(() => {
@@ -854,6 +869,8 @@ export function ConfidenceCoachUI() {
             });
             // 409: an earlier try did arrive
             if (!res.ok && res.status !== 409) throw new Error(`Status ${res.status}`);
+            setSavedSessionId(payload.sessionId);
+            pipSay(`Saved: ${payload.score}/10. Pick one thing to improve next time.`, { mood: "cheer" });
         } catch (err) {
             console.error("❌ Failed to save session:", err);
             toast.error("Your session could not be saved.", {
@@ -929,6 +946,10 @@ export function ConfidenceCoachUI() {
                                             </div>
                                         </div>
                                     </div>
+
+                                    {savedSessionId && savedSessionId === finalDataPayload?.sessionId && (
+                                        <SessionRewards key={savedSessionId} className="shrink-0" />
+                                    )}
 
                                     {/* 6-Card Metrics Grid */}
                                     <div className="grid grid-cols-3 gap-3">
@@ -1227,7 +1248,10 @@ export function ConfidenceCoachUI() {
                     {sessionStatus === "idle" && (
                         <div className="flex flex-col h-full justify-between">
                             <div>
-                                <h2 className="text-3xl font-black mb-2 tracking-tight">Confidence Coach</h2>
+                                <h2 className="flex items-center gap-3 text-3xl font-black mb-2 tracking-tight">
+                                    <Pip size={44} className="shrink-0" />
+                                    Confidence Coach
+                                </h2>
                                 <p className="text-muted-foreground mb-8">Master your presence with real-time AI feedback.</p>
 
                                 <div className="flex flex-col sm:flex-row gap-4 mb-4">

@@ -27,6 +27,8 @@ import { QUIZ_STRUCTURE } from "@/lib/quizData";
 import { toast, Toaster } from "sonner";
 import { authFetch } from "@/lib/auth-client";
 import SoftOrb from '@/app/components/shared/SoftOrb';
+import SessionRewards from '@/app/components/pip/SessionRewards';
+import { pipAnswer } from '@/lib/pip';
 
 // ─── ICON MAPS ───────────────────────────────────────────────────────────────
 const DOMAIN_ICON_MAP = {
@@ -165,6 +167,13 @@ const QuizDomainSelectionInner = () => {
   const [sessionScore, setSessionScore] = useState(0);
   const [showSessionEnd, setShowSessionEnd] = useState(false);
   const [chatHistory, setChatHistory] = useState([]);
+
+  // Pip reacts to each graded answer, with the explanation behind "Why?". Only graded answers
+  // reach the history, so error messages get no reaction.
+  useEffect(() => {
+    const last = chatHistory.at(-1);
+    if (showResult && last) pipAnswer(last.isCorrect, last.feedback);
+  }, [chatHistory.length]); // eslint-disable-line react-hooks/exhaustive-deps -- once per answer
   const questionStartTimeRef = useRef(Date.now());
   const isRestoringSessionRef = useRef(false);
   const hasRestoredRef = useRef(false);  // guard against StrictMode double-fire
@@ -1413,7 +1422,7 @@ const QuizDomainSelectionInner = () => {
                         <div>
                           <p className="text-xs font-bold uppercase tracking-wider" style={{ color: t.textMuted }}>Answer</p>
                           <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-500" : lastIsCorrect ? "text-green-500" : "text-red-500")}>
-                            {isTimeout ? "Time's Up!" : lastIsCorrect ? "Right" : "Wrong"}
+                            {isTimeout ? "Time's Up!" : lastIsCorrect ? "That's right" : "Not quite yet"}
                           </h4>
                         </div>
                       </div>
@@ -1585,9 +1594,9 @@ const QuizDomainSelectionInner = () => {
 
       {/* Session End Overlay */}
       {showSessionEnd && (
-        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex items-center justify-center p-4 overflow-hidden" style={{ background: t.overlayBg }}>
+        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex p-4 overflow-y-auto" style={{ background: t.overlayBg }}>
           <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] blur-[120px] opacity-20 rounded-full" style={{ background: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }} />
-          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative">
+          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative m-auto">
             <div className="relative glass-card rounded-[40px] p-5 md:p-8 overflow-hidden text-center shadow-2xl" style={{ background: t.overlayCardBg, border: `1px solid ${t.overlayBorder}`, }}>
               <div className="absolute top-0 inset-x-0 h-1.5" style={{ background: isLight ? `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` : `linear-gradient(to right, #934cf0, #4338ca)` }} />
               <div className="w-24 h-24 md:w-32 md:h-32 rounded-full flex items-center justify-center mx-auto mb-4 md:mb-6 overflow-hidden" style={{ boxShadow: '0 0 30px rgba(255, 193, 7, 0.7), 0 0 60px rgba(255, 193, 7, 0.5), 0 0 100px rgba(255, 193, 7, 0.35), 0 0 150px rgba(255, 193, 7, 0.2), 0 0 200px rgba(147, 76, 240, 0.25)' }}>
@@ -1601,10 +1610,11 @@ const QuizDomainSelectionInner = () => {
                   <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.textPrimary }}>{sessionScore}</p>
                 </div>
                 <div className="p-3 md:p-5 rounded-xl md:rounded-2xl border" style={{ background: t.overlayStatBg, borderColor: t.overlayBorder }}>
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] mb-1" style={{ color: t.statLabel }}>Total XP</p>
-                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{score}</p>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] mb-1" style={{ color: t.statLabel }}>Correct</p>
+                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{chatHistory.filter((entry) => entry.isCorrect).length}/{chatHistory.length}</p>
                 </div>
               </div>
+              <SessionRewards className="mb-4" />
               <div className="flex flex-col gap-3 md:gap-4">
                 <button onClick={startNewSession} className="h-11 md:h-14 rounded-xl md:rounded-2xl text-white font-bold text-sm md:text-base shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all" style={{ backgroundColor: t.primary, boxShadow: `0 10px 30px ${t.micShadow}`, border: 'none' }}>START NEW SESSION</button>
                 <button onClick={() => { setCurrentView("topics"); setShowSessionEnd(false); setFeedback(""); }} className="h-11 md:h-14 rounded-xl md:rounded-2xl border font-bold text-sm md:text-base transition-all" style={{ background: t.btnSecondaryBg, borderColor: t.btnSecondaryBorder, color: t.btnSecondaryText }}>BACK TO DASHBOARD</button>

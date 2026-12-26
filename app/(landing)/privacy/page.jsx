@@ -8,7 +8,8 @@ const sections = [
     body: [
       'Your account: name, username, email, picture, and a protected (hashed) form of your password. If you use Google Sign-In, Google gives us your name, email and picture.',
       'Your activity: quiz answers and scores, mentor chats, Confidence Coach answers and measurements, lesson results, video notes, reminders and settings.',
-      'Messages you send through the contact page or the Help & Feedback window.',
+      'Your setup choices (goal, daily pace, coaching style and mentor) and your time zone, so that days end at your midnight.',
+      'Messages you send through the contact page, the Help & Feedback window or the waitlist.',
     ],
   },
   {
@@ -40,5 +41,5 @@ const sections = [
 ];
 
 export default function PrivacyPage() {
-  return <LegalPage title="Privacy Policy" updated="25 December 2026" sections={sections} />;
+  return <LegalPage title="Privacy Policy" updated="26 December 2026" sections={sections} />;
 }
