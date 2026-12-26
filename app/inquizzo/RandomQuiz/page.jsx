@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth-client";
+import { isSkipRequest } from "@/lib/skip-phrases";
 import SoftOrb from '@/app/components/shared/SoftOrb';
 
 /* ═══════════════════════════════════════════════════════════════
@@ -380,11 +381,8 @@ const QuizInner = () => {
 
     setIsAnswering(true);
     const timeTaken = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
-    const userAnswer = spokenText.trim().toLowerCase();
-    const skipPhrases = ["i don't know", "no idea", "skip", "pass", "not sure"];
-    const isSkip = skipPhrases.some((p) => userAnswer.includes(p));
 
-    if (isSkip) {
+    if (isSkipRequest(spokenText)) {
       let result;
       try {
         result = await gradeAnswer({ userAnswer: spokenText, outcome: "skip", timeTaken });

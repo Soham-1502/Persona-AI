@@ -18,8 +18,8 @@ export const POST = route(async (req) => {
     const sessionId = text(body.sessionId, 'sessionId', { max: 100, required: false });
     const title = body.title === undefined ? undefined : text(body.title, 'title', { max: 300, required: false });
 
-    // Find existing session for this user (one per user)
-    let session = await ActiveQuizSession.findOne({ userId: user._id });
+    // Each user has one lesson in progress
+    let session = await ActiveQuizSession.findOne({ userId: user._id, moduleId: 'microLearning' });
 
     if (session) {
         // Check if videoId changed – if so, clear stale questions
@@ -31,7 +31,6 @@ export const POST = route(async (req) => {
         }
 
         // Update existing
-        session.moduleId = 'microLearning';
         session.sessionId = sessionId || session.sessionId;
         if (gameType) session.gameType = gameType;
         if (title !== undefined) session.title = title;
@@ -61,6 +60,6 @@ export const POST = route(async (req) => {
 
 export const DELETE = route(async (req) => {
     const user = await requireUser(req);
-    await ActiveQuizSession.deleteOne({ userId: user._id });
+    await ActiveQuizSession.deleteOne({ userId: user._id, moduleId: 'microLearning' });
     return NextResponse.json({ message: 'Session deleted' });
 });

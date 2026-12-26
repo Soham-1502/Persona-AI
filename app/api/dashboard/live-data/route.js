@@ -53,7 +53,7 @@ export const GET = route(async (request) => {
         const [user, [
             currentAttemptsRaw,
             previousAttemptsRaw,
-            activeSession,
+            activeSessions,
             aggregatedData,
             currentMentorSessionsRaw,
             previousMentorSessionsRaw,
@@ -76,8 +76,8 @@ export const GET = route(async (request) => {
                     .sort({ timestamp: -1 })
                     .lean(),
 
-                // Active session (if any)
-                ActiveQuizSession.findOne({ userId }).lean(),
+                // Unfinished quiz and unfinished lesson (if any)
+                ActiveQuizSession.find({ userId }).select('-questions -chatHistory').lean(),
 
                 UserAttempt.aggregate([
                     { $match: baseFilter },
@@ -111,10 +111,14 @@ export const GET = route(async (request) => {
                     .lean(),
                 
                 // All Confidence Coach Sessions in range
-                ConfidenceCoachSession.find({ userId, completedAt: { $gte: currentStart } }).sort({ completedAt: -1 }).lean(),
+                ConfidenceCoachSession.find({ userId, completedAt: { $gte: currentStart } })
+                    .select('sessionId question score completedAt')
+                    .sort({ completedAt: -1 }).lean(),
 
                 // Previous Confidence Coach sessions
-                ConfidenceCoachSession.find({ userId, completedAt: { $gte: prevStart, $lt: prevEnd } }).lean(),
+                ConfidenceCoachSession.find({ userId, completedAt: { $gte: prevStart, $lt: prevEnd } })
+                    .select('sessionId score completedAt')
+                    .lean(),
 
                 getStreak(userId),
 
@@ -140,6 +144,9 @@ export const GET = route(async (request) => {
                 ]),
             ]);
         });
+
+        const activeSession = activeSessions.find((s) => s.moduleId === 'inQuizzo');
+        const activeLesson = activeSessions.find((s) => s.moduleId === 'microLearning');
 
         const mapAttempt = (a) => ({
             ...a,
@@ -265,15 +272,18 @@ export const GET = route(async (request) => {
             moduleProgress: {
                 activeSession: activeSession ? {
                     id: activeSession._id,
-                    sessionId: activeSession.sessionId || activeSession._id,
-                    title: activeSession.title || (activeSession.moduleId === 'microLearning' ? 'Micro-Learning' : activeSession.config?.domain ? 'Subject Quiz' : 'Random Quiz'),
+                    sessionId: activeSession.sessionId,
+                    title: activeSession.title || (activeSession.config?.domain ? 'Subject Quiz' : 'Random Quiz'),
                     isRandom: !activeSession.config?.domain,
                     progress: activeSession.questionsAnswered || 0,
-                    startTime: activeSession.startTime,
-                    moduleId: activeSession.moduleId || 'inquizzo',
-                    stage: activeSession.quizState?.stage || null,
-                    videoId: activeSession.quizState?.videoId || null,
-                    playlistId: activeSession.quizState?.playlistId || null,
+                } : null,
+                activeLesson: activeLesson ? {
+                    id: activeLesson._id,
+                    sessionId: activeLesson.sessionId,
+                    title: activeLesson.title || 'Micro-Learning',
+                    stage: activeLesson.quizState?.stage || null,
+                    videoId: activeLesson.quizState?.videoId || null,
+                    playlistId: activeLesson.quizState?.playlistId || null,
                 } : null,
                 lastCompletedSession: lastCompletedSessionData,
                 confidenceCoachSessionsList: confidenceCoachSessionsRaw || [],

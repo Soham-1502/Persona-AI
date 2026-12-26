@@ -4,8 +4,7 @@ const activeQuizSessionSchema = new mongoose.Schema({
     userId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User',
-        required: true,
-        unique: true // Only one active session per user at a time
+        required: true
     },
     sessionId: {
         type: String,
@@ -66,8 +65,14 @@ const activeQuizSessionSchema = new mongoose.Schema({
         default: Date.now
     }
 }, {
-    timestamps: true
+    timestamps: true,
+    // The old collection, "activequizsessions", allows only one session per user in total.
+    // Its rows delete themselves after 24 hours, so nothing has to be moved.
+    collection: 'activesessions'
 });
+
+// One session per user in each module, so a quiz and a video lesson don't replace each other
+activeQuizSessionSchema.index({ userId: 1, moduleId: 1 }, { unique: true });
 
 // Auto-delete sessions older than 24 hours
 activeQuizSessionSchema.index({ updatedAt: 1 }, { expireAfterSeconds: 86400 });

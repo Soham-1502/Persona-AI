@@ -17,12 +17,11 @@ export const POST = route(async (req) => {
     // Only known fields, so the request cannot change the owner or add update operators
     const update = Object.fromEntries(ALLOWED.filter((key) => key in body).map((key) => [key, body[key]]));
     const session = await ActiveQuizSession.findOneAndUpdate(
-        { userId: user._id },
+        { userId: user._id, moduleId: 'inQuizzo' },
         {
             $set: {
                 ...update,
                 sessionId: text(body.sessionId, 'sessionId', { max: 100 }),
-                moduleId: 'inQuizzo',
                 title: '',
                 lastUpdated: new Date(),
             },
@@ -35,6 +34,6 @@ export const POST = route(async (req) => {
 
 export const DELETE = route(async (req) => {
     const user = await requireUser(req);
-    await ActiveQuizSession.deleteOne({ userId: user._id });
+    await ActiveQuizSession.deleteOne({ userId: user._id, moduleId: 'inQuizzo' });
     return NextResponse.json({ message: 'Session deleted' });
 });

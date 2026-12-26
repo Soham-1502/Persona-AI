@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server';
 import { readJson, requireUser, route, text, longText } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
+import { ConfidenceCoachSession } from '@/models/ConfidenceCoachSession';
 
 export const POST = route(async (req) => {
-        await requireUser(req, { name: 'coach-ideal', limit: 40 });
+        const user = await requireUser(req, { name: 'coach-ideal', limit: 40 });
         const body = await readJson(req);
         const question = text(body.question, 'question', { max: 1000 });
         const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
         const difficulty = text(body.difficulty, 'difficulty', { max: 30, required: false });
+        const sessionId = text(body.sessionId, 'sessionId', { max: 100, required: false });
         const userTranscript = longText(body.userTranscript, 10000);
 
         const transcriptSection = userTranscript
@@ -51,9 +53,15 @@ Return STRICT JSON in this format:
 
         const content = JSON.parse(chatCompletion.choices[0].message.content);
 
-        return NextResponse.json({
-            success: true,
-            idealAnswer: content.idealAnswer || '',
-            annotation: content.annotation || ''
-        });
+        const ideal = {
+            idealAnswer: String(content.idealAnswer || ''),
+            annotation: String(content.annotation || '')
+        };
+
+        // Kept with the session, so opening it later shows the same answer
+        if (sessionId && ideal.idealAnswer) {
+            await ConfidenceCoachSession.updateOne({ userId: user._id, sessionId }, { $set: { idealAnswer: ideal } });
+        }
+
+        return NextResponse.json({ success: true, ...ideal });
 });

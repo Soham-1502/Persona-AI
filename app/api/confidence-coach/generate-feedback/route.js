@@ -2,13 +2,15 @@ import { NextResponse } from 'next/server';
 import { ApiError, readJson, requireUser, route, text, longText } from '@/lib/api';
 import { PACE_GUIDE } from '@/lib/speech-metrics';
 import { withGroqFallback } from '@/lib/groq-keys';
+import { ConfidenceCoachSession } from '@/models/ConfidenceCoachSession';
 
 export const POST = route(async (req) => {
-        await requireUser(req, { name: 'coach-feedback', limit: 40 });
+        const user = await requireUser(req, { name: 'coach-feedback', limit: 40 });
         const body = await readJson(req);
         const scenarioType = text(body.scenarioType, 'scenarioType', { max: 100 });
         const difficulty = text(body.difficulty, 'difficulty', { max: 30, required: false }) || 'Beginner';
         const question = text(body.question, 'question', { max: 1000, required: false });
+        const sessionId = text(body.sessionId, 'sessionId', { max: 100, required: false });
         const userTranscript = longText(body.userTranscript, 10000);
         if (!body.metrics || typeof body.metrics !== 'object') throw new ApiError(400, 'metrics are required');
         const metrics = Object.fromEntries(
@@ -89,7 +91,16 @@ export const POST = route(async (req) => {
 
         const rawContent = chatCompletion.choices[0].message.content;
         const content = JSON.parse(rawContent);
-        const feedback = content.feedback || [];
+        const feedback = (Array.isArray(content.feedback) ? content.feedback : []).slice(0, 3).map((item) =>
+            Object.fromEntries(
+                ['title', 'description', 'iconType', 'category', 'searchQuery'].map((key) => [key, String(item?.[key] ?? '')])
+            )
+        );
 
-        return NextResponse.json({ success: true, feedback: feedback.slice(0, 3) });
+        // Kept with the session, so opening it later shows the same feedback
+        if (sessionId && feedback.length) {
+            await ConfidenceCoachSession.updateOne({ userId: user._id, sessionId }, { $set: { aiFeedback: feedback } });
+        }
+
+        return NextResponse.json({ success: true, feedback });
 });

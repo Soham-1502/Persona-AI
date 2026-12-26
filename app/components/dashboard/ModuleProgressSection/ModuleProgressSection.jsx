@@ -106,11 +106,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
         });
 
         // Add InQuizzo "Continue" row (Prefer localActive, fallback to API)
-        const activeSess = localActive || (
-          liveData?.activeSession?.moduleId?.toLowerCase() === 'inquizzo' || !liveData?.activeSession?.moduleId
-            ? liveData?.activeSession
-            : null
-        );
+        const activeSess = localActive || liveData.activeSession;
         if (activeSess) {
           virtualSubmodules.push({
             id: 'active-session',
@@ -132,7 +128,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
 
       // Inject Micro-Learning active/review rows
       if (module.id === 'microlearning') {
-        const activeForML = liveData.activeSession?.moduleId === 'microLearning' ? liveData.activeSession : null;
+        const activeForML = liveData.activeLesson;
         if (activeForML) {
           const stageLabel =
             activeForML.stage === 'video' ? '🎬 Watching Video' :

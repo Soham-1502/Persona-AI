@@ -4,9 +4,15 @@ import { cn } from "@/lib/utils";
 import { Mic, Send, Sparkles, Volume2, Square } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
-import { authFetch, getAuthToken } from "@/lib/auth-client";
+import { toast } from "sonner";
+
+import { authFetch } from "@/lib/auth-client";
 import { avatarSpeech } from "@/lib/avatar-speech";
+import { conversationOf } from "@/lib/mentor-chat";
 import { readEvents } from "@/lib/sse";
+
+// Shown in the chat in place of a reply, with a button to try again. Never saved or sent to the AI.
+const failedNote = (text) => ({ id: `failed-${Date.now()}`, role: "ai", text: `⚠️ ${text}`, timestamp: new Date(), failed: true });
 
 export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
     const [input, setInput] = useState("");
@@ -20,6 +26,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
     const [selectedFemaleVoice, setSelectedFemaleVoice] = useState("");
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
+    const saveQueueRef = useRef(Promise.resolve());
     const ttsTimeoutRef = useRef(null);
     const speechIdRef = useRef(0); // the number of the speech that is playing or loading now
     const audioRef = useRef(null);
@@ -31,7 +38,9 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
     useEffect(() => {
         if (initialMessages && initialMessages.length > 0) {
             // Restore from history
-            setMessages(initialMessages.map(m => ({ ...m, timestamp: new Date(m.timestamp) })));
+            const history = conversationOf(initialMessages).map(m => ({ ...m, timestamp: new Date(m.timestamp) }));
+            const unanswered = history.at(-1)?.role === "user";
+            setMessages(unanswered ? [...history, failedNote("Your last message has no reply yet.")] : history);
             setCurrentSessionId(sessionId);
             sessionStartTimeRef.current = Date.now();
         } else {
@@ -68,29 +77,22 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
         };
     }, [sessionId, initialMessages]);
 
-    const saveToDB = async (sid, msgs) => {
-        try {
-            const token = getAuthToken();
-            console.log(`[ChatInterface] Saving to DB. SessionId: ${sid}, Messages: ${msgs.length}, Token: ${token ? "Yes" : "No"}`);
-
-            const res = await fetch('/api/mentor/history', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ sessionId: sid, messages: msgs })
-            });
-
-            const data = await res.json();
-            console.log('[ChatInterface] Save result status:', res.status, data);
-
-            if (!res.ok) {
-                console.error('Failed to save to DB:', data.error || res.statusText);
+    // Saves run one after another, so an older copy never replaces a newer one
+    const saveToDB = (sid, msgs) => {
+        const save = async () => {
+            try {
+                const res = await authFetch('/api/mentor/history', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId: sid, messages: conversationOf(msgs) })
+                });
+                if (!res.ok) throw new Error(`Status ${res.status}`);
+            } catch (e) {
+                console.error('Failed to save the chat:', e);
+                toast.error("This chat could not be saved. It will be tried again with your next message.", { id: "chat-save" });
             }
-        } catch (e) {
-            console.error('[ChatInterface] Failed to save history - Network/Auth error:', e);
-        }
+        };
+        saveQueueRef.current = saveQueueRef.current.then(save);
     };
 
     const scrollToBottom = () => {
@@ -431,81 +433,73 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
         }
     };
 
-    const handleSend = async () => {
+    const handleSend = () => {
         if (!input.trim() || isLoading) return;
-
-        // Cancel any ongoing speech before sending a new message
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-        }
-        stopTalking();
-
         const userMsg = {
             id: Date.now().toString(),
             role: "user",
             text: input,
             timestamp: new Date(),
         };
-
-        const newMessages = [...messages, userMsg];
-        setMessages(newMessages);
+        const history = [...conversationOf(messages), userMsg];
         setInput("");
+        // Saved before the reply arrives, so the message is kept even if there is none
+        saveToDB(currentSessionId, history);
+        askMentor(history);
+    };
+
+    const retryReply = () => {
+        if (!isLoading) askMentor(conversationOf(messages));
+    };
+
+    // Gets the reply to the last message of `history`
+    const askMentor = async (history) => {
+        stopTalking();
         setIsLoading(true);
         onAvatarStateChange?.("thinking");
 
-        const aiMsgId = (Date.now() + 1).toString();
         const aiMsg = {
-            id: aiMsgId,
+            id: (Date.now() + 1).toString(),
             role: "ai",
             text: "",
             timestamp: new Date(),
         };
-        setMessages((prev) => [...prev, aiMsg]);
+        setMessages([...history, aiMsg]);
 
         try {
             abortControllerRef.current = new AbortController();
 
-            const token = getAuthToken();
-            const response = await fetch("/api/mentor", {
+            const response = await authFetch("/api/mentor", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${token}`
-                },
-                body: JSON.stringify({ messages: newMessages }),
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ messages: history }),
                 signal: abortControllerRef.current.signal,
             });
 
             if (!response.ok) {
-                throw new Error(`Server error: ${response.status}`);
+                const { message } = await response.json().catch(() => ({}));
+                throw new Error(response.status === 401
+                    ? "Your login has ended. Please log in again."
+                    : message || "Something went wrong. Please try again.");
             }
 
             // Handle streaming
-            let accumulatedText = "";
+            let reply = "";
 
             for await (const data of readEvents(response.body)) {
                 if (data === '[DONE]') break;
                 const { content } = JSON.parse(data);
                 if (!content) continue;
-                accumulatedText += content;
+                reply += content;
                 setMessages((prev) =>
-                    prev.map((msg) => (msg.id === aiMsgId ? { ...msg, text: accumulatedText } : msg))
+                    prev.map((msg) => (msg.id === aiMsg.id ? { ...msg, text: reply } : msg))
                 );
             }
+            if (!reply.trim()) throw new Error("The mentor sent an empty reply. Please try again.");
 
             setIsLoading(false);
-
-            // Save the complete session to DB
-            const finalMessages = [...newMessages, { id: aiMsgId, role: "ai", text: accumulatedText, timestamp: new Date() }];
-            saveToDB(currentSessionId, finalMessages);
-
-            // Trigger TTS
-            if (accumulatedText) {
-                handleSpeakMessage(accumulatedText);
-            } else {
-                onAvatarStateChange?.("idle");
-            }
-
+            saveToDB(currentSessionId, [...history, { ...aiMsg, text: reply, timestamp: new Date() }]);
+            handleSpeakMessage(reply);
         } catch (error) {
             setIsLoading(false);
             stopTalking(); // Always reset avatar on error
@@ -513,16 +507,9 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
             if (error.name === 'AbortError') return;
 
             console.error("Error:", error);
-            const errorMsg = {
-                id: (Date.now() + 2).toString(),
-                role: "ai",
-                text: `⚠️ ${error.message}`,
-                timestamp: new Date(),
-            };
-            setMessages((prev) => {
-                const filtered = prev.filter(msg => msg.id !== aiMsgId);
-                return [...filtered, errorMsg];
-            });
+            setMessages([...history, failedNote(
+                error instanceof TypeError ? "Can't reach the server. Check your connection and try again." : error.message
+            )]);
         }
     };
 
@@ -621,8 +608,18 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                             }}
                         >
                             <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                            {msg.failed && (
+                                <button
+                                    onClick={retryReply}
+                                    disabled={isLoading}
+                                    className="self-start mt-1 px-3 py-1.5 rounded-lg text-xs font-bold text-white hover:brightness-110 transition-all disabled:opacity-50"
+                                    style={{ backgroundColor: t.btnPrimaryBg }}
+                                >
+                                    Try again
+                                </button>
+                            )}
                             <div className="flex items-center justify-between mt-2">
-                                {msg.role === "ai" && !isLoading && msg.text && (
+                                {msg.role === "ai" && !msg.failed && !isLoading && msg.text && (
                                     <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all">
                                         <button
                                             onClick={(e) => { e.stopPropagation(); handleSpeakMessage(msg.text); }}

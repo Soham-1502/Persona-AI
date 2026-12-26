@@ -14,7 +14,7 @@ const sections = [
   {
     heading: 'Camera and microphone',
     body: [
-      'Confidence Coach analyses your camera picture in your browser. The video is not sent to us; only the measurements and your spoken answer as text are saved.',
+      'Confidence Coach analyses your camera picture in your browser. The video is not sent to us; only the measurements, your spoken answer as text and the AI feedback on it are saved.',
       'In lesson speaking rounds, your recording is sent to an AI service to be turned into text. We save the text, not the recording. Speech recognition in your browser may also be processed by the browser maker.',
     ],
   },

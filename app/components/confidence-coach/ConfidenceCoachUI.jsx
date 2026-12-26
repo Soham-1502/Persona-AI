@@ -7,6 +7,8 @@ import { startMediaPipeStream } from "./MediaPipeAnalyzer";
 import { AudioAnalyzer } from "./AudioAnalyzer";
 import { authFetch, getAuthToken } from "@/lib/auth-client";
 import { dominantExpression, paceOf } from "@/lib/speech-metrics";
+import { createTranscript } from "@/lib/speech-transcript";
+import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -60,6 +62,7 @@ export function ConfidenceCoachUI() {
     const [interimAnswer, setInterimAnswer] = useState("");
     const [recognitionLang, setRecognitionLang] = useState("en-IN"); // Changed to en-IN for better Indian accent detection
     const recognitionRef = useRef(null);
+    const transcriptRef = useRef(null); // everything said so far, also across restarts of the recognition
 
     // ML Analyzers
     const audioAnalyzerRef = useRef(null);
@@ -166,12 +169,14 @@ export function ConfidenceCoachUI() {
                     
                     setSessionStatus("ended");
 
-                    // Trigger AI Feedback synchronously so the UI loads it automatically
                     if (s.scenario) setScenarioCategory(s.scenario);
                     if (s.difficulty) setDifficulty(s.difficulty);
-                    fetchAiFeedback(mappedMetrics, s.userAnswer, s.question, s.scenario, s.difficulty);
+                    // Sessions from before the feedback was saved get it now, once
+                    if (s.aiFeedback?.length) setAiFeedback(s.aiFeedback);
+                    else fetchAiFeedback(mappedMetrics, s.userAnswer, s.question, s.scenario, s.difficulty, s.sessionId);
                     fetchRecommendedTraining(mappedMetrics);
-                    fetchIdealAnswer(s.question, s.userAnswer, s.scenario, s.difficulty);
+                    if (s.idealAnswer?.idealAnswer) setIdealAnswer(s.idealAnswer);
+                    else fetchIdealAnswer(s.question, s.userAnswer, s.scenario, s.difficulty, s.sessionId);
                     
                     setIsLoadingTraining(false);
                 } else {
@@ -414,6 +419,15 @@ export function ConfidenceCoachUI() {
         }
 
         let active = true;
+        let running = false; // false until our own run starts, so words from before it are left out
+        transcriptRef.current ??= createTranscript();
+        const spoken = transcriptRef.current;
+        const showTranscript = () => {
+            setUserAnswer(spoken.text);
+            userAnswerRef.current = spoken.text;
+            setInterimAnswer(spoken.interim);
+            interimAnswerRef.current = spoken.interim;
+        };
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognition) {
             console.warn("Speech recognition not supported in this browser.");
@@ -434,10 +448,10 @@ export function ConfidenceCoachUI() {
             recognition.lang = recognitionLang;
         }
 
+        recognition.onstart = () => { running = true; };
+
         recognition.onresult = (event) => {
-            if (!active) return;
-            let interimTranscript = '';
-            let finalTranscriptParts = [];
+            if (!active || !running) return;
 
             for (let i = 0; i < event.results.length; ++i) {
                 const result = event.results[i];
@@ -455,27 +469,11 @@ export function ConfidenceCoachUI() {
                     endSession();
                     return;
                 }
-
-                if (sessionStatus === "analyzing") {
-                    if (result.isFinal) {
-                        const cleaned = result[0].transcript;
-                        if (result[0].confidence > 0.05 || cleaned.length > 5) {
-                            finalTranscriptParts.push(cleaned.trim());
-                        }
-                    } else {
-                        interimTranscript += result[0].transcript;
-                    }
-                }
             }
 
             if (sessionStatus === "analyzing") {
-                const currentFinal = finalTranscriptParts.join(" ");
-                if (currentFinal.trim() !== userAnswerRef.current.trim()) {
-                    setUserAnswer(currentFinal);
-                    userAnswerRef.current = currentFinal;
-                }
-                setInterimAnswer(interimTranscript);
-                interimAnswerRef.current = interimTranscript;
+                spoken.update(event.results);
+                showTranscript();
             }
         };
 
@@ -490,6 +488,12 @@ export function ConfidenceCoachUI() {
         };
 
         recognition.onend = () => {
+            // The next run starts with an empty result list, so keep what was said until now
+            if (active && running && sessionStatus === "analyzing") {
+                spoken.endRun();
+                showTranscript();
+            }
+            running = false;
             if (active && (sessionStatus === "idle" || sessionStatus === "analyzing")) {
                 setTimeout(() => { if (active) try { recognition.start(); } catch (e) { } }, 300);
             }
@@ -501,8 +505,10 @@ export function ConfidenceCoachUI() {
 
         return () => {
             active = false;
+            if (sessionStatus === "analyzing") spoken.endRun(); // for example when the language changes
             if (recognitionRef.current) {
                 try {
+                    recognitionRef.current.onstart = null;
                     recognitionRef.current.onresult = null;
                     recognitionRef.current.onend = null;
                     recognitionRef.current.onerror = null;
@@ -557,8 +563,11 @@ export function ConfidenceCoachUI() {
         if (sessionStatus !== "idle") return;
         setSessionId(crypto.randomUUID());
         setStartTime(Date.now());
+        transcriptRef.current?.reset();
         setUserAnswer("");
+        userAnswerRef.current = "";
         setInterimAnswer("");
+        interimAnswerRef.current = "";
         setFinalScore(null);
         setFinalDataPayload(null);
         setAudioStats(null);
@@ -623,7 +632,7 @@ export function ConfidenceCoachUI() {
         }
     };
 
-    const fetchAiFeedback = async (metrics, transcript, questionText, scenario = scenarioCategory, level = difficulty) => {
+    const fetchAiFeedback = async (metrics, transcript, questionText, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
         if (!metrics) return;
         setIsGeneratingFeedback(true);
         setAiFeedbackError(false);
@@ -633,6 +642,7 @@ export function ConfidenceCoachUI() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    sessionId: forSession,
                     metrics,
                     scenarioType: scenario,
                     difficulty: level,
@@ -824,24 +834,36 @@ export function ConfidenceCoachUI() {
             }
         };
 
-        const token = getAuthToken();
         setFinalDataPayload(payload);
-        fetchAiFeedback(payload.metrics, finalTranscript, question);
+        setIsGeneratingFeedback(true);
+        setIsGeneratingIdeal(true);
         fetchRecommendedTraining(payload.metrics);
-        fetchIdealAnswer(question, finalTranscript);
-
-        // Fire-and-forget asynchronous save to JWT-protected backend (Plan 4.3)
-        fetch('/api/confidence-coach/session', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${getAuthToken()}`,
-            },
-            body: JSON.stringify(payload),
-        }).catch(err => console.error("❌ Failed to save session:", err));
+        // Saved first, because the feedback is stored with the session
+        saveCoachSession(payload).finally(() => {
+            fetchAiFeedback(payload.metrics, finalTranscript, question, scenarioCategory, difficulty, payload.sessionId);
+            fetchIdealAnswer(question, finalTranscript, scenarioCategory, difficulty, payload.sessionId);
+        });
     };
 
-    const fetchIdealAnswer = async (questionText, transcript, scenario = scenarioCategory, level = difficulty) => {
+    const saveCoachSession = async (payload) => {
+        try {
+            const res = await authFetch('/api/confidence-coach/session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            // 409: an earlier try did arrive
+            if (!res.ok && res.status !== 409) throw new Error(`Status ${res.status}`);
+        } catch (err) {
+            console.error("❌ Failed to save session:", err);
+            toast.error("Your session could not be saved.", {
+                duration: Infinity,
+                action: { label: "Try again", onClick: () => saveCoachSession(payload) },
+            });
+        }
+    };
+
+    const fetchIdealAnswer = async (questionText, transcript, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
         if (!questionText) return;
         setIsGeneratingIdeal(true);
         setIdealAnswer(null);
@@ -850,6 +872,7 @@ export function ConfidenceCoachUI() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    sessionId: forSession,
                     question: questionText,
                     userTranscript: transcript || '',
                     scenarioType: scenario,
