@@ -95,7 +95,8 @@ test("a conversation counts once, stays private, and keeps its newest messages",
     });
   await save(user, 1);
   await save(user, 2);
-  const { data } = await save(user, 1200);
+  await save(user, 1200);
+  const { data } = await api("GET", "mentor/history", { token: user.token, query: "?sessionId=chat" });
   assert.equal(data.messages.length, 1000);
   assert.equal(data.messages.at(-1).text, "m1199");
   assert.equal((await User.findById(user.id)).mentorStats.sessionsAttended, 1);

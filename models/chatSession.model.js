@@ -42,6 +42,9 @@ const chatSessionSchema = new mongoose.Schema({
     timestamps: true
 });
 
+// The history: one user's newest chats first
+chatSessionSchema.index({ userId: 1, updatedAt: -1 });
+
 const ChatSession = mongoose.models.ChatSession || mongoose.model('ChatSession', chatSessionSchema);
 
 export default ChatSession;
