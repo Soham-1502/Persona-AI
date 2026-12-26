@@ -5,13 +5,24 @@ import { Input } from '@/components/ui/input';
 import { Eye, EyeOff } from 'lucide-react';
 import { authValidation } from '@/lib/zod/auth.schema';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { useRouter } from 'next/navigation';
+import CodeStep from './code-step';
+
+// The sign-up waiting for its code. Kept for this tab, so a refresh doesn't lose it.
+const PENDING = 'pendingSignup';
+const subscribe = (onChange) => {
+    window.addEventListener(PENDING, onChange);
+    return () => window.removeEventListener(PENDING, onChange);
+};
+function setPending(value) {
+    if (value) sessionStorage.setItem(PENDING, JSON.stringify(value));
+    else sessionStorage.removeItem(PENDING);
+    window.dispatchEvent(new Event(PENDING));
+}
 
 export default function SignUpForm() {
-    const router = useRouter();
     const form = useForm({
         resolver: zodResolver(authValidation.register),
         defaultValues: {
@@ -27,6 +38,7 @@ export default function SignUpForm() {
     const [isShowPassword, setIsShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const stored = useSyncExternalStore(subscribe, () => sessionStorage.getItem(PENDING), () => null);
 
     const handleShowPassword = () => {
         setIsShowPassword(!isShowPassword);
@@ -63,14 +75,7 @@ export default function SignUpForm() {
                 return;
             }
 
-            // Store token and user data
-            localStorage.setItem('token', responseData.token || responseData.data);
-            if (responseData.user) {
-                localStorage.setItem('user', JSON.stringify(responseData.user));
-            }
-
-            toast.success('Account created successfully!');
-            router.push('/dashboard');
+            setPending({ signupId: responseData.signupId, email: data.email });
         } catch (error) {
             console.error('Registration error:', error);
             setError('Cannot reach server. Please try again.');
@@ -78,6 +83,10 @@ export default function SignUpForm() {
         } finally {
             setIsLoading(false);
         }
+    }
+
+    if (stored) {
+        return <CodeStep pending={JSON.parse(stored)} onDone={() => setPending(null)} />;
     }
 
     return (
@@ -220,7 +229,7 @@ export default function SignUpForm() {
                     suppressHydrationWarning
                     className="w-full bg-primary hover:bg-primary/90 transition-colors duration-200 py-3.5 px-6 font-semibold text-primary-foreground text-sm rounded-full shadow-persona-purple hover:shadow-persona-hover disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                    {isLoading ? 'Creating Account...' : 'Sign Up'}
+                    {isLoading ? 'Sending code...' : 'Sign Up'}
                 </button>
             </div>
         </form>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { api, googleTokens, load, logs, mails, newNetwork, newUser, setMailError, timing, together, User } from "./helpers/app.mjs";
+import { api, db, googleTokens, load, logs, mails, newNetwork, newUser, setMailError, timing, together, User } from "./helpers/app.mjs";
 
 const login = (email, password, extra = {}, headers = {}) =>
   api("POST", "auth/login", { body: { email, password, ...extra }, headers });
@@ -9,6 +9,15 @@ const askForCode = (email, headers = newNetwork()) => api("POST", "auth/forgot-p
 const reset = (email, otp, newPassword, headers = newNetwork()) =>
   api("POST", "auth/verify-reset-otp", { body: { email, otp, newPassword }, headers });
 const lastCode = () => mails.at(-1).subject.match(/\d{6}/)[0];
+const signUp = (username, extra = {}, headers = newNetwork()) =>
+  api("POST", "auth/register", {
+    body: { username, email: `${username}@example.com`, password: "password1", firstName: "Si", lastName: "Gnup", ...extra },
+    headers,
+  });
+const confirm = (signupId, code, extra = {}) =>
+  api("POST", "auth/verify-signup", { body: { signupId, code, ...extra }, headers: newNetwork() });
+const resend = (signupId) => api("POST", "auth/resend-signup", { body: { signupId }, headers: newNetwork() });
+const not = (code) => (code === "111111" ? "222222" : "111111");
 const stillWorks = async (token) => (await api("GET", "settings", { token })).status === 200;
 
 test("Google sign-in accepts only tokens that Google made for this app", async () => {
@@ -21,10 +30,8 @@ test("Google sign-in accepts only tokens that Google made for this app", async (
 });
 
 test("a stranger who registered someone's email loses access when the owner uses Google", async () => {
-  const stranger = await api("POST", "auth/register", {
-    body: { username: "stranger", email: "owner@example.com", password: "stranger1", firstName: "St", lastName: "Ranger" },
-  });
-  assert.equal(stranger.status, 201);
+  // Accounts made before email addresses were confirmed
+  const stranger = await newUser({ email: "owner@example.com", password: "stranger1" });
 
   googleTokens.set("owner", { sub: "owner", email: "Owner@example.com", email_verified: true, name: "Real Owner" });
   const owner = await google("owner");
@@ -178,10 +185,7 @@ test('"Keep me logged in" decides how long the login lasts', async () => {
 });
 
 test("new passwords need 8 characters and at most 72 bytes", async () => {
-  const register = (password) =>
-    api("POST", "auth/register", {
-      body: { username: "shorty", email: "shorty@example.com", password, firstName: "Sh", lastName: "Ort" },
-    });
+  const register = (password) => signUp("shorty", { password });
   for (const password of ["1", "1234567", "a".repeat(73), "é".repeat(37)]) {
     assert.equal((await register(password)).status, 400, password);
   }
@@ -199,6 +203,110 @@ test("new passwords need 8 characters and at most 72 bytes", async () => {
 test("an older, shorter password still logs in", async () => {
   const user = await newUser({ password: "abc123" });
   assert.equal((await login(user.email, "abc123")).status, 200);
+});
+
+test("an account exists only after the emailed code is entered", async () => {
+  const { signupId, status, data } = await signUp("newperson", { email: "NewPerson@example.com" });
+  assert.equal(status, 201);
+  assert.equal(data, undefined);
+  assert.equal(mails.at(-1).to, "newperson@example.com");
+  assert.equal(await User.countDocuments({ username: "newperson" }), 0);
+
+  const code = lastCode();
+  const pending = await db.collection("pendingsignups").findOne({ _id: signupId });
+  assert.ok(!JSON.stringify(pending).includes(code));
+  assert.ok(!JSON.stringify(pending).includes("password1"));
+  assert.ok(pending.expiresAt - Date.now() <= 60 * 60 * 1000);
+
+  assert.equal((await confirm(signupId, not(code))).status, 400);
+  const made = await confirm(signupId, code);
+  assert.equal(made.status, 201);
+  assert.ok(await stillWorks(made.data));
+  assert.ok((await User.findOne({ username: "newperson" })).isVerified);
+  assert.equal((await login("newperson@example.com", "password1")).status, 200);
+  assert.equal((await confirm(signupId, code)).status, 400); // used up
+});
+
+test("a sign-up code expires, and allows 5 guesses even at the same moment", async () => {
+  const first = await signUp("expiring");
+  const code = lastCode();
+  await db.collection("pendingsignups").updateOne({ _id: first.signupId }, { $set: { codeExpires: new Date(0) } });
+  assert.equal((await confirm(first.signupId, code)).status, 400);
+
+  assert.equal((await resend(first.signupId)).status, 200);
+  const next = lastCode();
+  await together(20, () => confirm(first.signupId, not(next)));
+  assert.equal((await confirm(first.signupId, next)).status, 400);
+  await resend(first.signupId);
+  assert.equal((await confirm(first.signupId, lastCode())).status, 201);
+});
+
+test("a code belongs to one sign-up, so a stranger's can't be mixed with the owner's", async () => {
+  const stranger = await signUp("intruder", { email: "victim@example.com", password: "stranger1" });
+  const strangersCode = lastCode();
+  const owner = await signUp("victim", { email: "victim@example.com" });
+  const ownersCode = lastCode();
+  if (ownersCode !== strangersCode) assert.equal((await confirm(stranger.signupId, ownersCode)).status, 400);
+  assert.equal((await confirm(owner.signupId, ownersCode)).status, 201);
+  assert.equal((await login("victim@example.com", "stranger1")).status, 401);
+  assert.equal((await confirm(stranger.signupId, strangersCode)).status, 409);
+  assert.equal(await User.countDocuments({ email: "victim@example.com" }), 1);
+});
+
+test("signing up with an email that has an account looks the same, and tells only the inbox", async () => {
+  const user = await newUser();
+  const googleUser = await newUser({ password: undefined, fromGoogle: true, googleId: "taken-google" });
+  for (const [i, email] of [user.email, googleUser.email, "unused@example.com"].entries()) {
+    const answer = await signUp(`looker${i}`, { email });
+    const { signupId, ...rest } = answer;
+    assert.deepEqual(rest, { success: true, message: "We sent a code to your email.", status: 201 });
+    assert.match(signupId, /^[\w-]{32}$/);
+    assert.equal(mails.at(-1).to, email);
+    assert.equal(/already have/.test(mails.at(-1).subject), i < 2);
+    assert.deepEqual(await confirm(signupId, "123456"), {
+      success: false, status: 400, message: "The code is wrong or has expired.", error: "The code is wrong or has expired.",
+    });
+    assert.equal((await resend(signupId)).status, 200);
+    assert.equal(/already have/.test(mails.at(-1).subject), i < 2);
+  }
+  assert.equal((await login(user.email, "original1")).status, 200);
+  assert.equal(await User.countDocuments({ email: user.email }), 1);
+});
+
+test("sign-up emails have the same limits as reset codes", async () => {
+  const answers = await together(9, (i) => signUp(`many${i}`, { email: "many@example.com" }));
+  assert.equal(answers.filter((a) => a.status === 201).length, 5);
+  assert.equal((await resend(answers.find((a) => a.status === 201).signupId)).status, 429);
+  assert.equal((await askForCode("many@example.com")).status, 429);
+
+  const network = newNetwork();
+  const crowd = await together(25, (i) => signUp(`crowded${i}`, {}, network));
+  assert.equal(crowd.filter((a) => a.status === 201).length, 20);
+});
+
+test("two people can't take the same username", async () => {
+  const first = await signUp("wanted", { email: "first@example.com" });
+  const firstCode = lastCode();
+  const second = await signUp("wanted", { email: "second@example.com" });
+  const secondCode = lastCode();
+  assert.equal((await confirm(first.signupId, firstCode)).status, 201);
+  for (let i = 0; i < 6; i++) assert.equal((await confirm(second.signupId, secondCode)).code, "USERNAME_TAKEN");
+  assert.equal((await confirm(second.signupId, secondCode, { username: "no spaces" })).status, 400);
+  assert.equal((await confirm(second.signupId, secondCode, { username: "Wanted2" })).status, 201);
+  assert.ok(await User.exists({ username: "wanted2", email: "second@example.com" }));
+  assert.equal((await signUp("wanted")).status, 409);
+});
+
+test("without email, sign-up is closed, except that development prints the code", async () => {
+  const password = process.env.EMAIL_PASS;
+  delete process.env.EMAIL_PASS;
+  assert.equal((await signUp("noemail")).status, 503);
+  process.env.NODE_ENV = "development";
+  const { signupId } = await signUp("noemail");
+  const code = logs.join("\n").match(/Sign-up code for noemail@example.com: (\d{6})/)[1];
+  delete process.env.NODE_ENV;
+  process.env.EMAIL_PASS = password;
+  assert.equal((await confirm(signupId, code)).status, 201);
 });
 
 test("query operators are refused where text is expected", async () => {
