@@ -159,7 +159,7 @@ export default function SignUpForm() {
                     <div className="relative">
                         <Input
                             type={isShowPassword ? 'text' : 'password'}
-                            placeholder="Password (min. 6 characters)"
+                            placeholder="Password (min. 8 characters)"
                             disabled={isLoading}
                             suppressHydrationWarning
                             className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground pr-12"

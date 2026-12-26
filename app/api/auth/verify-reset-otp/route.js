@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { User } from "@/models/User";
 import connectDB from "@/lib/db";
 import { sendAccountAlert } from "@/lib/mailer";
+import { newPassword as passwordRule } from "@/lib/zod/auth.schema";
 
 const MAX_ATTEMPTS = 5;
 
@@ -13,6 +14,12 @@ export async function POST(req) {
 
     if (![email, otp, newPassword].every((v) => typeof v === "string" && v)) {
       return NextResponse.json({ message: "All fields required" }, { status: 400 });
+    }
+
+    // Checked first, so a password that is refused doesn't use up an attempt
+    const checked = passwordRule.safeParse(newPassword);
+    if (!checked.success) {
+      return NextResponse.json({ message: checked.error.issues[0].message }, { status: 400 });
     }
 
     // Count the attempt before comparing, so parallel guesses cannot exceed the limit

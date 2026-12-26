@@ -111,6 +111,30 @@ test('"Keep me logged in" decides how long the login lasts', async () => {
   assert.equal(await days(false), 1);
 });
 
+test("new passwords need 8 characters and at most 72 bytes", async () => {
+  const register = (password) =>
+    api("POST", "auth/register", {
+      body: { username: "shorty", email: "shorty@example.com", password, firstName: "Sh", lastName: "Ort" },
+    });
+  for (const password of ["1", "1234567", "a".repeat(73), "é".repeat(37)]) {
+    assert.equal((await register(password)).status, 400, password);
+  }
+
+  const user = await newUser();
+  await askForCode(user.email);
+  const code = lastCode();
+  for (let i = 0; i < 6; i++) assert.equal((await reset(user.email, code, "1")).status, 400);
+  assert.equal((await reset(user.email, code, "é".repeat(37))).status, 400);
+  // None of those used up an attempt
+  assert.equal((await User.findById(user.id)).resetOTPAttempts, 0);
+  assert.equal((await reset(user.email, code, "é".repeat(36))).status, 200);
+});
+
+test("an older, shorter password still logs in", async () => {
+  const user = await newUser({ password: "abc123" });
+  assert.equal((await login(user.email, "abc123")).status, 200);
+});
+
 test("query operators are refused where text is expected", async () => {
   assert.equal((await askForCode({ $ne: null })).status, 400);
   assert.equal((await reset({ $ne: null }, "1", "x")).status, 400);

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import User from "@/models/User";
-import Joi from "joi";
 import { clientIp, takeSlot } from "@/lib/api";
 import connectDB from "@/lib/db";
+import { authValidation } from "@/lib/zod/auth.schema";
 
 export async function POST(req) {
   try {
@@ -11,13 +11,9 @@ export async function POST(req) {
     const body = await req.json();
 
     // Validate input
-    const { error } = validate(body);
+    const { error } = authValidation.register.safeParse(body);
     if (error) {
-      console.log("❌ Validation error:", error.details[0].message);
-      return NextResponse.json(
-        { message: error.details[0].message },
-        { status: 400 },
-      );
+      return NextResponse.json({ message: error.issues[0].message }, { status: 400 });
     }
 
     if (!(await takeSlot(`register:${clientIp(req)}`, 30, 3600))) {
@@ -101,22 +97,3 @@ export async function POST(req) {
     );
   }
 }
-
-const validate = (data) => {
-  const schema = Joi.object({
-    username: Joi.string()
-      .min(3)
-      .max(20)
-      .pattern(/^[a-zA-Z0-9_]+$/)
-      .required()
-      .label("Username")
-      .messages({
-        'string.pattern.base': 'Username can only contain letters, numbers, and underscores',
-      }),
-    firstName: Joi.string().min(2).max(50).required().label("First name"),
-    lastName: Joi.string().min(2).max(50).required().label("Last name"),
-    email: Joi.string().email().required().label("Email"),
-    password: Joi.string().min(6).max(100).required().label("Password"),
-  });
-  return schema.validate(data);
-};
