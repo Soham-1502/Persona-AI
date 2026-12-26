@@ -80,6 +80,12 @@ const QuizInner = () => {
 
   const isTransitioningRef = useRef(false);
   const recognitionRef = useRef(null);
+  // For leaving the page: cleared first, so that onend doesn't submit a half-spoken answer
+  const dropRecognition = () => {
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    recognition?.abort();
+  };
   const currentQuestionRef = useRef({ question: "", answer: "" });
   const seenQuestionsRef = useRef([]);
   const voicesRef = useRef([]);
@@ -114,7 +120,7 @@ const QuizInner = () => {
             hasRestoredRef.current = true;
             restoreSession(session);
           }
-          return () => { if (recognitionRef.current) recognitionRef.current.abort(); };
+          return dropRecognition;
         }
       }
     } catch (e) {
@@ -126,7 +132,7 @@ const QuizInner = () => {
     if (shouldResume && !hasRestoredRef.current) {
       needsDbResumeRef.current = true;
     }
-    return () => { if (recognitionRef.current) recognitionRef.current.abort(); };
+    return dropRecognition;
   }, []);
 
   // ── Session Persistence Helpers ────────────────────────────

@@ -33,6 +33,20 @@ const METRIC_DISPLAY_NAMES = {
     pacing: 'Speaking Pace'
 };
 
+// Why the camera could not be turned on, by the name of the browser's error
+function cameraProblemText(name) {
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+        return 'Access was refused. Allow the camera and microphone for this site in your browser, then try again.';
+    }
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+        return 'No camera or microphone was found. Connect one and try again.';
+    }
+    if (name === 'NotReadableError' || name === 'AbortError') {
+        return 'The camera or microphone is in use by another app. Close it and try again.';
+    }
+    return 'The camera could not be turned on. Please try again.';
+}
+
 const SCENARIO_WEIGHTS = {
     "Job Interview": { eyeContact: 4.0, posture: 3.0, emotion: 1.5, vocal: 0.8, pacing: 0.7 },
     "Presentation": { eyeContact: 2.0, posture: 1.5, emotion: 1.5, vocal: 3.0, pacing: 2.0 },
@@ -50,6 +64,12 @@ export function ConfidenceCoachUI() {
     const [stream, setStream] = useState(null);
     const leftPageRef = useRef(false);
     const streamRef = useRef(null); // Ref to always hold the live stream — avoids stale closure on cleanup
+    const askingRef = useRef(false);
+    const [isAskingCamera, setIsAskingCamera] = useState(false); // the browser is asking for permission
+    const [cameraProblem, setCameraProblem] = useState("");
+    // The voice commands call these through refs, so they see the screen as it is now
+    const startSessionRef = useRef(null);
+    const endSessionRef = useRef(null);
 
     // Session state
     const [sessionStatus, setSessionStatus] = useState("idle"); // idle, analyzing, ended
@@ -217,77 +237,77 @@ export function ConfidenceCoachUI() {
         return media;
     };
 
-    useEffect(() => {
-        // Initialize camera for preview when idle
-        const initCamera = async () => {
-            if (streamRef.current || urlSessionId) return;
+    // Only a click on "Turn on camera" asks for the camera and microphone
+    const turnOnCamera = async () => {
+        if (streamRef.current || askingRef.current) return;
+        askingRef.current = true;
+        setIsAskingCamera(true);
+        setCameraProblem("");
+        try {
+            // First get basic stream to trigger permission prompt so labels become visible
+            const tempStream = await openCamera({ video: true, audio: true });
 
-            try {
-                // First get basic stream to trigger permission prompt so labels become visible
-                const tempStream = await openCamera({ video: true, audio: true });
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoInputs = devices.filter(d => d.kind === 'videoinput');
 
-                const devices = await navigator.mediaDevices.enumerateDevices();
-                const videoInputs = devices.filter(d => d.kind === 'videoinput');
+            // Stop the temporary stream to free up the hardware
+            tempStream.getTracks().forEach(track => track.stop());
 
-                // Stop the temporary stream to free up the hardware
-                tempStream.getTracks().forEach(track => track.stop());
+            // Find the requested built-in camera or fall back
+            const targetCamera = videoInputs.find(d =>
+                d.label.toLowerCase().includes('usb2.0') ||
+                d.label.toLowerCase().includes('uvc webcam')
+            );
 
-                // Find the requested built-in camera or fall back
-                const targetCamera = videoInputs.find(d =>
-                    d.label.toLowerCase().includes('usb2.0') ||
-                    d.label.toLowerCase().includes('uvc webcam')
-                );
+            const videoConstraints = targetCamera ? {
+                deviceId: { exact: targetCamera.deviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            } : {
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            };
 
+            const mediaStream = await openCamera({
+                video: videoConstraints,
+                audio: true
+            });
 
-                const videoConstraints = targetCamera ? {
-                    deviceId: { exact: targetCamera.deviceId },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                } : {
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                };
+            streamRef.current = mediaStream;
+            setStream(mediaStream);
 
-                const mediaStream = await openCamera({
-                    video: videoConstraints,
-                    audio: true
-                });
-
-                streamRef.current = mediaStream;
-                setStream(mediaStream);
-
-                if (videoRef.current) {
-                    videoRef.current.srcObject = mediaStream;
-                }
-            } catch (err) {
-                if (leftPageRef.current || streamRef.current) return;
-                console.error("❌ Failed to access camera/mic:", err);
-                try {
-                    const basicStream = await openCamera({ video: true, audio: true });
-                    streamRef.current = basicStream;
-                    setStream(basicStream);
-                } catch (fallbackErr) {
-                    if (leftPageRef.current) return;
-                    if (err.name === 'NotAllowedError') {
-                        alert("Camera/Mic access was denied. Please enable permissions in your browser settings and refresh.");
-                    } else if (err.name === 'NotFoundError') {
-                        alert("No camera or microphone found. Please connect your hardware.");
-                    }
-                }
+            if (videoRef.current) {
+                videoRef.current.srcObject = mediaStream;
             }
-        };
-
-        if (sessionStatus === "idle") {
-            initCamera();
+        } catch (err) {
+            if (leftPageRef.current || streamRef.current) return;
+            console.error("Failed to access camera/mic:", err);
+            try {
+                const basicStream = await openCamera({ video: true, audio: true });
+                streamRef.current = basicStream;
+                setStream(basicStream);
+            } catch {
+                if (!leftPageRef.current) setCameraProblem(cameraProblemText(err.name));
+            }
+        } finally {
+            askingRef.current = false;
+            setIsAskingCamera(false);
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessionStatus]);
+    };
+
+    // Stops every track; the speech recognition stops with the stream
+    const turnOffCamera = () => {
+        immediateCleanup();
+        setStream(null);
+    };
 
     // Stop camera/analyzers immediately — shared between navigation intercept and unmount
     const immediateCleanup = () => {
         if (streamRef.current) {
             streamRef.current.getTracks().forEach(track => track.stop());
             streamRef.current = null;
+            // Later, because Next.js changes the history at a moment when state can't be set
+            queueMicrotask(() => { if (!streamRef.current) setStream(null); });
         }
         if (videoRef.current) {
             videoRef.current.srcObject = null;
@@ -329,20 +349,16 @@ export function ConfidenceCoachUI() {
         if (stream && videoRef.current) {
             videoRef.current.srcObject = stream;
             
-            // Listen for track ending (e.g. unplugged or system override)
-            const videoTrack = stream.getVideoTracks()[0];
-            if (videoTrack) {
-                const handleEnd = () => {
-                    setStream(null);
-                    streamRef.current = null;
-                };
-                videoTrack.addEventListener('ended', handleEnd);
-                return () => videoTrack.removeEventListener('ended', handleEnd);
-            }
-
-            videoRef.current.onloadedmetadata = () => {
-                videoRef.current.play().catch(e => console.error("Video play failed:", e));
+            // A camera or microphone that stops by itself (unplugged, or taken away) turns both off
+            const handleEnd = () => {
+                stream.getTracks().forEach(track => track.stop());
+                streamRef.current = null;
+                setStream(null);
+                setCameraProblem("The camera or microphone stopped.");
             };
+            const tracks = stream.getTracks();
+            tracks.forEach(track => track.addEventListener('ended', handleEnd));
+            return () => tracks.forEach(track => track.removeEventListener('ended', handleEnd));
         }
     }, [stream]);
 
@@ -407,11 +423,13 @@ export function ConfidenceCoachUI() {
     // Voice Command Detection via SpeechRecognition
     // (Porcupine removed to avoid external API key dependency)
 
+    const isStreamOn = Boolean(stream);
+
     useEffect(() => {
-        // Run listener in idle and analyzing states
-        if (sessionStatus === "ended" || isGeneratingQuestion) {
+        // Listens while the camera and microphone are on, before and during a session
+        if (sessionStatus === "ended" || !isStreamOn) {
             if (recognitionRef.current) {
-                try { recognitionRef.current.stop(); } catch (e) { }
+                try { recognitionRef.current.abort(); } catch (e) { }
             }
             return;
         }
@@ -456,12 +474,12 @@ export function ConfidenceCoachUI() {
 
                 // --- COMMAND SCANNER ---
                 if (sessionStatus === "idle" && (rawText === "start" || rawText === "begin" || rawText.includes("begin session"))) {
-                    startSession();
+                    startSessionRef.current();
                     return;
                 }
 
                 if (sessionStatus === "analyzing" && (rawText.includes("end this speech") || rawText === "finish" || rawText === "stop session")) {
-                    endSession();
+                    endSessionRef.current();
                     return;
                 }
             }
@@ -494,9 +512,7 @@ export function ConfidenceCoachUI() {
             }
         };
 
-        if (stream && (sessionStatus === "idle" || sessionStatus === "analyzing")) {
-            try { recognition.start(); } catch (e) { }
-        }
+        try { recognition.start(); } catch (e) { }
 
         return () => {
             active = false;
@@ -507,11 +523,11 @@ export function ConfidenceCoachUI() {
                     recognitionRef.current.onresult = null;
                     recognitionRef.current.onend = null;
                     recognitionRef.current.onerror = null;
-                    recognitionRef.current.stop();
+                    recognitionRef.current.abort();
                 } catch (e) { }
             }
         };
-    }, [sessionStatus, recognitionLang]);
+    }, [sessionStatus, recognitionLang, isStreamOn]);
 
     // AI Question Generation
     useEffect(() => {
@@ -555,7 +571,8 @@ export function ConfidenceCoachUI() {
     }, [sessionStatus, startTime]);
 
     const startSession = async () => {
-        if (sessionStatus !== "idle") return;
+        // Also checked here, because a voice command can call this while the button is disabled
+        if (sessionStatus !== "idle" || !streamRef.current || isGeneratingQuestion || !question) return;
         setSessionId(crypto.randomUUID());
         setStartTime(Date.now());
         transcriptRef.current?.reset();
@@ -588,7 +605,7 @@ export function ConfidenceCoachUI() {
         const audioAnalyzer = new AudioAnalyzer();
         audioAnalyzerRef.current = audioAnalyzer;
         try {
-            await audioAnalyzer.start(stream);
+            await audioAnalyzer.start(streamRef.current);
         } catch (e) {
             console.error("Audio Analyzer Start Error:", e);
         }
@@ -832,6 +849,10 @@ export function ConfidenceCoachUI() {
             fetchIdealAnswer(question, finalTranscript, scenarioCategory, difficulty, payload.sessionId);
         });
     };
+    useEffect(() => {
+        startSessionRef.current = startSession;
+        endSessionRef.current = endSession;
+    });
 
     const saveCoachSession = async (payload) => {
         try {
@@ -1103,7 +1124,7 @@ export function ConfidenceCoachUI() {
                                     <button
                                         onClick={() => {
                                             if (urlSessionId) {
-                                                // This was a review: leave it, so the camera starts for a new session
+                                                // This was a review: leave it for a new session, where the camera is off
                                                 window.location.href = '/confidence-coach';
                                                 return;
                                             }
@@ -1198,6 +1219,32 @@ export function ConfidenceCoachUI() {
                             muted
                             className="w-full flex-1 h-full object-cover transform scale-x-[-1]"
                         />
+
+                        {!isStreamOn && sessionStatus === "idle" && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center text-white">
+                                <p className="text-sm font-medium max-w-sm">Your video stays in your browser and is never sent.</p>
+                                <div className="flex flex-wrap items-center justify-center gap-3">
+                                    <button
+                                        onClick={turnOnCamera}
+                                        disabled={isAskingCamera}
+                                        className="px-5 py-3 bg-primary text-primary-foreground rounded-xl font-bold text-sm flex items-center gap-2 disabled:opacity-60"
+                                    >
+                                        {isAskingCamera ? <Loader2 size={18} className="animate-spin" /> : <Video size={18} />}
+                                        {isAskingCamera ? "Waiting for permission..." : "Turn on camera"}
+                                    </button>
+                                    {cameraProblem && <p role="alert" className="text-sm text-red-300 max-w-xs">{cameraProblem}</p>}
+                                </div>
+                            </div>
+                        )}
+
+                        {isStreamOn && sessionStatus === "idle" && (
+                            <button
+                                onClick={turnOffCamera}
+                                className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full text-white border border-white/20 text-sm font-bold hover:bg-black/80"
+                            >
+                                Turn off camera
+                            </button>
+                        )}
 
                         <div className="absolute top-4 left-4 flex gap-2">
                             <div className="bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-full flex items-center gap-2 text-white border border-white/10 text-sm">
@@ -1294,7 +1341,7 @@ export function ConfidenceCoachUI() {
 
                             <button
                                 onClick={startSession}
-                                disabled={!isCameraEnabled || isGeneratingQuestion}
+                                disabled={!isCameraEnabled || isGeneratingQuestion || !question}
                                 className="w-full py-5 bg-primary text-primary-foreground rounded-2xl font-black text-lg shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex justify-center items-center gap-3 group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
                             >
                                 {isGeneratingQuestion ? (
@@ -1304,6 +1351,9 @@ export function ConfidenceCoachUI() {
                                 )}
                                 {isGeneratingQuestion ? "PREPARING..." : "BEGIN SESSION"}
                             </button>
+                            {!isCameraEnabled && (
+                                <p className="text-xs text-muted-foreground text-center mt-2">Turn on the camera to begin.</p>
+                            )}
                         </div>
                     )}
 

@@ -16,6 +16,7 @@ const sections = [
   {
     heading: 'Camera and microphone',
     body: [
+      'The camera and microphone start only when you turn them on.',
       'Confidence Coach analyses your camera picture in your browser. The video is not sent to us; only the measurements, your spoken answer as text and the AI feedback on it are saved.',
       'In lesson speaking rounds, your recording is sent to an AI service to be turned into text. We save the text, not the recording. Speech recognition in your browser may also be processed by the browser maker.',
     ],
@@ -32,6 +33,8 @@ const sections = [
     body: [
       'In Settings you can turn reminder emails, account emails, push notifications, your public profile and usage counts on or off. Public profile, reminder emails, push and usage counts are off until you turn them on.',
       'Usage counts are daily totals per section. They do not include your name or account.',
+      'Deleting a mentor chat erases its text. Only the days you used it are kept, for your streak.',
+      'Deleting a reminder erases it and its notifications.',
       'You can delete your account and its data yourself: Settings, Privacy, Delete account. To see or correct your data, write to us through the contact page.',
     ],
   },
