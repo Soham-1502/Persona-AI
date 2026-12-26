@@ -127,5 +127,13 @@ export async function newUser(extra = {}) {
   return { id: user._id, token: user.generateAuthToken(), email: user.email };
 }
 
+// Replies about codes are held back for a few seconds in the app. Not needed here.
+export const { timing } = await load("lib/email-codes.js");
+timing.minReplyMs = 0;
+
+let networks = 0;
+/** Headers that make a request come from a new network, so that limits don't add up between tests. */
+export const newNetwork = () => ({ "x-forwarded-for": `10.0.${Math.floor(++networks / 250)}.${networks % 250}` });
+
 /** Runs the same call many times at the same moment. */
 export const together = (times, work) => Promise.all(Array.from({ length: times }, (_, i) => work(i)));

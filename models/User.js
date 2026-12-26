@@ -157,8 +157,6 @@ const userSchema = new mongoose.Schema({
   resetOTP: { type: String },
   resetOTPExpiry: { type: Date },
   resetOTPAttempts: { type: Number, default: 0 },
-  resetOTPSendCount: { type: Number, default: 0 },
-  resetOTPWindowStart: { type: Date },
 
   // Timestamps
   createdAt: {
