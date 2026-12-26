@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aiRequests, api, fetchReplies, load, model, newUser, setAiReply, User } from "./helpers/app.mjs";
 
-await model("chatSession.model"); // the test about private conversations needs its unique index
+const ChatSession = await model("chatSession.model"); // one test needs its unique index
 
 const { paceOf, isLookingAtCamera, dominantExpression } = await load("lib/speech-metrics.js");
 let count = 0;
@@ -128,4 +128,21 @@ test("text for the speech service is escaped", async () => {
   });
   await api("POST", "inquizzo/tts", { token, body: { text: "a</prosody>&" } });
   assert.ok(sent.includes("a&lt;/prosody&gt;&amp;"));
+});
+
+test("archiving and deleting a chat don't change its date", async () => {
+  const { token } = await newUser();
+  const messages = [{ role: "user", text: "hello" }];
+  await api("POST", "mentor/history", { token, body: { sessionId: "dated", messages } });
+  const updatedAt = new Date("2026-01-05T10:00:00Z");
+  await ChatSession.updateOne({ sessionId: "dated" }, { updatedAt }, { timestamps: false });
+  const date = async () => (await ChatSession.findOne({ sessionId: "dated" })).updatedAt.toISOString();
+
+  for (const isArchived of [true, false]) {
+    const body = { sessionId: "dated", isArchived };
+    assert.equal((await api("PATCH", "mentor/history/archive", { token, body })).status, 200);
+    assert.equal(await date(), updatedAt.toISOString());
+  }
+  assert.equal((await api("DELETE", "mentor/history", { token, query: "?sessionId=dated" })).status, 200);
+  assert.equal(await date(), updatedAt.toISOString());
 });

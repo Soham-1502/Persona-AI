@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { route } from "@/lib/api";
 import { authenticateAndRead } from "@/lib/auth";
-import { dayOf, getStreak, startOfDay } from "@/lib/activity";
+import { chatsUsed, dayOf, getStreak, periodDays, periodStart, startOfDay } from "@/lib/activity";
 import UserAttempt from "@/models/UserAttempt";
 import ActiveQuizSession from "@/models/ActiveQuizSession";
-import ChatSession from "@/models/chatSession.model";
 import { ConfidenceCoachSession } from "@/models/ConfidenceCoachSession";
 
 const buildDateFilter = (start) => ({
@@ -15,39 +14,33 @@ const buildPrevDateFilter = (start, end) => ({
     timestamp: { $gte: start, $lt: end }
 });
 
-const buildChatDateFilter = (start) => ({
-    updatedAt: { $gte: start }
-});
-
-const buildChatPrevDateFilter = (start, end) => ({
-    updatedAt: { $gte: start, $lt: end }
-});
-
-const score = (sessions) => {
+const score = (answers) => {
     // Mentor chats have no right or wrong answers, so they are left out
-    const scored = sessions.filter((s) => s.module !== 'socialMentor');
+    const scored = answers.filter((s) => s.module !== 'socialMentor');
     if (!scored.length) return null;
     return Math.round((scored.filter((s) => s.isCorrect).length / scored.length) * 100);
+};
+
+// One row per session, dated by its last activity in the period
+const toSessions = (answers) => {
+    const sessions = new Map();
+    for (const { module, sessionId, timestamp } of answers) {
+        const key = `${module}:${sessionId}`;
+        if (!sessions.has(key) || sessions.get(key).timestamp < timestamp) {
+            sessions.set(key, { sessionId, module, timestamp, date: dayOf(timestamp) });
+        }
+    }
+    return [...sessions.values()];
 };
 
 export const GET = route(async (request) => {
         const range = new URL(request.url).searchParams.get('range') || 'last7';
 
         // The current period ends now. The previous one has the same length and ends where it starts.
-        const days = range === 'last30' ? 30 : range === 'today' ? 1 : 7;
-        const currentStart = startOfDay(days - 1);
+        const days = periodDays(range);
+        const currentStart = periodStart(range);
         const prevEnd = currentStart;
         const prevStart = startOfDay(2 * days - 1);
-
-        // --- Robust Statistics Aggregation (Range source of truth matching InQuizzo page) ---
-        let statsStart = new Date();
-        if (range === 'today') {
-            statsStart.setHours(statsStart.getHours() - 24);
-        } else if (range === 'last30') {
-            statsStart.setDate(statsStart.getDate() - 30);
-        } else {
-            statsStart.setDate(statsStart.getDate() - 7);
-        }
 
         // --- Fetch all queries in parallel ---
         const [user, [
@@ -100,16 +93,10 @@ export const GET = route(async (request) => {
                     }
                 ]),
 
-                // Current Social Mentor sessions
-                ChatSession.find({ ...baseFilter, ...buildChatDateFilter(currentStart) })
-                    .select('_id updatedAt sessionId')
-                    .lean(),
+                // Social Mentor chats used in each period
+                chatsUsed(userId, currentStart),
+                chatsUsed(userId, prevStart, prevEnd),
 
-                // Previous Social Mentor sessions
-                ChatSession.find({ ...baseFilter, ...buildChatPrevDateFilter(prevStart, prevEnd) })
-                    .select('_id updatedAt sessionId')
-                    .lean(),
-                
                 // All Confidence Coach Sessions in range
                 ConfidenceCoachSession.find({ userId, completedAt: { $gte: currentStart } })
                     .select('sessionId question score completedAt')
@@ -123,7 +110,7 @@ export const GET = route(async (request) => {
                 getStreak(userId),
 
                 UserAttempt.aggregate([
-                    { $match: { userId: userId, moduleId: 'inQuizzo', timestamp: { $gte: statsStart } } },
+                    { $match: { userId: userId, moduleId: 'inQuizzo', timestamp: { $gte: currentStart } } },
                     {
                         $group: {
                             _id: "$sessionId",
@@ -150,68 +137,49 @@ export const GET = route(async (request) => {
 
         const mapAttempt = (a) => ({
             ...a,
-            date: dayOf(a.timestamp),
-            module: a.moduleId || 'inQuizzo',
-            isVoiceQuiz: a.gameType === 'voice'
+            module: a.moduleId || 'inQuizzo'
         });
 
         const mapChatSession = (c) => ({
-            _id: c._id,
-            timestamp: c.updatedAt,
-            date: dayOf(c.updatedAt),
+            timestamp: c.lastUsed,
             module: 'socialMentor',
-            sessionId: c.sessionId,
-            isCorrect: false, // Not applicable for mentors
-            isVoiceQuiz: false
+            sessionId: c.sessionId
         });
 
         const mapCoachSession = (s) => ({
-            _id: s._id,
             timestamp: s.completedAt,
-            date: dayOf(s.completedAt),
             module: 'confidenceCoach',
-            sessionId: s.sessionId || s._id,
-            isCorrect: s.score >= 5 ? true : false, // For baseline metric mapping
-            isVoiceQuiz: true
+            sessionId: s.sessionId || String(s._id),
+            isCorrect: s.score >= 5 // For baseline metric mapping
         });
 
-        const currentSessions = [
+        // Every answer, which the score needs
+        const currentAnswers = [
             ...currentAttemptsRaw.map(mapAttempt),
-            ...(currentMentorSessionsRaw || []).map(mapChatSession),
-            ...(confidenceCoachSessionsRaw || []).map(mapCoachSession)
+            ...currentMentorSessionsRaw.map(mapChatSession),
+            ...confidenceCoachSessionsRaw.map(mapCoachSession)
         ];
-
-        const previousSessions = [
+        const previousAnswers = [
             ...previousAttemptsRaw.map(mapAttempt),
-            ...(previousMentorSessionsRaw || []).map(mapChatSession),
+            ...previousMentorSessionsRaw.map(mapChatSession),
             ...previousCoachSessionsRaw.map(mapCoachSession)
         ];
 
-        // --- Compatibility Mapping ---
-        const currentUniqueSessionIds = new Set([
-            ...currentAttemptsRaw.map(s => s.sessionId),
-            ...(currentMentorSessionsRaw || []).map(s => s.sessionId),
-            ...confidenceCoachSessionsRaw.map(s => s.sessionId)
-        ].filter(Boolean));
+        const currentSessions = toSessions(currentAnswers);
+        const previousSessions = toSessions(previousAnswers);
+        const totalSessions = currentSessions.length;
+        const prevTotalSessions = previousSessions.length;
 
-        const previousUniqueSessionIds = new Set([
-            ...previousAttemptsRaw.map(s => s.sessionId),
-            ...(previousMentorSessionsRaw || []).map(s => s.sessionId),
-            ...previousCoachSessionsRaw.map(s => s.sessionId)
-        ].filter(Boolean));
-
-        const totalSessions = currentUniqueSessionIds.size;
-        const prevTotalSessions = previousUniqueSessionIds.size;
-
-        const voiceQuizCount = currentSessions.filter(s => s.isVoiceQuiz && s.module === 'inQuizzo').length;
-        const prevVoiceQuizCount = previousSessions.filter(s => s.isVoiceQuiz && s.module === 'inQuizzo').length;
+        const quizzes = (sessions) => sessions.filter((s) => s.module === 'inQuizzo').length;
+        const voiceQuizCount = quizzes(currentSessions);
+        const prevVoiceQuizCount = quizzes(previousSessions);
 
         const aggResult = aggregatedData[0] || {};
         const currentStreak = streak.current;
 
         // null means there is nothing to score yet
-        const confidenceScore = score(currentSessions);
-        const prevConfidenceScore = score(previousSessions);
+        const confidenceScore = score(currentAnswers);
+        const prevConfidenceScore = score(previousAnswers);
 
         const rangeData = statsAgg[0] || { count: 0, correct: 0, totalScore: 0, totalSessions: 0 };
         const rangeCount = rangeData.count;
@@ -244,24 +212,12 @@ export const GET = route(async (request) => {
         } : null;
 
         // --- Tags for Main Metric Cards ---
-        let questsTag = "";
-        let accuracyTag = "";
-
-        if (range === 'today') {
-            questsTag = "Today";
-            accuracyTag = "Today";
-        } else if (range === 'last7') {
-            questsTag = "Last 7 Days";
-            accuracyTag = "Last 7 Days";
-        } else {
-            questsTag = "Last 30 Days";
-            accuracyTag = "Last 30 Days";
-        }
+        const questsTag = days === 1 ? "Today" : `Last ${days} Days`;
+        const accuracyTag = questsTag;
 
         return NextResponse.json({
             success: true,
             currentSessions,
-            previousSessions,
             voiceQuizCount,
             prevVoiceQuizCount,
             currentStreak,
@@ -296,8 +252,8 @@ export const GET = route(async (request) => {
                 confidenceCoachSessions: user.confidenceCoachStats?.sessionsCompleted || 0,
                 // Display labels for the UI
                 accuracyLabel: `${accuracyProgress}%`,
-                questionsLabel: `${questionsProgress}%`,
-                scoreLabel: `${scoreProgress}%`,
+                questionsLabel: `${rangeCount}`,
+                scoreLabel: `${rangeScore}`,
                 socialMentorSessionsLabel: `${smCount} Sessions`,
                 confidenceCoachScoreLabel: `${user.confidenceCoachStats?.averageScore || 0}/10 Avg`,
                 confidenceCoachSessionsLabel: `${user.confidenceCoachStats?.sessionsCompleted || 0} Sessions`,

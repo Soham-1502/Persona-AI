@@ -11,7 +11,8 @@ export const PATCH = route(async (req) => {
     const session = await ChatSession.findOneAndUpdate(
         { sessionId, userId: user._id },
         { $set: { isArchived: body.isArchived === true } },
-        { returnDocument: "after" }
+        // Archiving isn't use, so the chat keeps its date and its place in the history
+        { returnDocument: "after", timestamps: false }
     );
     if (!session) throw new ApiError(404, 'Session not found');
 

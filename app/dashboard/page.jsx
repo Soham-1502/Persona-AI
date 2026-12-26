@@ -37,7 +37,6 @@ export default function Home() {
   // ── Live data state (InQuizzo DB — no mocks) ─────────────────────────────
   const [liveData, setLiveData] = useState({
     currentSessions: [],
-    previousSessions: [],
     voiceQuizCount: 0,
     prevVoiceQuizCount: 0,
     currentStreak: 0,
@@ -58,7 +57,6 @@ export default function Home() {
         const json = await res.json();
         setLiveData({
           currentSessions: json.currentSessions ?? [],
-          previousSessions: json.previousSessions ?? [],
           voiceQuizCount: json.voiceQuizCount ?? 0,
           prevVoiceQuizCount: json.prevVoiceQuizCount ?? 0,
           currentStreak: json.currentStreak ?? 0,

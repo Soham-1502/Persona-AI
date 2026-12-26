@@ -9,7 +9,7 @@ const dueBefore = (now) => ({
   date: { $lte: now },
   status: "pending",
   isDeleted: false,
-  notifiedAt: null, // a delivered reminder that was un-ticked stays quiet
+  notifiedAt: null, // a reminder rings once, until it gets a new time
 });
 
 export async function hasDueReminders(userId) {
@@ -33,7 +33,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
         ...(failed.length && { _id: { $nin: failed } }),
         ...dueBefore(now),
       },
-      { $set: { status: "completed", completedAt: now, notifiedAt: now } },
+      { $set: { notifiedAt: now } }, // ringing doesn't complete it: only the user does
       { sort: { date: 1 }, returnDocument: "after" },
     );
     if (!reminder) break;
@@ -53,7 +53,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       failed.push(reminder._id);
       await Reminder.updateOne(
         { _id: reminder._id },
-        { $set: { status: "pending", completedAt: null, notifiedAt: null } },
+        { $set: { notifiedAt: null } },
       );
       continue;
     }

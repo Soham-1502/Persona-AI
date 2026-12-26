@@ -21,19 +21,23 @@ export async function sendDailySummaries({ limit = 200, deadline = Infinity } = 
     try {
       const { streak, counts, insights } = await getInsights(user._id);
       const total = Object.values(counts).reduce((a, b) => a + b, 0);
-      const upcoming = await Reminder.countDocuments({
-        userId: user._id,
-        status: "pending",
-        isDeleted: false,
-        date: { $lte: new Date(Date.now() + 24 * 60 * 60 * 1000) },
-      });
+      const now = new Date();
+      const countOpen = (date) => Reminder.countDocuments({ userId: user._id, status: "pending", isDeleted: false, date });
+      const [upcoming, overdue] = await Promise.all([
+        countOpen({ $gte: now, $lte: new Date(now.getTime() + 24 * 60 * 60 * 1000) }),
+        countOpen({ $lt: now }),
+      ]);
+      const reminderLines = [
+        upcoming && `Reminders due in the next 24 hours: ${upcoming}.`,
+        overdue && `Overdue reminders: ${overdue}.`,
+      ].filter(Boolean);
       await sendMail({
         to: user.email,
         subject: "Your PersonaAI daily summary",
         html: simpleEmail(`Hello ${user.firstName}`, [
           `Sessions this week: ${total}. Current streak: ${streak.current} day${streak.current === 1 ? "" : "s"}.`,
           insights.suggestion,
-          upcoming ? `Reminders due in the next 24 hours: ${upcoming}.` : "You have no reminders due today.",
+          ...(reminderLines.length ? reminderLines : ["You have no reminders due today."]),
         ]),
       });
       sent++;
