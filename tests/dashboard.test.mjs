@@ -6,6 +6,7 @@ const Coach = await model("ConfidenceCoachSession", "ConfidenceCoachSession");
 const ChatSession = await model("chatSession.model");
 const Attempt = await model("UserAttempt");
 const { computeStreak, dayOf, periodStart, startOfDay } = await load("lib/activity.js");
+const { getInsights } = await load("lib/insights.js");
 const DAY = 24 * 60 * 60 * 1000;
 const live = ({ token }) => api("GET", "dashboard/live-data", { token });
 
@@ -97,4 +98,41 @@ test("recent activity shows the date in India", async () => {
   const [row] = (await stats(user, "today")).recentActivity;
   const today = new Date(`${dayOf(Date.now())}T12:00:00Z`);
   assert.equal(row.date, today.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }));
+});
+
+const chat = (user, sessionId, daysAgo, extra = {}) =>
+  ChatSession.create({
+    userId: user.id, sessionId,
+    messages: [{ role: "user", text: "x", timestamp: new Date(startOfDay(daysAgo).getTime() + 1000) }],
+    ...extra,
+  });
+const insightCounts = async ({ id }) => (await getInsights(id)).counts;
+
+test("a chat counts on the day it was used, however late it was changed", async () => {
+  const user = await newUser();
+  await chat(user, "old", 9); // updatedAt is now, as after archiving it before this was fixed
+  // A later reply from the mentor isn't the user using the chat
+  await ChatSession.updateOne({ sessionId: "old" }, { $push: { messages: { role: "ai", text: "y", timestamp: new Date() } } });
+
+  assert.equal((await liveFor(user, "today")).totalSessions, 0);
+  const week = await liveFor(user, "last7");
+  assert.equal(week.totalSessions, 0);
+  assert.equal(week.prevTotalSessions, 1);
+  assert.equal((await insightCounts(user)).socialMentor, 0);
+  const month = await liveFor(user, "last30");
+  assert.equal(month.currentSessions[0].date, dayOf(startOfDay(9)));
+});
+
+test("a deleted chat leaves the counts, chart and insights, but not the streak", async () => {
+  const user = await newUser();
+  await chat(user, "kept", 0);
+  await chat(user, "gone", 1);
+  await api("DELETE", "mentor/history", { token: user.token, query: "?sessionId=gone" });
+
+  const data = await liveFor(user, "last7");
+  assert.equal(data.totalSessions, 1);
+  assert.equal(data.currentSessions.length, 1);
+  assert.equal(data.moduleProgress.socialMentorSessionsVal, 1);
+  assert.equal((await insightCounts(user)).socialMentor, 1);
+  assert.equal(data.currentStreak, 2);
 });

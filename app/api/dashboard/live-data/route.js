@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { route } from "@/lib/api";
 import { authenticateAndRead } from "@/lib/auth";
-import { dayOf, getStreak, periodDays, periodStart, startOfDay } from "@/lib/activity";
+import { chatsUsed, dayOf, getStreak, periodDays, periodStart, startOfDay } from "@/lib/activity";
 import UserAttempt from "@/models/UserAttempt";
 import ActiveQuizSession from "@/models/ActiveQuizSession";
-import ChatSession from "@/models/chatSession.model";
 import { ConfidenceCoachSession } from "@/models/ConfidenceCoachSession";
 
 const buildDateFilter = (start) => ({
@@ -13,14 +12,6 @@ const buildDateFilter = (start) => ({
 
 const buildPrevDateFilter = (start, end) => ({
     timestamp: { $gte: start, $lt: end }
-});
-
-const buildChatDateFilter = (start) => ({
-    updatedAt: { $gte: start }
-});
-
-const buildChatPrevDateFilter = (start, end) => ({
-    updatedAt: { $gte: start, $lt: end }
 });
 
 const score = (sessions) => {
@@ -90,16 +81,10 @@ export const GET = route(async (request) => {
                     }
                 ]),
 
-                // Current Social Mentor sessions
-                ChatSession.find({ ...baseFilter, ...buildChatDateFilter(currentStart) })
-                    .select('_id updatedAt sessionId')
-                    .lean(),
+                // Social Mentor chats used in each period
+                chatsUsed(userId, currentStart),
+                chatsUsed(userId, prevStart, prevEnd),
 
-                // Previous Social Mentor sessions
-                ChatSession.find({ ...baseFilter, ...buildChatPrevDateFilter(prevStart, prevEnd) })
-                    .select('_id updatedAt sessionId')
-                    .lean(),
-                
                 // All Confidence Coach Sessions in range
                 ConfidenceCoachSession.find({ userId, completedAt: { $gte: currentStart } })
                     .select('sessionId question score completedAt')
@@ -147,8 +132,8 @@ export const GET = route(async (request) => {
 
         const mapChatSession = (c) => ({
             _id: c._id,
-            timestamp: c.updatedAt,
-            date: dayOf(c.updatedAt),
+            timestamp: c.lastUsed,
+            date: dayOf(c.lastUsed),
             module: 'socialMentor',
             sessionId: c.sessionId,
             isCorrect: false, // Not applicable for mentors

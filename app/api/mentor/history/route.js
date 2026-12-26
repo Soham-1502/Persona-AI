@@ -76,7 +76,7 @@ export const DELETE = route(async (req) => {
     const session = await ChatSession.findOneAndUpdate(
         { sessionId, userId: user._id },
         { $set: { isDeleted: true } },
-        { returnDocument: "after" }
+        { returnDocument: "after", timestamps: false }
     );
     if (!session) throw new ApiError(404, 'Session not found');
 
