@@ -68,6 +68,8 @@ const MOODS = {
     talking: { follow: 0.7, wander: 5, pause: [0.8, 2.6], blink: [1.8, 4.6], breath: 0.32, tilt: 0, lean: 1, smile: 0.45, brows: 0.1 },
 };
 
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
 // Slow movement that never repeats exactly
 const drift = (time, seed) =>
     (Math.sin(time * 0.53 + seed) + Math.sin(time * 0.31 + seed * 2.1) * 0.7 + Math.sin(time * 0.87 + seed * 3.7) * 0.35) / 2.05;
@@ -128,20 +130,24 @@ export class AvatarRig {
         });
 
         this.mixer = new THREE.AnimationMixer(scene);
-        this.idle = null;
+        this.rests = [];
         this.talks = [];
+        this.wave = null;
         for (const clip of animations) {
             const action = this.mixer.clipAction(clip);
-            if (clip.name === "idle") this.idle = action;
-            else this.talks.push(action);
+            if (clip.name.startsWith("idle")) {
+                action.timeScale = config.idleSpeed;
+                this.rests.push(action);
+            } else {
+                action.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
+                if (clip.name === "wave") this.wave = action;
+                else this.talks.push(action);
+            }
         }
-        // A single long recording repeats. Several short ones follow each other.
-        this.chain = this.talks.length > 1;
-        for (const action of this.talks) {
-            if (this.chain) action.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
-        }
-        this.idle.timeScale = config.idleSpeed;
-        this.current = this.idle.play();
+        this.recent = []; // talking movements that were used last
+        this.rest = this.rests[0];
+        this.nextRest = random(7, 12);
+        this.current = this.rest.play();
         this.mixer.update(0);
         for (const item of this.moved) item.base.copy(item.object.quaternion);
     }
@@ -158,16 +164,44 @@ export class AvatarRig {
         const was = this.state;
         this.state = state;
         if (state === "talking") this.play(this.nextTalk(), 0.6);
-        else if (was === "talking") this.play(this.idle, 0.8);
+        else if (was === "talking") this.relax(0.9);
         // People often look somewhere else or blink when something changes
         this.gaze.next = Math.min(this.gaze.next, 0.15);
         this.blink.next = Math.min(this.blink.next, random(0.1, 0.5));
         this.nod.next = random(0.8, 1.8);
     }
 
+    /** A talking movement that wasn't used recently. */
     nextTalk() {
-        const options = this.chain ? this.talks.filter((action) => action !== this.current) : this.talks;
-        return options[Math.floor(Math.random() * options.length)];
+        const options = this.talks.filter((action) => !this.recent.includes(action) && !action.isRunning());
+        const action = pick(options.length ? options : this.talks);
+        this.recent = [...this.recent, action].slice(-Math.floor(this.talks.length / 2));
+        return action;
+    }
+
+    /** Go to a way of standing: another one than last time. */
+    relax(seconds) {
+        this.rest = pick(this.rests.filter((action) => action !== this.rest)) ?? this.rest;
+        this.nextRest = random(9, 18);
+        this.play(this.rest, seconds);
+    }
+
+    /** Say hello with the hand, if the avatar isn't busy. */
+    greet() {
+        if (this.wave && !this.calm && this.state === "idle") this.play(this.wave, 0.5);
+    }
+
+    /** Start the next movement before the present one ends or gets boring. */
+    updateMovement(dt) {
+        const { current } = this;
+        if (!this.rests.includes(current)) {
+            if (current.time < current.getClip().duration - 0.6) return;
+            if (this.state === "talking") this.play(this.nextTalk(), 0.6);
+            else this.relax(0.8);
+            return;
+        }
+        this.nextRest -= dt;
+        if (this.nextRest <= 0 && !this.calm) this.relax(1.4);
     }
 
     play(action, seconds) {
@@ -176,7 +210,6 @@ export class AvatarRig {
         const strength = action.isRunning() ? action.getEffectiveWeight() : 0;
         if (!strength) {
             action.reset();
-            if (!this.chain && action !== this.idle) action.time = random(0, action.getClip().duration);
         }
         action.enabled = true;
         action.paused = false;
@@ -211,10 +244,7 @@ export class AvatarRig {
 
         for (const item of this.moved) item.object.quaternion.copy(item.base);
         this.updateFades(dt);
-        if (this.chain && this.state === "talking" && this.current !== this.idle
-            && this.current.time > this.current.getClip().duration - 0.6) {
-            this.play(this.nextTalk(), 0.6);
-        }
+        this.updateMovement(dt);
         this.mixer.update(dt);
         for (const item of this.moved) item.base.copy(item.object.quaternion);
 
@@ -294,7 +324,9 @@ export class AvatarRig {
         const facing = v2.copy(this.forward.get(head)).applyQuaternion(head.getWorldQuaternion(q1));
         q3.setFromUnitVectors(facing, toCamera);
         const angle = 2 * Math.acos(clamp(Math.abs(q3.w), 0, 1));
-        const share = angle > 1e-4 ? Math.min(mood.follow, degToRad(38) / angle) : 0;
+        // Someone standing far to the side or behind is not followed any more
+        const reach = 1 - smoothstep(angle, degToRad(65), degToRad(110));
+        const share = angle > 1e-4 ? Math.min(mood.follow, degToRad(38) / angle) * reach : 0;
         const aim = NONE.clone().slerp(q3, share);
         for (const [axis, degrees] of [[UP, gaze.headYaw + sway.yaw], [RIGHT, gaze.headPitch + sway.pitch], [FORWARD, sway.roll]]) {
             aim.premultiply(q1.setFromAxisAngle(axis, degToRad(degrees)));
@@ -312,7 +344,7 @@ export class AvatarRig {
             wish.applyAxisAngle(UP, degToRad(gaze.yaw)).applyAxisAngle(RIGHT, degToRad(gaze.pitch));
             const away = front.angleTo(wish);
             const limit = degToRad(20);
-            if (away > limit) wish.lerpVectors(front, wish, limit / away).normalize();
+            if (away > limit) wish.lerpVectors(front, wish, (limit / away) * reach).normalize();
             const looking = v2.copy(this.forward.get(eye)).applyQuaternion(eye.getWorldQuaternion(q1));
             turn(eye, q3.setFromUnitVectors(looking, wish));
         }

@@ -2,8 +2,8 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Html, OrbitControls, useGLTF } from "@react-three/drei";
-import { Suspense, Component, useEffect, useMemo, useRef } from "react";
-import { Loader2 } from "lucide-react";
+import { Suspense, Component, useEffect, useMemo, useRef, useState } from "react";
+import { Loader2, RotateCcw } from "lucide-react";
 import * as THREE from "three";
 
 import { AVATARS, AvatarRig } from "./avatarRig";
@@ -42,6 +42,20 @@ function prepareModel(scene, sharpness) {
     });
 }
 
+const fits = new WeakMap();
+
+/** Real size in metres, standing on the floor. Measured only once per model: when a model comes back after
+ *  switching, it still has its last position and size, and measuring that would make it grow every time. */
+function fit(scene, height) {
+    if (!fits.has(scene)) {
+        scene.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(scene, true);
+        const scale = height / (box.max.y - box.min.y);
+        fits.set(scene, { scale, floor: -box.min.y * scale });
+    }
+    return fits.get(scene);
+}
+
 function Avatar({ type, state }) {
     const config = AVATARS[type];
     const { scene, animations } = useGLTF(config.url, false);
@@ -49,12 +63,7 @@ function Avatar({ type, state }) {
     const rig = useRef(null);
     const latest = useRef(state);
 
-    // Real size in metres, standing on the floor
-    const { scale, floor } = useMemo(() => {
-        const box = new THREE.Box3().setFromObject(scene, true);
-        const size = config.height / (box.max.y - box.min.y);
-        return { scale: size, floor: -box.min.y * size };
-    }, [scene, config]);
+    const { scale, floor } = fit(scene, config.height);
 
     useEffect(() => {
         prepareModel(scene, Math.min(8, gl.capabilities.getMaxAnisotropy()));
@@ -65,7 +74,9 @@ function Avatar({ type, state }) {
         created.calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         created.setState(latest.current);
         rig.current = created;
+        const hello = setTimeout(() => created.greet(), 700);
         return () => {
+            clearTimeout(hello);
             rig.current = null;
             created.dispose();
         };
@@ -91,13 +102,16 @@ CAMERA, LIGHT AND FLOOR
 
 const VIEW_ANGLE = 24; // a long lens keeps the face in proportion
 const HEAD_ROOM = 0.2;
+const CLOSEST = 1.8; // metres between the camera and the avatar
 
 /** Shows the avatar as large as the panel allows: head to knees when it is tall, head and chest when it is wide. */
-function Framing({ height, width }) {
+function Framing({ height, width, view }) {
     const camera = useThree((three) => three.camera);
-    const controls = useThree((three) => three.controls);
+    const get = useThree((three) => three.get);
+    const ready = useThree((three) => three.controls !== null);
     const size = useThree((three) => three.size);
     const invalidate = useThree((three) => three.invalidate);
+    const start = useRef(null); // the view from which the visitor began
 
     useEffect(() => {
         if (!size.width || !size.height) return;
@@ -105,16 +119,36 @@ function Framing({ height, width }) {
         const middle = height + HEAD_ROOM * Math.min(1, visible / 1.4) - visible / 2;
         const distance = visible / 2 / Math.tan(THREE.MathUtils.degToRad(VIEW_ANGLE / 2));
         const target = new THREE.Vector3(0, middle, 0);
-        // Keep the side from which the visitor is looking
-        const direction = controls ? camera.position.clone().sub(controls.target).normalize() : new THREE.Vector3(0, 0.02, 1);
-        camera.position.copy(target).addScaledVector(direction, distance);
+        const { controls } = get();
+        if (controls) {
+            // Use up any turning that is still running out, so it isn't added afterwards
+            controls.enableDamping = false;
+            controls.update();
+        }
+        // Always start from the front: on switching, on a new panel size and with the reset button
+        camera.position.set(0, middle + distance * 0.02, distance);
         camera.lookAt(target);
         if (controls) {
             controls.target.copy(target);
             controls.update();
+            controls.enableDamping = true;
         }
+        start.current = { middle, distance };
         invalidate();
-    }, [camera, controls, size, height, width, invalidate]);
+    }, [camera, get, ready, size.width, size.height, height, width, view, invalidate]);
+
+    // Coming closer leads to the face, not to the belt
+    useFrame((three) => {
+        const { controls } = three;
+        if (!controls || !start.current) return;
+        const { middle, distance } = start.current;
+        const face = height - 0.2;
+        const close = THREE.MathUtils.clamp((distance - controls.getDistance()) / (distance - CLOSEST), 0, 1);
+        const move = middle + Math.max(0, face - middle) * close - controls.target.y;
+        if (Math.abs(move) < 1e-4) return;
+        controls.target.y += move;
+        three.camera.position.y += move;
+    });
 
     return null;
 }
@@ -221,6 +255,7 @@ MAIN EXPERIENCE
 /** `state` is "idle", "listening", "thinking" or "talking". `paused` stops drawing while the panel is covered. */
 export function AvatarExperience({ state = "idle", avatarType = "male", paused = false }) {
     const type = AVATARS[avatarType] ? avatarType : "male";
+    const [view, setView] = useState(0); // goes up by one to put the camera back
 
     // Get the other mentor ready once this one is shown, so switching is quick
     useEffect(() => {
@@ -249,7 +284,7 @@ export function AvatarExperience({ state = "idle", avatarType = "male", paused =
                 >
                     <Lights />
                     <Floor />
-                    <Framing height={AVATARS[type].height} width={AVATARS[type].width} />
+                    <Framing height={AVATARS[type].height} width={AVATARS[type].width} view={view} />
                     <Pace state={state} paused={paused} />
 
                     <Suspense fallback={
@@ -266,14 +301,25 @@ export function AvatarExperience({ state = "idle", avatarType = "male", paused =
                     <OrbitControls
                         makeDefault
                         enablePan={false}
-                        enableZoom={false}
-                        minAzimuthAngle={-0.7}
-                        maxAzimuthAngle={0.7}
-                        minPolarAngle={Math.PI / 2.5}
+                        // From a portrait to the whole body
+                        minDistance={CLOSEST}
+                        maxDistance={6.5}
+                        minPolarAngle={Math.PI / 3.2}
                         maxPolarAngle={Math.PI / 1.95}
                     />
                 </Canvas>
             </ErrorBoundary>
+
+            <button
+                type="button"
+                onClick={() => setView((count) => count + 1)}
+                title="Reset view"
+                aria-label="Reset the mentor's position"
+                className="absolute bottom-3 right-3 z-10 flex h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white/85 px-3 text-xs font-semibold text-slate-700 shadow-md transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-100 dark:hover:bg-slate-900"
+            >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset
+            </button>
 
             {/* Subtle Overlay Fade */}
             <div className="absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-white/70 dark:from-[#0f1115]/80 to-transparent pointer-events-none" />
