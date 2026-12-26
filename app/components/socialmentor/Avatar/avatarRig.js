@@ -13,17 +13,14 @@ export const AVATARS = {
     male: {
         url: "/avatars/male.glb",
         height: 1.84,
-        width: 0.92, // hands on the hips
-        side: 0, // centered in frame
+        width: 0.84,
+        side: -0.06, // brings him to the centre
         idleSpeed: 0.6,
         restPose: {
+            // Upright and composed: hands together in front, behind the back, or at the sides
             idleClips: ["idle", "idle2", "idle3"],
             lean: 0.4, // natural, grounded forward presence
             tilt: 0, // level head
-            shoulderDrop: 3.5, // relax clavicles downward
-            armsDown: 8, // tuck splayed arms closer to the sides while resting
-            straightLegs: true, // keep both legs straight instead of one stepping forward
-            straightTorso: true, // level the sideways lean in the resting pelvis/torso
             smile: -0.15,
             brows: 0,
             breath: -0.03,
@@ -31,13 +28,8 @@ export const AVATARS = {
             wander: -0.5,
         },
         bones: {
-            pelvis: "Pelvis_03", chest: "Spine02_035", neck: "NeckTwist01_036", head: "Head_038", jaw: "JawRoot_040",
+            chest: "Spine02_035", neck: "NeckTwist01_036", head: "Head_038", jaw: "JawRoot_040",
             eyes: ["L_Eye_046", "R_Eye_045"], shoulders: ["L_Clavicle_049", "R_Clavicle_077"],
-            arms: ["L_Upperarm_050", "R_Upperarm_078"],
-            legs: [
-                ["L_Thigh_04", "L_Calf_05", "L_Foot_06"],
-                ["R_Thigh_018", "R_Calf_019", "R_Foot_021"],
-            ],
         },
         jawAngle: 9,
         // Which face shapes make each mouth position, and how strongly
@@ -60,10 +52,10 @@ export const AVATARS = {
         side: 0,
         idleSpeed: 1,
         restPose: {
+            // Relaxed and friendly: hands in the hoodie pocket, one hand on the hip, or loose arms
             idleClips: ["idle", "idle2", "idle3"],
             lean: 1.0, // warmer, relaxed baseline
             tilt: 1.8,
-            shoulderDrop: 1.0,
             smile: 0.1,
             brows: 0.05,
             breath: 0.0,
@@ -109,8 +101,6 @@ export function resolveProfile(config, state = "idle") {
         breath: clamp(base.breath + (gender.breath ?? 0), 0.12, 0.42),
         tilt: base.tilt + (gender.tilt ?? 0),
         lean: base.lean + (gender.lean ?? 0),
-        shoulderDrop: gender.shoulderDrop ?? 0,
-        armsDown: gender.armsDown ?? 0,
         smile: clamp(base.smile + (gender.smile ?? 0), 0, 1),
         brows: clamp(base.brows + (gender.brows ?? 0), 0, 1),
         idleClips: gender.idleClips ?? ["idle", "idle2", "idle3"],
@@ -154,22 +144,16 @@ export class AvatarRig {
 
         const bone = (name) => (name ? scene.getObjectByName(name) : null);
         const names = config.bones;
-        this.pelvis = bone(names.pelvis);
         this.chest = bone(names.chest);
         this.neck = bone(names.neck);
         this.head = bone(names.head);
         this.jaw = bone(names.jaw);
         this.eyes = names.eyes.map(bone).filter(Boolean);
         this.shoulders = names.shoulders.map(bone).filter(Boolean);
-        this.arms = (names.arms ?? []).map(bone).filter(Boolean);
-        this.legs = (names.legs ?? [])
-            .map((triplet) => triplet.map(bone))
-            .filter((triplet) => triplet.every(Boolean));
 
         // The mixer only writes a bone when its value changes, so what is added here
         // has to be taken away again before the next frame
-        const legBones = this.legs.flatMap(([thigh, calf]) => [thigh, calf]);
-        this.moved = [this.pelvis, this.chest, this.neck, this.head, this.jaw, ...this.eyes, ...this.shoulders, ...this.arms, ...legBones]
+        this.moved = [this.chest, this.neck, this.head, this.jaw, ...this.eyes, ...this.shoulders]
             .filter(Boolean)
             .map((object) => ({ object, base: object.quaternion.clone() }));
 
@@ -304,9 +288,7 @@ export class AvatarRig {
         this.time += dt;
         const goal = resolveProfile(this.config, this.state);
         const { mood } = this;
-        const armTarget = this.rests.includes(this.current) ? goal.armsDown : 0;
-        mood.armsDown = damp(mood.armsDown ?? 0, armTarget, 3.5, dt);
-        for (const key of ["follow", "breath", "tilt", "lean", "shoulderDrop", "smile", "brows"]) mood[key] = damp(mood[key], goal[key], 3.5, dt);
+        for (const key of ["follow", "breath", "tilt", "lean", "smile", "brows"]) mood[key] = damp(mood[key], goal[key], 3.5, dt);
 
         for (const item of this.moved) item.object.quaternion.copy(item.base);
         this.updateFades(dt);
@@ -338,64 +320,13 @@ export class AvatarRig {
         // Breathing in is quicker than breathing out
         const air = Math.sin(this.breath + 0.45 * Math.sin(this.breath));
 
-        // Level the pelvis (belt/hip line) horizontally, then center the torso above it
-        if (this.pelvis && this.neck && this.config.restPose?.straightTorso) {
-            this.pelvis.updateWorldMatrix(true, true);
-            if (this.legs.length >= 2) {
-                this.legs[0][0].getWorldPosition(v1); // L_Thigh
-                this.legs[1][0].getWorldPosition(v2); // R_Thigh
-                v3.subVectors(v1, v2);
-                const hipRoll = -Math.atan2(v3.y, v3.x);
-                q3.setFromAxisAngle(FORWARD, hipRoll);
-                turn(this.pelvis, q3);
-                this.pelvis.updateWorldMatrix(true, true);
-            }
-            if (this.chest) {
-                this.pelvis.getWorldPosition(v1);
-                this.neck.getWorldPosition(v2);
-                v3.subVectors(v2, v1);
-                const torsoLean = Math.atan2(v3.x, v3.y);
-                q3.setFromAxisAngle(FORWARD, torsoLean);
-                turn(this.chest, q3);
-                this.chest.updateWorldMatrix(true, true);
-            }
-        }
-
         q3.setFromAxisAngle(RIGHT, degToRad(-0.9 * air + mood.lean * move));
         turn(this.chest, q3);
         this.chest.updateWorldMatrix(true, false);
         this.shoulders.forEach((shoulder, i) => {
-            q3.setFromAxisAngle(FORWARD, degToRad((i ? -1 : 1) * (1.1 * air - mood.shoulderDrop * move)));
+            q3.setFromAxisAngle(FORWARD, degToRad((i ? -1 : 1) * 1.1 * air));
             turn(shoulder, q3);
         });
-        // Pull splayed upper arms naturally closer to the torso while resting
-        if (this.arms.length && mood.armsDown) {
-            this.arms.forEach((arm, i) => {
-                q3.setFromAxisAngle(FORWARD, degToRad((i ? 1 : -1) * mood.armsDown));
-                turn(arm, q3);
-            });
-        }
-        // Remove forward/back lean on legs so both legs stand straight
-        if (this.legs.length && this.config.restPose?.straightLegs) {
-            for (const [thigh, calf, foot] of this.legs) {
-                thigh.updateWorldMatrix(true, true);
-                thigh.getWorldPosition(v1);
-                calf.getWorldPosition(v2);
-                v3.subVectors(v2, v1);
-                const thighLean = Math.atan2(v3.z, -v3.y);
-                q3.setFromAxisAngle(RIGHT, thighLean);
-                turn(thigh, q3);
-
-                thigh.updateWorldMatrix(true, true);
-                calf.getWorldPosition(v1);
-                foot.getWorldPosition(v2);
-                v3.subVectors(v2, v1);
-                const calfLean = Math.atan2(v3.z, -v3.y);
-                q3.setFromAxisAngle(RIGHT, calfLean);
-                turn(calf, q3);
-                calf.updateWorldMatrix(true, true);
-            }
-        }
 
         // Nodding: small beats while listening and on loud words while talking
         nod.next -= dt;
