@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { route } from "@/lib/api";
 import { authenticateAndRead } from "@/lib/auth";
-import { dayOf, getStreak, startOfDay } from "@/lib/activity";
+import { dayOf, getStreak, periodDays, periodStart, startOfDay } from "@/lib/activity";
 import UserAttempt from "@/models/UserAttempt";
 import ActiveQuizSession from "@/models/ActiveQuizSession";
 import ChatSession from "@/models/chatSession.model";
@@ -34,20 +34,10 @@ export const GET = route(async (request) => {
         const range = new URL(request.url).searchParams.get('range') || 'last7';
 
         // The current period ends now. The previous one has the same length and ends where it starts.
-        const days = range === 'last30' ? 30 : range === 'today' ? 1 : 7;
-        const currentStart = startOfDay(days - 1);
+        const days = periodDays(range);
+        const currentStart = periodStart(range);
         const prevEnd = currentStart;
         const prevStart = startOfDay(2 * days - 1);
-
-        // --- Robust Statistics Aggregation (Range source of truth matching InQuizzo page) ---
-        let statsStart = new Date();
-        if (range === 'today') {
-            statsStart.setHours(statsStart.getHours() - 24);
-        } else if (range === 'last30') {
-            statsStart.setDate(statsStart.getDate() - 30);
-        } else {
-            statsStart.setDate(statsStart.getDate() - 7);
-        }
 
         // --- Fetch all queries in parallel ---
         const [user, [
@@ -123,7 +113,7 @@ export const GET = route(async (request) => {
                 getStreak(userId),
 
                 UserAttempt.aggregate([
-                    { $match: { userId: userId, moduleId: 'inQuizzo', timestamp: { $gte: statsStart } } },
+                    { $match: { userId: userId, moduleId: 'inQuizzo', timestamp: { $gte: currentStart } } },
                     {
                         $group: {
                             _id: "$sessionId",
@@ -244,19 +234,8 @@ export const GET = route(async (request) => {
         } : null;
 
         // --- Tags for Main Metric Cards ---
-        let questsTag = "";
-        let accuracyTag = "";
-
-        if (range === 'today') {
-            questsTag = "Today";
-            accuracyTag = "Today";
-        } else if (range === 'last7') {
-            questsTag = "Last 7 Days";
-            accuracyTag = "Last 7 Days";
-        } else {
-            questsTag = "Last 30 Days";
-            accuracyTag = "Last 30 Days";
-        }
+        const questsTag = days === 1 ? "Today" : `Last ${days} Days`;
+        const accuracyTag = questsTag;
 
         return NextResponse.json({
             success: true,
