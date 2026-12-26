@@ -2,6 +2,8 @@ import ChatSession from '@/models/chatSession.model';
 import { NextResponse } from 'next/server';
 import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
 import User from '@/models/User';
+import { timeZoneOf } from '@/lib/activity';
+import { eraseChat } from '@/lib/erase-chats';
 
 const MAX_MESSAGES = 1000;
 const MAX_MESSAGE_LENGTH = 20000;
@@ -46,13 +48,17 @@ export const POST = route(async (req) => {
     let result;
     try {
         result = await ChatSession.findOneAndUpdate(
-            { sessionId, userId: user._id },
+            { sessionId, userId: user._id, isDeleted: { $ne: true } },
             { $set: { title, messages, updatedAt: now } },
             { returnDocument: "after", upsert: true, includeResultMetadata: true }
         );
     } catch (error) {
-        if (error.code === 11000) throw new ApiError(409, 'This conversation could not be saved.');
-        throw error;
+        if (error.code !== 11000) throw error;
+        // The ID is taken: by this user's deleted chat, or by someone else's chat
+        if (await ChatSession.exists({ sessionId, userId: user._id, isDeleted: true })) {
+            throw new ApiError(410, 'This conversation was deleted.');
+        }
+        throw new ApiError(409, 'This conversation could not be saved.');
     }
 
     // Counted once per conversation, not once per message
@@ -68,15 +74,15 @@ export const POST = route(async (req) => {
     return NextResponse.json({ success: true, data: result.value });
 });
 
-// Soft delete a session
+// Delete a session: its text is erased, see eraseChat()
 export const DELETE = route(async (req) => {
     const user = await requireUser(req);
     const sessionId = text(new URL(req.url).searchParams.get('sessionId'), 'sessionId', { max: 100 });
 
     const session = await ChatSession.findOneAndUpdate(
         { sessionId, userId: user._id },
-        { $set: { isDeleted: true } },
-        { returnDocument: "after", timestamps: false }
+        eraseChat(await timeZoneOf(user._id)),
+        { returnDocument: "after", updatePipeline: true, timestamps: false }
     );
     if (!session) throw new ApiError(404, 'Session not found');
 

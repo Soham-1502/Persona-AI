@@ -162,3 +162,23 @@ test("quizzes and sessions are counted, not answers", async () => {
   assert.equal(data.moduleProgress.scoreLabel, "50");
   assert.equal(data.moduleProgress.questionsProgress, 5);
 });
+
+test("deleting a chat leaves the streak as it was, and takes it out of the counts", async () => {
+  // One user on India time, and one far from it
+  for (const timeZone of [undefined, "America/New_York"]) {
+    const user = await newUser(timeZone && { preferences: { timeZone } });
+    const sessionId = `days-${timeZone}`;
+    // Written on several days, once just after midnight in India
+    const messages = [0, 1, 2].map((ago) => ({ role: "user", text: "x", timestamp: new Date(startOfDay(ago).getTime() + 60000) }));
+    await ChatSession.create({ userId: user.id, sessionId, messages });
+    const before = await liveFor(user, "last7");
+    assert.ok(before.currentStreak >= 2);
+    assert.equal(before.totalSessions, 1);
+
+    await api("DELETE", "mentor/history", { token: user.token, query: `?sessionId=${encodeURIComponent(sessionId)}` });
+    const after = await liveFor(user, "last7");
+    assert.equal(after.currentStreak, before.currentStreak, timeZone);
+    assert.equal(after.totalSessions, 0);
+    assert.equal((await insightCounts(user)).socialMentor, 0);
+  }
+});

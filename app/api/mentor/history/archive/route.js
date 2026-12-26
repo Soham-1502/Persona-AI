@@ -9,7 +9,7 @@ export const PATCH = route(async (req) => {
     const sessionId = text(body.sessionId, 'sessionId', { max: 100 });
 
     const session = await ChatSession.findOneAndUpdate(
-        { sessionId, userId: user._id },
+        { sessionId, userId: user._id, isDeleted: { $ne: true } },
         { $set: { isArchived: body.isArchived === true } },
         // Archiving isn't use, so the chat keeps its date and its place in the history
         { returnDocument: "after", timestamps: false }

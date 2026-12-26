@@ -176,6 +176,8 @@ export default function SocialMentorPage() {
 
     const handleSessionDeleted = (sessionId) => {
         setSessions(prev => prev.filter(s => s.sessionId !== sessionId));
+        // The open chat was deleted: the next message starts a new one. The history stays open.
+        if (sessionId === activeSessionId) openNewSession();
     };
 
     const loadSession = (session) => {
@@ -184,9 +186,13 @@ export default function SocialMentorPage() {
         setShowHistory(false);
     };
 
-    const startNewSession = () => {
+    const openNewSession = () => {
         setActiveSessionId(Date.now().toString());
         setActiveMessages(null);
+    };
+
+    const startNewSession = () => {
+        openNewSession();
         setShowHistory(false);
     };
 

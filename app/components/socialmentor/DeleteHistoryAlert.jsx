@@ -60,11 +60,12 @@ export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
                 {children}
             </AlertDialogTrigger>
 
-            <AlertDialogContent className="bg-card border-border">
+            {/* The dialog sits inside the chat's row, which would open the chat on any click in here */}
+            <AlertDialogContent className="bg-card border-border" onClick={(e) => e.stopPropagation()}>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Delete this history?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        This will remove this conversation from your history:
+                        This erases the conversation. It can&apos;t be brought back:
                         <span className="font-semibold text-foreground block mt-1 italic">
                             "{session.title || "Untitled Session"}"
                         </span>

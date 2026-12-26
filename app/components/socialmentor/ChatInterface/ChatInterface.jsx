@@ -90,7 +90,8 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ sessionId: sid, messages: conversationOf(msgs) })
                 });
-                if (!res.ok) throw new Error(`Status ${res.status}`);
+                // 410: the chat was deleted while this save was waiting
+                if (!res.ok && res.status !== 410) throw new Error(`Status ${res.status}`);
             } catch (e) {
                 console.error('Failed to save the chat:', e);
                 toast.error("This chat could not be saved. It will be tried again with your next message.", { id: "chat-save" });
