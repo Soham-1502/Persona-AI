@@ -9,6 +9,7 @@ const sections = [
       'Your account: name, username, email, picture, and a protected (hashed) form of your password. If you use Google Sign-In, Google gives us your name, email and picture.',
       'Your activity: quiz answers and scores, mentor chats, Confidence Coach answers and measurements, lesson results, video notes, reminders and settings.',
       'Messages you send through the contact page or the Help & Feedback window.',
+      'When you sign up with an email address, your details are held for up to 1 hour while we wait for the code we emailed you. If you do not enter it, they are deleted.',
     ],
   },
   {
@@ -35,10 +36,13 @@ const sections = [
   },
   {
     heading: 'Browser storage',
-    body: ['Your browser keeps your login, theme and unfinished quizzes so the site works between visits. Logging out removes your login.'],
+    body: [
+      'You stay logged in with a cookie that scripts on the page cannot read. It is used only for your login.',
+      'Your browser also keeps your name and picture, theme and unfinished quizzes so the site works between visits. Logging out removes your login, name and picture.',
+    ],
   },
 ];
 
 export default function PrivacyPage() {
-  return <LegalPage title="Privacy Policy" updated="25 December 2026" sections={sections} />;
+  return <LegalPage title="Privacy Policy" updated="26 December 2026" sections={sections} />;
 }
