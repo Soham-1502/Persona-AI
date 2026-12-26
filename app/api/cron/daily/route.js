@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { ApiError, route } from "@/lib/api";
+import connectDB from "@/lib/db";
+import { eraseDeleted } from "@/lib/erase-deleted";
 import { runReminderJob } from "@/services/reminders/ReminderRunner";
 import { sendDailySummaries } from "@/services/reminders/dailySummary";
 
@@ -15,6 +17,14 @@ export const GET = route(async (req) => {
   const given = req.headers.get("authorization") || "";
   if (!secret || !timingSafeEqual(digest(given), digest(`Bearer ${secret}`))) {
     throw new ApiError(401, "Unauthorized");
+  }
+
+  // Items deleted before deleting meant erasing. A problem here must not stop the reminders or emails.
+  try {
+    await connectDB();
+    await eraseDeleted();
+  } catch (error) {
+    console.error("Deleted items could not be erased:", error.name);
   }
 
   // Both steps must fit in maxDuration, with time left for the email in progress.

@@ -1,6 +1,7 @@
 // This is app/services/reminders/reminder.service.js
 
 import { ApiError } from "@/lib/api";
+import Notification from "@/models/notification.model";
 import Reminder from "@/models/reminder.model";
 
 /**
@@ -153,10 +154,10 @@ export async function completeReminder(reminderId, userId) {
 }
 
 /**
- * Soft delete a reminder (with user verification)
+ * Delete a reminder and the notifications about it, for good (with user verification)
  * @param {string} reminderId - The reminder ID
  * @param {string} userId - The user ID
- * @returns {Promise<Object|null>} The deleted reminder or null
+ * @returns {Promise<Object>} The deleted reminder
  */
 export async function deleteReminder(reminderId, userId) {
   try {
@@ -169,27 +170,12 @@ export async function deleteReminder(reminderId, userId) {
       throw new ApiError(404, "Reminder not found");
     }
 
-    return await reminder.softDelete();
+    // The notifications first: if this stops halfway, deleting again finishes it
+    await Notification.deleteMany({ reminderId: reminder._id });
+    await reminder.deleteOne();
+    return reminder;
   } catch (error) {
     console.error("Error deleting reminder:", error);
-    throw error;
-  }
-}
-
-/**
- * Permanently delete a reminder (with user verification)
- * @param {string} reminderId - The reminder ID
- * @param {string} userId - The user ID
- * @returns {Promise<Object|null>} The deletion result
- */
-export async function permanentlyDeleteReminder(reminderId, userId) {
-  try {
-    return await Reminder.findOneAndDelete({
-      _id: reminderId,
-      userId,
-    });
-  } catch (error) {
-    console.error("Error permanently deleting reminder:", error);
     throw error;
   }
 }

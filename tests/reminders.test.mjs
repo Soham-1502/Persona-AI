@@ -4,6 +4,7 @@ import { api, load, mails, model, newUser, together, User } from "./helpers/app.
 
 const Reminder = await model("reminder.model");
 const Notification = await model("notification.model");
+const ChatSession = await model("chatSession.model");
 const { runReminderJob } = await load("services/reminders/ReminderRunner.js");
 const { formatDate } = await load("app/components/dashboard/Reminder/utils/formatDate.js");
 
@@ -133,4 +134,71 @@ test("a job stops at its deadline", async () => {
   const user = await newUser();
   await add(user, { title: "Due", date: soon(-1000) });
   assert.equal((await runReminderJob({ userId: user.id, deadline: Date.now() - 1 })).triggered, 0);
+});
+
+const remove = ({ token }, id) => api("DELETE", "dashboard/reminders/[id]", { token, params: { id: String(id) } });
+const daily = () => api("GET", "cron/daily", { headers: { authorization: "Bearer cron-secret" } });
+
+test("deleting a reminder erases it and its notifications, and only those", async () => {
+  const user = await newUser();
+  const other = await newUser();
+  const gone = await add(user, { title: "gone", date: soon(-1000) });
+  const kept = await add(user, { title: "kept", date: soon(-1000) });
+  assert.equal(await notifications(user), 2);
+
+  assert.equal((await remove(other, gone._id)).status, 404);
+  assert.equal((await remove(user, gone._id)).status, 200);
+  assert.equal(await Reminder.findById(gone._id), null);
+  assert.equal(await Notification.countDocuments({ reminderId: gone._id }), 0);
+  assert.equal(await Notification.countDocuments({ reminderId: kept._id }), 1);
+  assert.equal((await remove(user, gone._id)).status, 404);
+});
+
+// Items as they were left when deleting only hid them
+async function hidden(user) {
+  const reminder = await Reminder.create({ userId: user.id, title: "old", date: new Date(), isDeleted: true, notifiedAt: new Date() });
+  await Notification.create({ userId: user.id, title: "Reminder", message: "old", reminderId: reminder._id });
+  const messages = [{ id: "1", role: "user", text: "old words", timestamp: new Date() }, { id: "2", role: "ai", text: "y", timestamp: new Date() }];
+  await ChatSession.create({ userId: user.id, sessionId: `hidden-${user.id}`, title: "old title", messages, isDeleted: true });
+  await ChatSession.create({ userId: user.id, sessionId: `normal-${user.id}`, title: "mine", messages });
+  return reminder;
+}
+const everything = async ({ id }) =>
+  JSON.stringify([
+    await ChatSession.find({ userId: id }).sort({ sessionId: 1 }).lean(),
+    await Reminder.find({ userId: id }).lean(),
+    await Notification.find({ userId: id }).lean(),
+  ]);
+
+test("the daily job erases what was only hidden, and nothing else", async () => {
+  const user = await newUser();
+  const old = await hidden(user);
+  const normal = await add(user, { title: "coming", date: "2090-01-01" });
+  const chatBefore = await ChatSession.findOne({ sessionId: `normal-${user.id}` }).lean();
+
+  assert.equal((await daily()).status, 200);
+  const chat = await ChatSession.findOne({ sessionId: `hidden-${user.id}` }).lean();
+  assert.equal(chat.title, "");
+  assert.doesNotMatch(JSON.stringify(chat), /old/);
+  assert.equal(chat.messages.length, 1);
+  assert.deepEqual(await ChatSession.findOne({ sessionId: `normal-${user.id}` }).lean(), chatBefore);
+  assert.equal(await Reminder.findById(old._id), null);
+  assert.equal(await Notification.countDocuments({ reminderId: old._id }), 0);
+  assert.ok(await Reminder.findById(normal._id));
+
+  const after = await everything(user);
+  assert.equal((await daily()).status, 200);
+  assert.equal(await everything(user), after);
+});
+
+test("a failing cleanup doesn't stop the emails", async () => {
+  const user = await newUser();
+  await User.updateOne({ _id: user.id }, { "settings.reminderEmails": true });
+  const { distinct } = ChatSession;
+  ChatSession.distinct = () => Promise.reject(new Error("cleanup broke"));
+  mails.length = 0;
+  const result = await daily();
+  ChatSession.distinct = distinct;
+  assert.equal(result.status, 200);
+  assert.ok(mails.some((mail) => mail.to === user.email));
 });

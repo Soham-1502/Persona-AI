@@ -2,6 +2,7 @@ import connectDB from "@/lib/db";
 import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
 import { sendInAppNotification } from "@/lib/notifications";
 import { sendPush } from "@/lib/push";
+import Notification from "@/models/notification.model";
 import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
 
@@ -58,6 +59,11 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       continue;
     }
     triggered++;
+    // Deleted while it was being sent: its notification must not stay behind
+    if (!(await Reminder.exists({ _id: reminder._id }))) {
+      await Notification.deleteMany({ reminderId: reminder._id });
+      continue;
+    }
     await sendOutsideApp(reminder);
   }
 
