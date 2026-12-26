@@ -24,7 +24,8 @@ export default function SocialMentorPage() {
     const isLight = resolvedTheme === 'light';
     const [mounted, setMounted] = useState(false);
 
-    const [isTalking, setIsTalking] = useState(false);
+    const [avatarState, setAvatarState] = useState("idle"); // idle, thinking or talking
+    const [isListening, setIsListening] = useState(false);
     const [avatarType, setAvatarType] = useState("male");
 
     const [showHistory, setShowHistory] = useState(false);
@@ -249,7 +250,8 @@ export default function SocialMentorPage() {
                     style={{ backgroundColor: t.glassBg, borderColor: t.glassBorder }}
                 >
                     <ChatInterface
-                        onTalkingStateChange={setIsTalking}
+                        onAvatarStateChange={setAvatarState}
+                        onListeningChange={setIsListening}
                         sessionId={activeSessionId}
                         initialMessages={activeMessages}
                         onNewChat={startNewSession}
@@ -402,11 +404,16 @@ export default function SocialMentorPage() {
                                 )}
                             </div>
                         </div>
-                    ) : (
-                        <div className="flex-1 w-full h-full">
-                            <AvatarExperience isTalking={isTalking} avatarType={avatarType} />
-                        </div>
-                    )}
+                    ) : null}
+
+                    {/* Only hidden while the history is open, so the 3D scene doesn't have to load again */}
+                    <div className={showHistory ? "hidden" : "flex-1 w-full h-full min-h-0"}>
+                        <AvatarExperience
+                            state={avatarState === "idle" && isListening ? "listening" : avatarState}
+                            avatarType={avatarType}
+                            paused={showHistory}
+                        />
+                    </div>
                 </section>
             </div>
         </div>

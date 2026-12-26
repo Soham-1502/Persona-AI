@@ -5,9 +5,10 @@ import { Mic, Send, Sparkles, Volume2, Square } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
 import { authFetch, getAuthToken } from "@/lib/auth-client";
+import { avatarSpeech } from "@/lib/avatar-speech";
 import { readEvents } from "@/lib/sse";
 
-export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
+export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
     const [input, setInput] = useState("");
     const [messages, setMessages] = useState([]);
     const [currentSessionId, setCurrentSessionId] = useState("");
@@ -20,6 +21,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
     const ttsTimeoutRef = useRef(null);
+    const speechIdRef = useRef(0); // the number of the speech that is playing or loading now
     const audioRef = useRef(null);
     const audioQueueRef = useRef([]);
     const sessionStartTimeRef = useRef(null);
@@ -60,7 +62,9 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                 audioRef.current.pause();
                 audioRef.current.currentTime = 0;
             }
-            onTalkingStateChange?.(false);
+            speechIdRef.current++;
+            avatarSpeech.stop();
+            onAvatarStateChange?.("idle");
         };
     }, [sessionId, initialMessages]);
 
@@ -214,6 +218,10 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
         }
     }, []);
 
+    useEffect(() => {
+        onListeningChange?.(isListening);
+    }, [isListening, onListeningChange]);
+
     const toggleListening = () => {
         const recognition = recognitionRef.current;
         if (!recognition) return;
@@ -234,6 +242,8 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
 
     // Safely stop ALL talking
     const stopTalking = () => {
+        speechIdRef.current++; // whatever was still loading or ending no longer counts
+        avatarSpeech.stop();
         if (typeof window !== "undefined" && 'speechSynthesis' in window) {
             window.speechSynthesis.cancel();
         }
@@ -247,7 +257,31 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             audioRef.current = null;
         }
         audioQueueRef.current = [];
-        onTalkingStateChange?.(false);
+        onAvatarStateChange?.("idle");
+    };
+
+    // Speak with a voice of the browser. The avatar's mouth follows the words.
+    const speakWithBrowser = (utterance) => {
+        const id = ++speechIdRef.current;
+        // A cancelled voice reports its end late, and must not stop the one that came after it
+        const finish = () => {
+            if (id === speechIdRef.current) stopTalking();
+        };
+        const wordCount = utterance.text.split(/\s+/).length;
+        const estimatedMs = Math.ceil((wordCount / 130) * 60 * 1000) + 3000;
+
+        utterance.onstart = () => {
+            if (id !== speechIdRef.current) return;
+            avatarSpeech.startText(utterance.text, utterance.rate);
+            onAvatarStateChange?.("talking");
+            ttsTimeoutRef.current = setTimeout(finish, estimatedMs);
+        };
+        utterance.onboundary = (event) => {
+            if (id === speechIdRef.current) avatarSpeech.word(event.charIndex);
+        };
+        utterance.onend = finish;
+        utterance.onerror = finish;
+        window.speechSynthesis.speak(utterance);
     };
 
     const playAudioQueue = async () => {
@@ -256,11 +290,14 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             return;
         }
 
-        const base64Audio = audioQueueRef.current.shift();
-        const audio = new Audio("data:audio/mp3;base64," + base64Audio);
+        const { base64, shortText } = audioQueueRef.current.shift();
+        const audio = new Audio("data:audio/mp3;base64," + base64);
         audioRef.current = audio;
 
-        audio.onplay = () => onTalkingStateChange?.(true);
+        audio.onplay = () => {
+            avatarSpeech.startAudio(audio, base64, shortText);
+            onAvatarStateChange?.("talking");
+        };
         audio.onended = () => {
             if (audioQueueRef.current.length > 0) {
                 playAudioQueue();
@@ -287,11 +324,10 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             }
             stopTalking();
         } else {
-            // For female, we want to keep the "isTalking" state true if possible
             if (typeof window !== "undefined" && 'speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
             }
-            // Just clear previous audio without resetting the isTalking state yet
+            // Just clear previous audio without sending the avatar back to idle
             if (audioRef.current) {
                 audioRef.current.pause();
                 audioRef.current.currentTime = 0;
@@ -315,24 +351,16 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                     utterance.voice = v;
                     utterance.pitch = 1.0;
                     utterance.rate = 1.05;
-
-                    const wordCount = text.split(/\s+/).length;
-                    const estimatedMs = Math.ceil((wordCount / 130) * 60 * 1000) + 3000;
-
-                    utterance.onstart = () => {
-                        onTalkingStateChange?.(true);
-                        ttsTimeoutRef.current = setTimeout(() => stopTalking(), estimatedMs);
-                    };
-                    utterance.onend = () => stopTalking();
-                    window.speechSynthesis.speak(utterance);
+                    speakWithBrowser(utterance);
                     return;
                 }
             }
 
             // Fallback to API if no free voice selected or found
+            const id = ++speechIdRef.current;
             try {
                 console.log("[TTS] Requesting audio for text length:", text.length);
-                onTalkingStateChange?.(true);
+                onAvatarStateChange?.("thinking");
 
                 const res = await authFetch('/api/tts', {
                     method: 'POST',
@@ -346,10 +374,11 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                 }
 
                 const data = await res.json();
+                if (id !== speechIdRef.current) return; // stopped while loading
                 console.log("[TTS] Received chunks:", data.chunks?.length);
 
                 if (data.chunks && data.chunks.length > 0) {
-                    audioQueueRef.current = data.chunks.map(c => c.base64);
+                    audioQueueRef.current = data.chunks;
                     playAudioQueue();
                 } else {
                     console.warn("[TTS] No audio chunks returned");
@@ -357,14 +386,12 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                 }
             } catch (error) {
                 console.error("[TTS] Google TTS error:", error);
-                stopTalking();
+                if (id === speechIdRef.current) stopTalking();
             }
         } else {
             // Male Avatar uses standard browser TTS
             if (typeof window !== "undefined" && 'speechSynthesis' in window) {
                 const utterance = new SpeechSynthesisUtterance(text);
-                const wordCount = text.split(/\s+/).length;
-                const estimatedMs = Math.ceil((wordCount / 130) * 60 * 1000) + 3000;
 
                 // Better Male Voice Selection logic
                 const voices = window.speechSynthesis.getVoices();
@@ -399,17 +426,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                     }
                 }
 
-                utterance.onstart = () => {
-                    onTalkingStateChange?.(true);
-                    ttsTimeoutRef.current = setTimeout(() => {
-                        stopTalking();
-                    }, estimatedMs);
-                };
-
-                utterance.onend = () => stopTalking();
-                utterance.onerror = () => stopTalking();
-
-                window.speechSynthesis.speak(utterance);
+                speakWithBrowser(utterance);
             }
         }
     };
@@ -434,6 +451,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
         setMessages(newMessages);
         setInput("");
         setIsLoading(true);
+        onAvatarStateChange?.("thinking");
 
         const aiMsgId = (Date.now() + 1).toString();
         const aiMsg = {
@@ -465,8 +483,6 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             // Handle streaming
             let accumulatedText = "";
 
-            onTalkingStateChange?.(true); // Start moving while streaming
-
             for await (const data of readEvents(response.body)) {
                 if (data === '[DONE]') break;
                 const { content } = JSON.parse(data);
@@ -487,7 +503,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             if (accumulatedText) {
                 handleSpeakMessage(accumulatedText);
             } else {
-                onTalkingStateChange?.(false);
+                onAvatarStateChange?.("idle");
             }
 
         } catch (error) {

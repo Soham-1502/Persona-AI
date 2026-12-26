@@ -1,0 +1,363 @@
+import * as THREE from "three";
+import { avatarSpeech } from "@/lib/avatar-speech";
+
+// Moves one avatar. The recorded movements (idle, talk) are blended first, and then small
+// live movements are added on top: breathing, looking, blinking, nodding and the mouth.
+
+const { damp, clamp, degToRad, smoothstep, randFloat: random } = THREE.MathUtils;
+const RIGHT = new THREE.Vector3(1, 0, 0);
+const UP = new THREE.Vector3(0, 1, 0);
+const FORWARD = new THREE.Vector3(0, 0, 1);
+
+export const AVATARS = {
+    male: {
+        url: "/avatars/male.glb",
+        height: 1.84,
+        width: 0.92, // hands on the hips
+        side: -0.04, // his resting position leans to one side
+        idleSpeed: 0.6,
+        bones: {
+            chest: "Spine02_035", neck: "NeckTwist01_036", head: "Head_038", jaw: "JawRoot_040",
+            eyes: ["L_Eye_046", "R_Eye_045"], shoulders: ["L_Clavicle_049", "R_Clavicle_077"],
+        },
+        jawAngle: 9,
+        // Which face shapes make each mouth position, and how strongly
+        face: {
+            open: { Open: 0.35, Lip_Open: 0.2 },
+            wide: { Wide: 0.4 },
+            round: { "Tight-O": 0.6 },
+            press: { Explosive: 0.8 },
+            teeth: { Dental_Lip: 0.8 },
+            smile: { Mouth_Smile: 0.45 },
+            blink: { Eye_Blink: 1 },
+            brows: { Brow_Raise_L: 0.7, Brow_Raise_R: 0.7 },
+            squint: { Eye_Squint_L: 0.6, Eye_Squint_R: 0.6 },
+        },
+    },
+    female: {
+        url: "/avatars/female.glb",
+        height: 1.68,
+        width: 0.84,
+        side: 0,
+        idleSpeed: 1,
+        bones: {
+            chest: "Spine2", neck: "Neck", head: "Head", jaw: null,
+            eyes: ["LeftEye", "RightEye"], shoulders: ["LeftShoulder", "RightShoulder"],
+        },
+        jawAngle: 0,
+        // This head has fewer face shapes, so opening and smiling do most of the work
+        face: {
+            open: { mouthOpen: 0.75 },
+            wide: { mouthSmile: 0.3 },
+            round: { mouthOpen: 0.12 },
+            press: {},
+            teeth: { mouthOpen: 0.08 },
+            smile: { mouthSmile: 0.5 },
+            blink: { eyesClosed: 1 },
+            brows: {},
+            squint: {},
+        },
+    },
+};
+
+// How the avatar behaves in each state. Angles are in degrees.
+const MOODS = {
+    idle: { follow: 0.75, wander: 4, pause: [1.4, 3.8], blink: [2.6, 5.6], breath: 0.24, tilt: 0, lean: 0, smile: 0.6, brows: 0 },
+    listening: { follow: 0.95, wander: 1.5, pause: [1.2, 3], blink: [2.8, 6], breath: 0.24, tilt: 4, lean: 2.5, smile: 0.7, brows: 0.3 },
+    thinking: { follow: 0.7, wander: 3, pause: [0.9, 2.2], blink: [2, 4.5], breath: 0.24, tilt: -3, lean: 0, smile: 0.15, brows: 0.35, away: [13, 9] },
+    talking: { follow: 0.7, wander: 5, pause: [0.8, 2.6], blink: [1.8, 4.6], breath: 0.32, tilt: 0, lean: 1, smile: 0.45, brows: 0.1 },
+};
+
+// Slow movement that never repeats exactly
+const drift = (time, seed) =>
+    (Math.sin(time * 0.53 + seed) + Math.sin(time * 0.31 + seed * 2.1) * 0.7 + Math.sin(time * 0.87 + seed * 3.7) * 0.35) / 2.05;
+
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+const v3 = new THREE.Vector3();
+const q1 = new THREE.Quaternion();
+const q2 = new THREE.Quaternion();
+const q3 = new THREE.Quaternion();
+const NONE = new THREE.Quaternion();
+
+/** Turns a bone by a rotation given in world directions. */
+function turn(bone, rotation) {
+    bone.parent.getWorldQuaternion(q1);
+    q2.copy(q1).invert().multiply(rotation).multiply(q1);
+    bone.quaternion.premultiply(q2);
+}
+
+export class AvatarRig {
+    constructor(scene, animations, config) {
+        this.config = config;
+        this.state = "idle";
+        this.mood = { ...MOODS.idle };
+        this.calm = false; // true when the visitor asked for less movement
+        this.time = random(0, 100);
+        this.mouth = {};
+        this.shape = { open: 0, wide: 0, round: 0, press: 0, teeth: 0, smile: 0, blink: 0, brows: 0, squint: 0 };
+        this.gaze = { yaw: 0, pitch: 0, toYaw: 0, toPitch: 0, headYaw: 0, headPitch: 0, next: 1 };
+        this.blink = { at: -1, next: 1.5 };
+        this.nod = { at: -1, next: 2, size: 1 };
+        this.energy = 0;
+
+        const bone = (name) => (name ? scene.getObjectByName(name) : null);
+        const names = config.bones;
+        this.chest = bone(names.chest);
+        this.neck = bone(names.neck);
+        this.head = bone(names.head);
+        this.jaw = bone(names.jaw);
+        this.eyes = names.eyes.map(bone).filter(Boolean);
+        this.shoulders = names.shoulders.map(bone).filter(Boolean);
+
+        // The mixer only writes a bone when its value changes, so what is added here
+        // has to be taken away again before the next frame
+        this.moved = [this.chest, this.neck, this.head, this.jaw, ...this.eyes, ...this.shoulders]
+            .filter(Boolean)
+            .map((object) => ({ object, base: object.quaternion.clone() }));
+
+        // In the resting position both models look straight ahead
+        scene.updateWorldMatrix(true, true);
+        this.forward = new Map([this.head, ...this.eyes].filter(Boolean).map((object) => (
+            [object, FORWARD.clone().applyQuaternion(object.getWorldQuaternion(new THREE.Quaternion()).invert())]
+        )));
+
+        this.faces = [];
+        scene.traverse((mesh) => {
+            if (mesh.morphTargetDictionary) this.faces.push(mesh);
+        });
+
+        this.mixer = new THREE.AnimationMixer(scene);
+        this.idle = null;
+        this.talks = [];
+        for (const clip of animations) {
+            const action = this.mixer.clipAction(clip);
+            if (clip.name === "idle") this.idle = action;
+            else this.talks.push(action);
+        }
+        // A single long recording repeats. Several short ones follow each other.
+        this.chain = this.talks.length > 1;
+        for (const action of this.talks) {
+            if (this.chain) action.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
+        }
+        this.idle.timeScale = config.idleSpeed;
+        this.current = this.idle.play();
+        this.mixer.update(0);
+        for (const item of this.moved) item.base.copy(item.object.quaternion);
+    }
+
+    dispose() {
+        for (const item of this.moved) item.object.quaternion.copy(item.base);
+        for (const mesh of this.faces) mesh.morphTargetInfluences.fill(0);
+        this.mixer.stopAllAction();
+        this.mixer.uncacheRoot(this.mixer.getRoot());
+    }
+
+    setState(state) {
+        if (state === this.state) return;
+        const was = this.state;
+        this.state = state;
+        if (state === "talking") this.play(this.nextTalk(), 0.6);
+        else if (was === "talking") this.play(this.idle, 0.8);
+        // People often look somewhere else or blink when something changes
+        this.gaze.next = Math.min(this.gaze.next, 0.15);
+        this.blink.next = Math.min(this.blink.next, random(0.1, 0.5));
+        this.nod.next = random(0.8, 1.8);
+    }
+
+    nextTalk() {
+        const options = this.chain ? this.talks.filter((action) => action !== this.current) : this.talks;
+        return options[Math.floor(Math.random() * options.length)];
+    }
+
+    play(action, seconds) {
+        if (!action || action === this.current) return;
+        // Coming back to a movement that is still fading out: go on from its present strength, without a jump
+        const strength = action.isRunning() ? action.getEffectiveWeight() : 0;
+        if (!strength) {
+            action.reset();
+            if (!this.chain && action !== this.idle) action.time = random(0, action.getClip().duration);
+        }
+        action.enabled = true;
+        action.paused = false;
+        action.play();
+        action.stopFading().setEffectiveWeight(1);
+        this.fades = [
+            ...(this.fades ?? []).filter((fade) => fade.action !== action && fade.action !== this.current),
+            { action: this.current, from: this.current.getEffectiveWeight(), to: 0, passed: 0, seconds },
+            { action, from: strength, to: 1, passed: 0, seconds },
+        ];
+        action.setEffectiveWeight(strength);
+        this.current = action;
+    }
+
+    updateFades(delta) {
+        if (!this.fades?.length) return;
+        for (const fade of this.fades) {
+            fade.passed += delta;
+            const t = smoothstep(fade.passed / fade.seconds, 0, 1);
+            fade.action.setEffectiveWeight(fade.from + (fade.to - fade.from) * t);
+            if (t === 1 && fade.to === 0) fade.action.stop();
+        }
+        this.fades = this.fades.filter((fade) => fade.passed < fade.seconds);
+    }
+
+    update(delta, camera) {
+        const dt = Math.min(delta, 0.1);
+        this.time += dt;
+        const goal = MOODS[this.state] ?? MOODS.idle;
+        const { mood } = this;
+        for (const key of ["follow", "breath", "tilt", "lean", "smile", "brows"]) mood[key] = damp(mood[key], goal[key], 3.5, dt);
+
+        for (const item of this.moved) item.object.quaternion.copy(item.base);
+        this.updateFades(dt);
+        if (this.chain && this.state === "talking" && this.current !== this.idle
+            && this.current.time > this.current.getClip().duration - 0.6) {
+            this.play(this.nextTalk(), 0.6);
+        }
+        this.mixer.update(dt);
+        for (const item of this.moved) item.base.copy(item.object.quaternion);
+
+        this.updateMouth(dt);
+        this.updateBody(dt);
+        this.updateGaze(dt, goal, camera);
+        this.updateBlink(dt, goal);
+        this.updateFace(dt);
+    }
+
+    updateMouth(dt) {
+        const target = avatarSpeech.sample(this.mouth);
+        const { shape } = this;
+        for (const key of ["open", "wide", "round", "press", "teeth"]) {
+            // Lips close a little slower than they open
+            shape[key] = damp(shape[key], target[key], target[key] > shape[key] ? 26 : 17, dt);
+        }
+        this.energy = damp(this.energy, target.open, 5, dt);
+    }
+
+    updateBody(dt) {
+        const move = this.calm ? 0.35 : 1;
+        const { mood, time, nod } = this;
+        this.breath = (this.breath ?? 0) + dt * mood.breath * Math.PI * 2;
+        // Breathing in is quicker than breathing out
+        const air = Math.sin(this.breath + 0.45 * Math.sin(this.breath));
+
+        q3.setFromAxisAngle(RIGHT, degToRad(-0.9 * air + mood.lean * move));
+        turn(this.chest, q3);
+        this.chest.updateWorldMatrix(true, false);
+        this.shoulders.forEach((shoulder, i) => {
+            q3.setFromAxisAngle(FORWARD, degToRad((i ? -1 : 1) * 1.1 * air));
+            turn(shoulder, q3);
+        });
+
+        // Nodding: small beats while listening and on loud words while talking
+        nod.next -= dt;
+        if (nod.next <= 0 && nod.at < 0 && (this.state === "listening" || (this.state === "talking" && this.energy > 0.35))) {
+            nod.at = 0;
+            nod.size = this.state === "listening" ? random(3.5, 6) : random(1.5, 3.5);
+            nod.next = this.state === "listening" ? random(2.4, 5) : random(0.9, 2.4);
+        }
+        let dip = 0;
+        if (nod.at >= 0) {
+            nod.at += dt / 0.75;
+            if (nod.at >= 1) nod.at = -1;
+            else dip = Math.sin(nod.at * Math.PI) ** 2 * nod.size;
+        }
+        const pitch = (drift(time, 1) * 1.2 + dip + 0.45 * air) * move;
+        const yaw = drift(time, 5) * 2 * move;
+        const roll = (drift(time, 9) * 1.1 + mood.tilt) * move;
+        this.sway = { pitch, yaw, roll };
+    }
+
+    updateGaze(dt, goal, camera) {
+        const { gaze, mood, head, neck, sway } = this;
+        const move = this.calm ? 0.35 : 1;
+        gaze.next -= dt;
+        if (gaze.next <= 0) {
+            gaze.next = random(...goal.pause);
+            const [awayYaw, awayPitch] = goal.away ?? [0, 0];
+            // While talking, people look away for a moment now and then
+            const glance = this.state === "talking" && Math.random() < 0.22 ? random(8, 13) * (Math.random() < 0.5 ? -1 : 1) : 0;
+            gaze.toYaw = (awayYaw + glance + random(-1, 1) * goal.wander) * move;
+            gaze.toPitch = (-awayPitch + random(-0.6, 0.6) * goal.wander) * move;
+            if (Math.abs(gaze.toYaw - gaze.yaw) > 9 && Math.random() < 0.6) this.blink.next = Math.min(this.blink.next, 0.02);
+        }
+        // Eyes jump to a new point, the head follows slowly
+        gaze.yaw = damp(gaze.yaw, gaze.toYaw, 28, dt);
+        gaze.pitch = damp(gaze.pitch, gaze.toPitch, 28, dt);
+        gaze.headYaw = damp(gaze.headYaw, gaze.toYaw * 0.45, 3, dt);
+        gaze.headPitch = damp(gaze.headPitch, gaze.toPitch * 0.45, 3, dt);
+
+        // Head: bring the recorded direction closer to the visitor, shared between neck and head
+        head.updateWorldMatrix(true, false);
+        const toCamera = v1.copy(camera.position).sub(head.getWorldPosition(v2)).normalize();
+        const facing = v2.copy(this.forward.get(head)).applyQuaternion(head.getWorldQuaternion(q1));
+        q3.setFromUnitVectors(facing, toCamera);
+        const angle = 2 * Math.acos(clamp(Math.abs(q3.w), 0, 1));
+        const share = angle > 1e-4 ? Math.min(mood.follow, degToRad(38) / angle) : 0;
+        const aim = NONE.clone().slerp(q3, share);
+        for (const [axis, degrees] of [[UP, gaze.headYaw + sway.yaw], [RIGHT, gaze.headPitch + sway.pitch], [FORWARD, sway.roll]]) {
+            aim.premultiply(q1.setFromAxisAngle(axis, degToRad(degrees)));
+        }
+        const half = NONE.clone().slerp(aim, 0.4);
+        turn(neck, half);
+        neck.updateWorldMatrix(true, true);
+        turn(head, aim.multiply(half.invert()));
+        head.updateWorldMatrix(true, true);
+
+        // Eyes: look at the visitor, but never further than eyes can turn
+        const front = v3.copy(this.forward.get(head)).applyQuaternion(head.getWorldQuaternion(q1));
+        for (const eye of this.eyes) {
+            const wish = v1.copy(camera.position).sub(eye.getWorldPosition(v2)).normalize();
+            wish.applyAxisAngle(UP, degToRad(gaze.yaw)).applyAxisAngle(RIGHT, degToRad(gaze.pitch));
+            const away = front.angleTo(wish);
+            const limit = degToRad(20);
+            if (away > limit) wish.lerpVectors(front, wish, limit / away).normalize();
+            const looking = v2.copy(this.forward.get(eye)).applyQuaternion(eye.getWorldQuaternion(q1));
+            turn(eye, q3.setFromUnitVectors(looking, wish));
+        }
+
+        if (this.jaw) {
+            const right = v2.crossVectors(UP, front).normalize();
+            q3.setFromAxisAngle(right, degToRad(this.shape.open * this.config.jawAngle));
+            turn(this.jaw, q3);
+        }
+    }
+
+    updateBlink(dt, goal) {
+        const { blink, shape } = this;
+        blink.next -= dt;
+        if (blink.next <= 0 && blink.at < 0) {
+            blink.at = 0;
+            blink.next = Math.random() < 0.12 ? 0.28 : random(...goal.blink); // sometimes twice in a row
+        }
+        shape.blink = 0;
+        if (blink.at >= 0) {
+            blink.at += dt;
+            // Closes in 0.07 s, opens in 0.13 s
+            shape.blink = blink.at < 0.07 ? smoothstep(blink.at, 0, 0.07) : 1 - smoothstep(blink.at, 0.09, 0.22);
+            if (blink.at > 0.22) blink.at = -1;
+        }
+    }
+
+    updateFace(dt) {
+        const { shape, mood } = this;
+        // A smile makes room for the words
+        shape.smile = damp(shape.smile, mood.smile * (1 - 0.6 * this.energy), 6, dt);
+        shape.brows = damp(shape.brows, mood.brows + (this.nod.at >= 0 && this.state === "talking" ? 0.35 : 0), 8, dt);
+        shape.squint = shape.smile * 0.4;
+
+        const values = {};
+        for (const [part, targets] of Object.entries(this.config.face)) {
+            for (const [name, strength] of Object.entries(targets)) {
+                values[name] = (values[name] ?? 0) + shape[part] * strength;
+            }
+        }
+        for (const mesh of this.faces) {
+            for (const [name, value] of Object.entries(values)) {
+                const index = mesh.morphTargetDictionary[name];
+                if (index !== undefined) mesh.morphTargetInfluences[index] = clamp(value, 0, 1);
+            }
+        }
+    }
+}
