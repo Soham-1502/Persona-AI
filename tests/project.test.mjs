@@ -1,6 +1,6 @@
 // Checks on the project's files. They need no database.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const root = new URL("../", import.meta.url);
@@ -66,5 +66,23 @@ test("the chat buttons don't wait for the mouse", () => {
 test("speech uses no hidden Google or Microsoft address", () => {
   for (const file of [...sources, "package.json", "package-lock.json", "README.md", "docs/pricing.md"]) {
     assert.doesNotMatch(read(file), /translate\.google|speech\.platform\.bing|google-tts-api/, file);
+  }
+});
+
+test("every image named in the code exists", () => {
+  const styles = ["app/globals.css", "app/micro-learning/micro-learning.css", "public/sw.js", "assets/assets.js"];
+  for (const file of [...sources, ...styles]) {
+    // An @supports line only asks what the browser can do, with a made-up file
+    const text = read(file).replace(/@supports.*/g, "");
+    // Addresses under public/, such as "/images/noise.png"
+    for (const [, path] of text.matchAll(/(?<=["'`(])(\/(?!\/)[^"'`()?]+\.(?:png|jpe?g|svg|webp|gif|ico))(?=["'`)?])/g)) {
+      // Next.js serves the icon from app/
+      const stored = path === "/favicon.ico" ? "app/favicon.ico" : `public${path}`;
+      assert.ok(existsSync(new URL(stored, root)), `${path} (named in ${file}) does not exist`);
+    }
+    // Files imported next to the code
+    for (const [, path] of text.matchAll(/from ["'](\.[^"']+\.(?:png|jpe?g|svg|webp|gif))["']/g)) {
+      assert.ok(existsSync(new URL(path, new URL(file, root))), `${path} (imported in ${file}) does not exist`);
+    }
   }
 });

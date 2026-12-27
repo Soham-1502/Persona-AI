@@ -116,7 +116,7 @@ export default function AIToolsTabs() {
                 {tabs.map((tab) => (
                   <Fragment key={tab.id}>
                     <Image
-                      src={tab.lightImage || '/placeholder.svg'}
+                      src={tab.lightImage}
                       alt={tab.label}
                       width={936}
                       height={535}
@@ -127,7 +127,7 @@ export default function AIToolsTabs() {
                     />
 
                     <Image
-                      src={tab.darkImage || '/placeholder.svg'}
+                      src={tab.darkImage}
                       alt={tab.label}
                       width={936}
                       height={535}
