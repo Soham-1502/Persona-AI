@@ -14,7 +14,9 @@ import DeleteAccount from "./DeleteAccount";
 import { authFetch } from "@/lib/auth-client";
 import { disablePush, enablePush, pushEnabledHere, pushSupport } from "@/lib/push-client";
 
-export default function SettingsModal({ isOpen, onClose }) {
+const LATE = "It can arrive up to 30 minutes late when PersonaAI is closed.";
+
+export default function SettingsModal({ isOpen, onClose, tab = "appearance" }) {
     const { theme, setTheme } = useTheme();
 
     // null until loaded from the account
@@ -83,7 +85,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                 </div>
 
                 {/* Tabs Area */}
-                <Tabs defaultValue="appearance" className="w-full">
+                <Tabs defaultValue={tab} className="w-full">
                     <div className="px-6 pt-4 border-b border-border dark:border-white/10">
                         <TabsList className="w-full grid grid-cols-3 bg-muted/50 dark:bg-black/20 p-1 rounded-lg">
                             <TabsTrigger value="appearance" className="flex items-center gap-2 rounded-md data-[state=active]:bg-background data-[state=active]:shadow-sm dark:data-[state=active]:bg-white/10">
@@ -169,7 +171,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                                                 <Mail className="w-4 h-4 text-muted-foreground" /> Learning Reminders
                                             </Label>
                                             <p className="text-sm text-muted-foreground dark:text-persona-cream/60">
-                                                Get due reminders and a daily summary by email.
+                                                Get due reminders and a daily summary by email. {LATE}
                                             </p>
                                         </div>
                                         <Switch {...switchProps("reminderEmails")} aria-label="Learning Reminders" />
@@ -197,7 +199,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                                             <Smartphone className="w-4 h-4 text-muted-foreground" /> Mobile Alerts
                                         </Label>
                                         <p className="text-sm text-muted-foreground dark:text-persona-cream/60">
-                                            {pushProblem || "Get reminders on this device, even when PersonaAI is closed."}
+                                            {pushProblem || `Get reminders on this device, even when PersonaAI is closed. ${LATE}`}
                                         </p>
                                     </div>
                                     <Switch {...switchProps("push")} {...(pushProblem && !settings?.push && { disabled: true })} aria-label="Mobile Alerts" />

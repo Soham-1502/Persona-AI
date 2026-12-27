@@ -8,7 +8,7 @@ A website for practising quizzes, speaking, social situations and short video le
 | Confidence Coach | `/confidence-coach` | Speaking practice with camera and microphone feedback |
 | Social Mentor | `/social-mentor` | Chat about social situations, with a talking avatar |
 | Micro-Learning | `/micro-learning` | YouTube lessons with a quiz and a speaking round |
-| Dashboard | `/dashboard` | What to do today, daily goal, streak, progress and reminders |
+| Dashboard | `/dashboard` | What to do today, daily goal, streak, progress and reminders. With the site closed, reminders come by email or push, up to 30 minutes late |
 | Setup | `/onboarding` | Five questions: goal, confidence area, daily pace, coaching style, mentor |
 
 Built with Next.js 16 (App Router), React 19, MongoDB (Mongoose) and Tailwind CSS.
