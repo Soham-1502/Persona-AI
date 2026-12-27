@@ -102,6 +102,7 @@ export function MobileMenu() {
                                     Navigation
                                 </span>
                                 <button
+                                    aria-label="Close menu"
                                     onClick={() => setIsOpen(false)}
                                     className="p-2 text-muted-foreground hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors"
                                 >

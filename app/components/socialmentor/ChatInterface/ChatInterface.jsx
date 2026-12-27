@@ -24,6 +24,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
     const [isListening, setIsListening] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [showWrapUp, setShowWrapUp] = useState(false);
+    const [announcement, setAnnouncement] = useState(""); // the finished reply, for screen readers
     const [maleVoices, setMaleVoices] = useState([]);
     const [femaleVoices, setFemaleVoices] = useState([]);
     const [selectedMaleVoice, setSelectedMaleVoice] = useState("");
@@ -62,6 +63,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
         }
 
         return () => {
+            setAnnouncement("");
             if (typeof window !== "undefined" && 'speechSynthesis' in window) {
                 window.speechSynthesis.cancel();
             }
@@ -460,6 +462,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
     // Gets the reply to the last message of `history`
     const askMentor = async (history) => {
         stopTalking();
+        setAnnouncement("");
         setIsLoading(true);
         onAvatarStateChange?.("thinking");
 
@@ -503,6 +506,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
             if (!reply.trim()) throw new Error("The mentor sent an empty reply. Please try again.");
 
             setIsLoading(false);
+            setAnnouncement(reply);
             saveToDB(currentSessionId, [...history, { ...aiMsg, text: reply, timestamp: new Date() }]);
             saveQueueRef.current.then(progressChanged);
             const turns = history.filter((m) => m.role === "user").length;
@@ -540,7 +544,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                         <Sparkles className="w-5 h-5 text-white" />
                     </div>
                     <div className="flex flex-col">
-                        <h2 className="font-syne font-bold text-lg leading-tight" style={{ color: t.textPrimary }}>Social Mentor</h2>
+                        <h1 className="font-syne font-bold text-lg leading-tight" style={{ color: t.textPrimary }}>Social Mentor</h1>
                         <div className="flex items-center gap-2">
                             <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: t.textMuted }}>
                                 {isLoading ? "🤔 Thinking..." : "✓ Synchronized"}
@@ -549,7 +553,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                                 {(avatarType === "male" ? maleVoices : femaleVoices).length > 0 && (
                                     <>
                                         <select
-                                            value={avatarType === "male" ? selectedMaleVoice : selectedFemaleVoice}
+                                            value={avatarType === "male" ? selectedMaleVoice : selectedFemaleVoice} aria-label="Voice"
                                             onChange={(e) => avatarType === "male" ? setSelectedMaleVoice(e.target.value) : setSelectedFemaleVoice(e.target.value)}
                                             suppressHydrationWarning
                                             className="text-[9px] font-bold uppercase bg-transparent border-none focus:ring-0 cursor-pointer p-0 h-auto -mr-1"
@@ -565,7 +569,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                                             onClick={() => handleSpeakMessage("Hello, I am your social mentor.")}
                                             suppressHydrationWarning
                                             className="p-1 hover:bg-white/10 rounded-full transition-colors"
-                                            title="Test Voice"
+                                            title="Test Voice" aria-label="Test voice"
                                             style={{ color: t.primary }}
                                         >
                                             <Volume2 className="w-3 h-3" />
@@ -640,12 +644,12 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                             )}
                             <div className="flex items-center justify-between mt-2">
                                 {msg.role === "ai" && !msg.failed && !isLoading && msg.text && (
-                                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                    <div className="flex items-center gap-2">
                                         <button
                                             onClick={(e) => { e.stopPropagation(); handleSpeakMessage(msg.text); }}
                                             suppressHydrationWarning
                                             className="text-[10px] hover:text-white hover:bg-white/20 px-1.5 py-0.5 rounded flex items-center gap-1 bg-white/10"
-                                            title="Listen to message again"
+                                            title="Listen to message again" aria-label="Listen"
                                             style={{ color: t.textPrimary }}
                                         >
                                             <Volume2 className="w-3 h-3" /> <span className="hidden sm:inline">Listen</span>
@@ -654,7 +658,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                                             onClick={(e) => { e.stopPropagation(); stopTalking(); }}
                                             suppressHydrationWarning
                                             className="text-[10px] hover:text-red-300 hover:bg-red-500/30 px-1.5 py-0.5 rounded flex items-center gap-1 bg-white/10"
-                                            title="Stop Speaking"
+                                            title="Stop Speaking" aria-label="Stop"
                                             style={{ color: t.textPrimary }}
                                         >
                                             <Square className="w-3 h-3 fill-current" /> <span className="hidden sm:inline">Stop</span>
@@ -692,6 +696,9 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                 <div ref={messagesEndRef} />
             </div>
 
+            {/* Read out once, when the whole reply is there */}
+            <p className="sr-only" aria-live="polite">{announcement}</p>
+
             {/* Input Area */}
             <div className="p-4 border-t" style={{ backgroundColor: t.glassBg, borderColor: t.separator }}>
                 <div className="relative flex items-center gap-2 max-w-4xl mx-auto">
@@ -707,7 +714,8 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                             isLoading && "opacity-50 cursor-not-allowed"
                         )}
                         style={!isListening ? { backgroundColor: t.btnSecondaryBg, color: t.textPrimary, border: `1px solid ${t.cardBorder}` } : {}}
-                        title="Toggle Voice Input"
+                        title="Toggle Voice Input" aria-label="Voice input"
+                        aria-pressed={isListening}
                     >
                         <Mic className="w-5 h-5" />
                     </button>
@@ -719,7 +727,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                             onKeyDown={handleKeyPress}
                             disabled={isLoading}
                             suppressHydrationWarning
-                            placeholder={isLoading ? "Neural processing..." : "Share your thoughts..."}
+                            placeholder={isLoading ? "Neural processing..." : "Share your thoughts..."} aria-label="Message"
                             className="w-full border focus:ring-2 focus:ring-offset-2 rounded-2xl p-3.5 text-sm sm:text-base placeholder:text-gray-400 transition-all shadow-inner"
                             style={{
                                 backgroundColor: 'rgba(255, 255, 255, 0.05)',
@@ -731,7 +739,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                     </div>
 
                     <button
-                        onClick={handleSend}
+                        onClick={handleSend} aria-label="Send message"
                         disabled={!input.trim() || isLoading}
                         suppressHydrationWarning
                         className="p-3.5 rounded-2xl transition-all shadow-lg hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"

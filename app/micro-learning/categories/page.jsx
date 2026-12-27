@@ -203,7 +203,7 @@ function CategoriesContent() {
   if (!mounted) return null;
 
   return (
-    <main className={spaceGrotesk.className} style={styles.page}>
+    <div className={spaceGrotesk.className} style={styles.page}>
       {/* Search Input */}
       <div style={styles.searchContainer}>
         <div style={{ position: 'relative', width: '100%' }}>
@@ -219,7 +219,7 @@ function CategoriesContent() {
           />
           <input
             type="text"
-            placeholder="Search subjects, skills, or fields..."
+            placeholder="Search subjects, skills, or fields..." aria-label="Search subjects, skills, or fields"
             value={searchQuery}
             onChange={handleSearch}
             className="glass-input"
@@ -331,7 +331,7 @@ function CategoriesContent() {
           </p>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

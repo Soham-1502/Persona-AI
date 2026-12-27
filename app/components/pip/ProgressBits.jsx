@@ -46,6 +46,7 @@ export function WeekStreak({ streak, week }) {
         {week.map((day) => (
           <li key={day.date} className="flex flex-col items-center gap-1">
             <span
+              role="img"
               aria-label={`${day.date}: ${day.active ? "practised" : "no practice"}`}
               className={`flex aspect-square w-full max-w-7 items-center justify-center rounded-full border ${
                 day.active ? "border-orange-500 bg-orange-500 text-white" : day.today ? "border-primary border-dashed" : "border-border"

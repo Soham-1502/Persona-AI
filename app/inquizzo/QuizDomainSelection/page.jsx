@@ -1027,10 +1027,11 @@ const QuizDomainSelectionInner = () => {
   const isCorrectResult = feedback && (feedback.toLowerCase().includes("correct") || feedback.includes("✅"));
 
   const SelectionCard = ({ onClick, idx, height = "240px", borderColor = t.cardBorder, children }) => (
-    <motion.div
+    <motion.button
+      type="button"
       key={idx} initial={{ opacity: 0, y: 20 }} animate="initial" transition={{ delay: idx * 0.05 }}
       onClick={onClick} data-cursor="card" whileHover="hover" variants={CARD_HOVER_VARIANTS}
-      className="group relative rounded-3xl overflow-hidden"
+      className="group relative block w-full text-left rounded-3xl overflow-hidden"
       style={{
         minHeight: height,
         height: 'auto',
@@ -1041,7 +1042,7 @@ const QuizDomainSelectionInner = () => {
       <div className={cn("absolute top-0 inset-x-0 h-[2px] opacity-20 group-hover:opacity-70 transition-opacity duration-300 bg-gradient-to-r", isLight ? "from-[#9067C6] to-[#8D86C9]" : "from-[#934cf0] to-[#4338ca]")} />
       <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" style={{ background: `radial-gradient(500px at 50% 0%, ${isLight ? t.orb1 : t.micGlow}, transparent)` }} />
       {children}
-    </motion.div>
+    </motion.button>
   );
 
   const renderStaticBackButton = () => {
@@ -1084,11 +1085,11 @@ const QuizDomainSelectionInner = () => {
             <AnimeIcon Icon={Zap} className="w-3 h-3" style={{ color: t.primary }} animation="jump" selfHover={true} />
             <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: isLight ? t.textSecondary : 'white' }}>Discovery</span>
           </motion.div>
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>Choose Your <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Domain</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>Choose Your <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Domain</span></h1>
         </div>
         <div className="flex items-center gap-3 p-2 rounded-full" style={{ background: t.searchBg, border: `1px solid ${t.glassBorder}`, }}>
           <Search className="w-4 h-4 ml-2" style={{ color: t.searchPlaceholder }} />
-          <input className="bg-transparent border-none outline-none text-sm w-40" style={{ color: t.searchText }} placeholder="Search domains..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+          <input className="bg-transparent border-none outline-none text-sm w-40" style={{ color: t.searchText }} placeholder="Search domains..." aria-label="Search domains" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-8 text-left">
@@ -1125,7 +1126,7 @@ const QuizDomainSelectionInner = () => {
     return (
       <div className="w-full max-w-7xl mx-auto px-4 md:px-6 animate-fadeIn mt-4 md:mt-8 text-left">
         <div className="mb-12">
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{domain.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Pathways</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{domain.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Pathways</span></h1>
           <p className="text-lg max-w-2xl mt-2" style={{ color: t.textMuted }}>Select a specialty to begin your neural synchronization.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-8">
@@ -1162,7 +1163,7 @@ const QuizDomainSelectionInner = () => {
     return (
       <div className="w-full max-w-7xl mx-auto px-4 md:px-6 animate-fadeIn mt-4 md:mt-8 text-left">
         <div className="mb-12">
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{category.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Collections</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{category.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Collections</span></h1>
           <p className="text-lg mt-2" style={{ color: t.textMuted }}>Select a specific knowledge track.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-8">
@@ -1190,7 +1191,7 @@ const QuizDomainSelectionInner = () => {
     return (
       <div className="w-full max-w-7xl mx-auto px-4 md:px-6 animate-fadeIn mt-4 md:mt-8 text-left">
         <div className="mb-12">
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{subCat.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Topics</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{subCat.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Topics</span></h1>
           <p className="text-lg mt-2" style={{ color: t.textMuted }}>Ready to begin your mastery challenge.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 pb-8">
@@ -1235,7 +1236,7 @@ const QuizDomainSelectionInner = () => {
         </div>
 
         {/* ── Main Content: 12-col grid ─────────────── */}
-        <main className="relative z-10 flex-grow flex flex-col items-center py-1 md:py-2">
+        <div className="relative z-10 flex-grow flex flex-col items-center py-1 md:py-2">
           <div className="max-w-7xl w-full grid grid-cols-1 xl:grid-cols-12 gap-4 md:gap-6 items-start">
 
             {/* ════ LEFT: Question Area (8 cols) ════ */}
@@ -1257,7 +1258,7 @@ const QuizDomainSelectionInner = () => {
 
                 {!isLoading && currentQuestion && (
                   <button
-                    data-cursor="button" onClick={speakQuestion}
+                    data-cursor="button" onClick={speakQuestion} aria-label="Listen to question"
                     className="absolute top-4 right-4 md:top-6 md:right-6 w-10 h-10 rounded-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all group/btn"
                     style={{ background: t.cardInnerBg, border: `1px solid ${t.glassBorder}` }}
                   >
@@ -1314,6 +1315,7 @@ const QuizDomainSelectionInner = () => {
                       <button
                         data-cursor="button"
                         onClick={isListening ? stopListening : startListening}
+                    aria-label={isListening ? "Stop listening" : "Start listening"}
                         disabled={isAnswering || isLoading || !currentQuestion}
                         className="relative z-10 w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-xl hover:scale-105 active:scale-90 transition-transform duration-300 group"
                         style={isListening
@@ -1504,7 +1506,7 @@ const QuizDomainSelectionInner = () => {
               </div>
             </aside>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -1543,19 +1545,19 @@ const QuizDomainSelectionInner = () => {
       {(selectedDomain || selectedCategory || selectedSubCategory || selectedTopic) && currentView !== "quiz" && (
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 md:px-6 pt-10 md:pt-16">
           <div className="flex items-center flex-wrap gap-2 text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: t.textMuted }}>
-            <span data-cursor="button" className="transition-colors hover:text-pink-500" onClick={resetToHome}>InQuizzo</span>
+            <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" onClick={resetToHome}>InQuizzo</button>
             <ChevronRight className="w-3 h-3 opacity-30" />
             {selectedDomain && (
               <>
-                <span data-cursor="button" className="transition-colors hover:text-pink-500" style={{ color: !selectedCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("categories"); setSelectedCategory(null); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, null, null, null); }}>{selectedDomain}</span>
+                <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" style={{ color: !selectedCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("categories"); setSelectedCategory(null); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, null, null, null); }}>{selectedDomain}</button>
                 {selectedCategory && (
                   <>
                     <ChevronRight className="w-3 h-3 opacity-30" />
-                    <span data-cursor="button" className="transition-colors hover:text-pink-500" style={{ color: !selectedSubCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("subCategories"); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, null, null); }}>{selectedCategory}</span>
+                    <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" style={{ color: !selectedSubCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("subCategories"); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, null, null); }}>{selectedCategory}</button>
                     {selectedSubCategory && (
                       <>
                         <ChevronRight className="w-3 h-3 opacity-30" />
-                        <span data-cursor="button" className="transition-colors hover:text-pink-500" style={{ color: !selectedTopic ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("topics"); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, selectedSubCategory, null); }}>{selectedSubCategory}</span>
+                        <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" style={{ color: !selectedTopic ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("topics"); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, selectedSubCategory, null); }}>{selectedSubCategory}</button>
                         {selectedTopic && (
                           <>
                             <ChevronRight className="w-3 h-3 opacity-30" />
@@ -1572,7 +1574,7 @@ const QuizDomainSelectionInner = () => {
         </div>
       )}
 
-      <main className="relative z-10 flex flex-col items-center px-4 py-4 md:py-8 grow">
+      <div className="relative z-10 flex flex-col items-center px-4 py-4 md:py-8 grow">
         {renderStaticBackButton()}
         {currentView === "domains" && renderDomainSelection()}
         {currentView === "categories" && renderCategorySelection()}
@@ -1587,7 +1589,7 @@ const QuizDomainSelectionInner = () => {
             </div>
           </div>
         )}
-      </main>
+      </div>
 
       {/* Session End Overlay */}
       {showSessionEnd && (

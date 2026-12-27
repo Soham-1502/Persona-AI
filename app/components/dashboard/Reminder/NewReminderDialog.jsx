@@ -182,7 +182,7 @@ export function NewReminderDialog({ children, onReminderCreated }) {
                 onValueChange={(value) => handleSelectChange("module", value)}
                 disabled={loading}
               >
-                <SelectTrigger>
+                <SelectTrigger id="module">
                   <SelectValue placeholder="Select a module" />
                 </SelectTrigger>
                 <SelectContent>
@@ -202,7 +202,7 @@ export function NewReminderDialog({ children, onReminderCreated }) {
                 onValueChange={(value) => handleSelectChange("priority", value)}
                 disabled={loading}
               >
-                <SelectTrigger>
+                <SelectTrigger id="priority">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
                 <SelectContent>

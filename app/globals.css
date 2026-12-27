@@ -861,4 +861,11 @@ body[data-scroll-locked] {
   .animate-orbit-1,
   .animate-orbit-2,
   .animate-orbit-3 { animation: none; }
+  .soft-orb { animation: none !important; } /* the big drifting and pulsing background spots */
+}
+
+/* A clear ring on whatever the keyboard is on. !important beats the many outline-none styles. */
+:where(a, button, input, select, textarea, summary, [tabindex], [role^="menuitem"], [role="option"]):focus-visible {
+  outline: 3px solid var(--ring) !important;
+  outline-offset: 2px;
 }

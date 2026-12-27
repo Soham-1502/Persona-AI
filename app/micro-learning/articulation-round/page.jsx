@@ -264,7 +264,7 @@ export default function ArticulationRound() {
     >
       <BackButton target="back" />
       {/* Main content */}
-      <main
+      <div
         style={{
           position: 'relative',
           zIndex: 10,
@@ -321,6 +321,7 @@ export default function ArticulationRound() {
               <span style={{ fontWeight: '600', fontSize: '0.875rem' }}>{error}</span>
             </div>
             <button
+              aria-label="Dismiss"
               onClick={() => setError(null)}
               style={{
                 background: 'transparent',
@@ -426,7 +427,7 @@ export default function ArticulationRound() {
               value={displayText}
               onChange={(e) => setText(e.target.value)}
               disabled={isAnalyzing}
-              placeholder="Your explanation will appear here as you speak..."
+              placeholder="Your explanation will appear here as you speak..." aria-label="Your explanation"
               className="articulation-textarea"
               style={{
                 width: '100%',
@@ -524,7 +525,7 @@ export default function ArticulationRound() {
             {!isAnalyzing && !isSaving && <Sparkles size={18} />}
           </button>
         </div>
-      </main>
+      </div>
 
       <style>{`
         @keyframes fadeSlideIn {

@@ -164,7 +164,7 @@ export default function ReminderSection() {
                         </div>
                         <span className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: t.textMuted }}>Reminders</span>
                         <button
-                            onClick={handleRefresh}
+                            onClick={handleRefresh} aria-label="Refresh reminders"
                             disabled={refreshing}
                             className="w-6 h-6 flex items-center justify-center rounded-lg transition-colors"
                             style={{ color: t.textMuted }}
@@ -174,6 +174,7 @@ export default function ReminderSection() {
                     </div>
                     <NewReminderDialog onReminderCreated={handleReminderCreated}>
                         <button
+                            aria-label="Add Reminder"
                             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-full text-white transition-opacity hover:opacity-90"
                             style={{ backgroundColor: t.primary }}
                         >

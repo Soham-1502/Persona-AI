@@ -49,6 +49,7 @@ export default function MetricCardSwiper({ children, count = 4 }) {
             <div className="block md:hidden w-full">
                 <div
                     ref={trackRef}
+                    tabIndex={0}
                     className="flex overflow-x-auto gap-3 px-3 snap-x snap-mandatory scroll-smooth"
                     style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
                 >

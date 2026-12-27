@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useState } from 'react';
-import { motion, useScroll, useTransform, AnimatePresence } from 'framer-motion';
+import { motion, useScroll, useTransform } from 'framer-motion';
 import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
 import AnimeIcon from '@/app/components/inquizzo/AnimeIcon';
 import {
@@ -17,6 +17,7 @@ import { authFetch } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import SoftOrb from '@/app/components/shared/SoftOrb';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 /* ────────────────────────────────────────────
    COMPONENTS
@@ -128,6 +129,7 @@ export default function InQuizzoDashboard() {
   const STORAGE_KEY = 'inquizzo_active_session';
   const [showResumeModal, setShowResumeModal] = useState(false);
   const [resumePct, setResumePct] = useState(0);
+  const openerRef = useRef(null); // gets the focus back when the resume window closes
 
   const handleRandomQuizClick = () => {
     try {
@@ -135,6 +137,7 @@ export default function InQuizzoDashboard() {
       if (saved) {
         const session = JSON.parse(saved);
         if (session && session.quiz_id === 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < 10) {
+          openerRef.current = document.activeElement;
           setResumePct(Math.round((session.current_index / 10) * 100));
           setShowResumeModal(true);
           return;
@@ -297,7 +300,7 @@ export default function InQuizzoDashboard() {
         </div>
       )}
 
-      <main className="relative z-10 flex flex-col min-h-screen">
+      <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header Component */}
         <Header
           DateValue={selectedDate}
@@ -394,7 +397,7 @@ export default function InQuizzoDashboard() {
                 <h3 className="text-3xl font-syne font-black" style={{ color: t.textPrimary }}>Recent Activity</h3>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0}>
               <table className="w-full text-left min-w-[600px]">
                 <thead>
                   <tr className="border-b border-white/5">
@@ -435,25 +438,14 @@ export default function InQuizzoDashboard() {
             </div>
           </section>
         </div>
-      </main >
+      </div >
 
       {/* ── Resume Session Modal ── */}
-      <AnimatePresence>
-        {showResumeModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4"
-            style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)' }}
-            onClick={() => setShowResumeModal(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="relative w-full max-w-md rounded-3xl overflow-hidden"
+      <Dialog open={showResumeModal} onOpenChange={setShowResumeModal}>
+        <DialogContent
+              showCloseButton={false}
+              onCloseAutoFocus={(e) => { e.preventDefault(); openerRef.current?.focus(); }}
+              className="block z-[200] max-w-md sm:max-w-md gap-0 p-0 border-0 rounded-3xl overflow-hidden"
               style={{
                 background: isLight
                   ? 'rgba(255, 255, 255, 0.25)'
@@ -467,7 +459,6 @@ export default function InQuizzoDashboard() {
                   ? '0 8px 60px rgba(147, 76, 240, 0.15), 0 0 0 1px rgba(255,255,255,0.3) inset, 0 2px 20px rgba(0,0,0,0.06)'
                   : '0 8px 60px rgba(147, 76, 240, 0.25), 0 0 0 1px rgba(255,255,255,0.08) inset, 0 2px 20px rgba(0,0,0,0.3)',
               }}
-              onClick={(e) => e.stopPropagation()}
             >
               {/* Glassmorphism inner glow orbs */}
               <div className="absolute -top-20 -left-20 w-40 h-40 rounded-full pointer-events-none" style={{ background: `radial-gradient(circle, ${t.primary}40, transparent 70%)` }} />
@@ -478,6 +469,7 @@ export default function InQuizzoDashboard() {
 
               {/* Close button */}
               <button
+                aria-label="Close"
                 onClick={() => setShowResumeModal(false)}
                 className="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-90 z-10"
                 style={{
@@ -505,10 +497,10 @@ export default function InQuizzoDashboard() {
                   <Shuffle className="w-9 h-9" style={{ color: t.primary }} />
                 </div>
 
-                <h3 className="text-2xl font-black mb-2 tracking-tight" style={{ color: t.textPrimary }}>Incomplete Quiz Found</h3>
-                <p className="text-sm mb-7 leading-relaxed" style={{ color: t.textMuted }}>
+                <DialogTitle className="text-2xl font-black mb-2 tracking-tight" style={{ color: t.textPrimary }}>Incomplete Quiz Found</DialogTitle>
+                <DialogDescription className="text-sm mb-7 leading-relaxed" style={{ color: t.textMuted }}>
                   You have an incomplete quiz session. Would you like to pick up where you left off?
-                </p>
+                </DialogDescription>
 
                 {/* Progress indicator with glass bg */}
                 <div
@@ -565,10 +557,8 @@ export default function InQuizzoDashboard() {
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </DialogContent>
+      </Dialog>
     </div >
   );
 }

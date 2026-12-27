@@ -57,7 +57,7 @@ export default function Onboarding() {
         <button type="button" onClick={() => setStep(step - 1)} disabled={step === 0} aria-label="Back" className="text-muted-foreground hover:text-foreground disabled:invisible">
           <ArrowLeft className="size-5" />
         </button>
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-primary/15" role="progressbar" aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={step}>
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-primary/15" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={step}>
           <div className="h-full rounded-full bg-primary transition-all duration-500" style={{ width: `${Math.max(6, (step / STEPS.length) * 100)}%` }} />
         </div>
         <button type="button" onClick={() => save("/dashboard")} disabled={saving} className="text-sm font-medium text-muted-foreground hover:text-foreground">

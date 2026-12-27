@@ -111,6 +111,7 @@ export default function HelpFeedbackModal({ isOpen, onClose }) {
                                 onValueChange={(val) => setFormData({ ...formData, type: val })}
                             >
                                 <SelectTrigger
+                                    aria-label="What is this regarding?"
                                     className={cn(
                                         "w-full transition-all duration-200 border-opacity-50",
                                         isLight
@@ -134,7 +135,7 @@ export default function HelpFeedbackModal({ isOpen, onClose }) {
                                 Subject
                             </Label>
                             <Input
-                                placeholder="Briefly describe the topic..."
+                                placeholder="Briefly describe the topic..." aria-label="Subject"
                                 value={formData.subject}
                                 onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
                                 className={cn(
@@ -151,7 +152,7 @@ export default function HelpFeedbackModal({ isOpen, onClose }) {
                                 Message
                             </Label>
                             <Textarea
-                                placeholder="Give us all the details here..."
+                                placeholder="Give us all the details here..." aria-label="Details"
                                 value={formData.message}
                                 onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                                 className={cn(

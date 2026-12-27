@@ -43,7 +43,7 @@ export default function ContactPage() {
   };
 
   return (
-    <main className="w-full max-w-xl mx-auto px-4 pt-28 pb-16">
+    <div className="w-full max-w-xl mx-auto px-4 pt-28 pb-16">
       <h1 className="text-3xl font-bold text-foreground">Contact us</h1>
       <p className="mt-2 text-muted-foreground">Ask a question or tell us what went wrong. We reply by email.</p>
       {sent ? (
@@ -71,6 +71,6 @@ export default function ContactPage() {
           <Button type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send message'}</Button>
         </form>
       )}
-    </main>
+    </div>
   );
 }

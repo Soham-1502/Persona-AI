@@ -43,3 +43,22 @@ test("no model that its maker shut down is still named", () => {
   const old = /llama-3|gemini-[12]\.|gpt-3\.5|gpt-4/;
   for (const file of sources.filter((name) => /^(app|lib)\//.test(name))) assert.doesNotMatch(read(file), old, file);
 });
+
+test("the layouts around the pages hold the only <main>", () => {
+  const holders = sources.filter((name) => name.startsWith("app/") && /^(?!\s*\/\/).*<main\b/m.test(read(name)));
+  assert.deepEqual(holders.sort(), ["app/components/shared/provider/providers.jsx", "app/components/shared/sidebar/sidebar-layout.js"]);
+});
+
+test("every page has its own browser title", () => {
+  const hasTitle = (file) => sources.includes(file) && /export (const metadata|async function generateMetadata)/.test(read(file));
+  // The landing page keeps the name of the app
+  for (const page of sources.filter((name) => /^app\/.*\/page\.jsx$/.test(name) && name !== "app/(landing)/page.jsx")) {
+    assert.ok(hasTitle(page) || hasTitle(page.replace(/page\.jsx$/, "layout.jsx")), `${page} has no title`);
+  }
+});
+
+test("the chat buttons don't wait for the mouse", () => {
+  for (const file of ["app/social-mentor/page.jsx", "app/components/socialmentor/ChatInterface/ChatInterface.jsx"]) {
+    assert.doesNotMatch(read(file), /opacity-0/, file);
+  }
+});

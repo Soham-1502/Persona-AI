@@ -142,7 +142,7 @@ export const ActivityChart = React.memo(function ActivityChart({ data, selectedD
               return (
                 <button
                   key={key}
-                  onClick={() => setActiveChart(key)}
+                  onClick={() => setActiveChart(key)} aria-pressed={isActive}
                   className="relative flex flex-1 flex-col items-center justify-center gap-1 px-4 py-3 sm:px-6 sm:py-4 text-center transition-all duration-200 min-w-[5rem] border-l first:border-l-0"
                   style={{
                     borderColor: t.tabBorder,

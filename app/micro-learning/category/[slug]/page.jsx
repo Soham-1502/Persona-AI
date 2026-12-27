@@ -79,7 +79,7 @@ function CategoryPlaylists() {
     : `${slug.charAt(0).toUpperCase() + slug.slice(1)} Specialists`;
 
   return (
-    <main className={spaceGrotesk.className} style={{ ...styles.main, color: t.textPrimary }}>
+    <div className={spaceGrotesk.className} style={{ ...styles.main, color: t.textPrimary }}>
       <BackButton target={`/micro-learning?mode=${mode}`} />
       <h1 style={{ ...styles.title, color: t.textPrimary, textShadow: `0 0 25px ${t.glow}` }}>{displayTitle}</h1>
 
@@ -148,7 +148,7 @@ function CategoryPlaylists() {
           }
         }
       `}</style>
-    </main>
+    </div>
   );
 }
 

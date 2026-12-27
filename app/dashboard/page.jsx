@@ -110,6 +110,7 @@ export default function Home() {
 
   return (
     <div className="w-full">
+      <h1 className="sr-only">Dashboard</h1>
       <div className="sticky top-0 z-50 w-full">
         <Header DateValue={selectedDate} onDateChange={onDateChange} tempDate={today} />
       </div>

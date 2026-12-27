@@ -187,7 +187,7 @@ export function EditReminderDialog({ children, reminder, onReminderUpdated }) {
                 onValueChange={(value) => handleSelectChange("module", value)}
                 disabled={loading}
               >
-                <SelectTrigger>
+                <SelectTrigger id="module">
                   <SelectValue placeholder="Select a module" />
                 </SelectTrigger>
                 <SelectContent>
@@ -207,7 +207,7 @@ export function EditReminderDialog({ children, reminder, onReminderUpdated }) {
                 onValueChange={(value) => handleSelectChange("priority", value)}
                 disabled={loading}
               >
-                <SelectTrigger>
+                <SelectTrigger id="priority">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
                 <SelectContent>

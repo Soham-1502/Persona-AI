@@ -1020,7 +1020,7 @@ const QuizInner = () => {
       </div>
 
       {/* ── Main Content: 12-col grid ─────────────── */}
-      <main className="relative z-10 flex-grow flex flex-col items-center px-4 py-1 md:py-2">
+      <div className="relative z-10 flex-grow flex flex-col items-center px-4 py-1 md:py-2">
         <div className="max-w-7xl w-full grid grid-cols-1 xl:grid-cols-12 gap-4 md:gap-6 items-start">
 
           {/* ════ LEFT: Question Area (8 cols) ════ */}
@@ -1048,7 +1048,7 @@ const QuizInner = () => {
                   onClick={speakQuestion}
                   className="absolute top-4 right-4 md:top-6 md:right-6 w-10 h-10 rounded-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all group/btn"
                   style={{ background: isLight ? 'rgba(101,90,124,0.06)' : 'rgba(255,255,255,0.05)', border: `1px solid ${t.glassBorder}` }}
-                  title="Listen to question"
+                  title="Listen to question" aria-label="Listen to question"
                 >
                   <Volume2 className="w-5 h-5 transition-colors" style={{ color: t.textMuted }} />
                 </button>
@@ -1104,6 +1104,7 @@ const QuizInner = () => {
                   <button
                     data-cursor="button"
                     onClick={isListening ? stopListening : startListening}
+                    aria-label={isListening ? "Stop listening" : "Start listening"}
                     disabled={isAnswering || isLoading || !currentQuestion}
                     className="relative z-10 w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-xl hover:scale-105 active:scale-90 transition-transform duration-300 group"
                     style={isListening
@@ -1353,7 +1354,7 @@ const QuizInner = () => {
             </div>
           </aside>
         </div>
-      </main>
+      </div>
 
       {/* ── Session End Overlay ────────────────────── */}
       {showSessionEnd && (

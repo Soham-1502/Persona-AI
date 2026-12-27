@@ -119,6 +119,7 @@ export default function SignUpForm() {
                     <Input
                         type="email"
                         placeholder="Email"
+                        aria-label="Email"
                         disabled={isLoading}
                         suppressHydrationWarning
                         className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
@@ -137,6 +138,7 @@ export default function SignUpForm() {
                         <Input
                             type={isShowPassword ? 'text' : 'password'}
                             placeholder="Password (min. 8 characters)"
+                            aria-label="Password"
                             disabled={isLoading}
                             suppressHydrationWarning
                             className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground pr-12"

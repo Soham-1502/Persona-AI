@@ -19,7 +19,7 @@ const getProfile = cache(async (username) => {
 
 export async function generateMetadata({ params }) {
   const user = await getProfile((await params).username);
-  return { title: `${user.fullName} | PersonaAI`, robots: { index: false } };
+  return { title: user.fullName, robots: { index: false } };
 }
 
 export default async function PublicProfilePage({ params }) {

@@ -189,7 +189,7 @@ function ArticulationResultsContent() {
       overflowX: 'hidden',
     }}>
       <BackButton target="/micro-learning" />
-      <main style={{
+      <div style={{
         position: 'relative',
         zIndex: 20,
         padding: '48px 5% 80px 5%',
@@ -546,7 +546,7 @@ function ArticulationResultsContent() {
           <RefreshCw size={16} />
           Start New Analysis Session
         </button>
-      </main>
+      </div>
 
       <style>{`
         @keyframes fadeSlideIn {

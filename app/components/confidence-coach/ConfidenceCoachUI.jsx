@@ -1282,7 +1282,7 @@ export function ConfidenceCoachUI() {
                                             onValueChange={setScenarioCategory}
                                             disabled={isGeneratingQuestion}
                                         >
-                                            <SelectTrigger className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
+                                            <SelectTrigger aria-label="Scenario" className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
                                                 <SelectValue placeholder="Select Scenario" />
                                             </SelectTrigger>
                                             <SelectContent className="rounded-xl bg-card border-border">
@@ -1299,7 +1299,7 @@ export function ConfidenceCoachUI() {
                                             onValueChange={setDifficulty}
                                             disabled={isGeneratingQuestion}
                                         >
-                                            <SelectTrigger className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
+                                            <SelectTrigger aria-label="Difficulty" className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
                                                 <SelectValue placeholder="Select Difficulty" />
                                             </SelectTrigger>
                                             <SelectContent className="rounded-xl bg-card border-border">
@@ -1386,7 +1386,7 @@ export function ConfidenceCoachUI() {
                                                     </div>
                                                     <span>{m.value}%</span>
                                                 </div>
-                                                <Progress value={m.value} className="h-2" indicatorClassName={getProgressColor(m.value)} />
+                                                <Progress value={m.value} aria-label={m.label} className="h-2" indicatorClassName={getProgressColor(m.value)} />
                                             </div>
                                         ))}
                                     </div>

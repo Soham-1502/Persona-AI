@@ -68,7 +68,7 @@ export function CategoryFilter({ value, onValueChange }) {
   return (
     <DropdownMenu value={value} onValueChange={onValueChange}>
       <DropdownMenuTrigger asChild className="cursor-pointer border-muted border-2 hover:border-ring transition-all duration-200 ease-in-out hover:bg-primary/10 hover:text-foreground w-full md:w-auto">
-        <button className="flex items-center gap-1 px-3 py-1 rounded-lg border text-sm bg-transparent transition w-full md:w-auto min-w-0 overflow-hidden">
+        <button aria-label={`Module: ${labels[value]}`} className="flex items-center gap-1 px-3 py-1 rounded-lg border text-sm bg-transparent transition w-full md:w-auto min-w-0 overflow-hidden">
           <span className="truncate">{labels[value]}</span> <ChevronDown className="shrink-0" />
         </button>
       </DropdownMenuTrigger>
@@ -89,6 +89,7 @@ export function SortSelect({ value, onValueChange }) {
   return (
     <Select value={value} onValueChange={onValueChange}>
       <SelectTrigger
+        aria-label="Sort by"
         className="
           flex items-center gap-1
           px-3 py-1

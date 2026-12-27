@@ -454,7 +454,7 @@ export default function QuizBrowser() {
         showDateFilter={false}
       />
 
-      <main className="relative z-10 flex-1 flex flex-col w-full">
+      <div className="relative z-10 flex-1 flex flex-col w-full">
 
         {/* ── PAGE HERO ── */}
         <div className="px-4 md:px-8 lg:px-16 pt-8 md:pt-12 pb-8 border-b border-[#9067C6]/10">
@@ -524,6 +524,7 @@ export default function QuizBrowser() {
                 <input
                   type="text"
                   placeholder="Search topics..."
+                  aria-label="Search topics"
                   className="w-full pl-9 pr-3 py-2 text-xs rounded-full outline-none transition-all text-[#F7ECE1] placeholder-[#CAC4CE]"
                   style={{
                     background: 'rgba(144,103,198,0.08)',
@@ -540,6 +541,7 @@ export default function QuizBrowser() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
+                    aria-label={`Domain: ${domainLabels[domainFilter]}`}
                     className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-[#CAC4CE] transition-all"
                     style={{
                       background: 'rgba(144,103,198,0.08)',
@@ -572,6 +574,7 @@ export default function QuizBrowser() {
               {/* Sort */}
               <Select value={sortOption} onValueChange={setSortOption}>
                 <SelectTrigger
+                  aria-label="Sort by"
                   className="h-[34px] w-36 text-xs rounded-full border-[#9067C6]/15 bg-[#9067C6]/8 text-[#CAC4CE]"
                 >
                   <SelectValue placeholder="Sort by" />
@@ -685,7 +688,8 @@ export default function QuizBrowser() {
                     const statusLabel = isCompleted ? '✓ Complete' : isActive ? '▶ Active' : '○ Pending'
 
                     return (
-                      <motion.div
+                      <motion.button
+                        type="button"
                         key={`${topic.domainId}-${topic.id}`}
                         // ── HOVER: elevation + shadow only. NO icon animation. ──
                         whileHover={{
@@ -701,7 +705,7 @@ export default function QuizBrowser() {
                           transition: 'box-shadow 0.25s ease, transform 0.25s ease',
                         }}
                         onClick={() => router.push(topic.path)}
-                        className="snap-start flex-none w-[220px] sm:w-[260px] md:w-[280px] rounded-2xl overflow-hidden cursor-pointer relative group"
+                        className="snap-start text-left flex-none w-[220px] sm:w-[260px] md:w-[280px] rounded-2xl overflow-hidden cursor-pointer relative group"
                         data-cursor="card"
                       >
                         {/* Card surface */}
@@ -807,7 +811,7 @@ export default function QuizBrowser() {
                             </div>
                           </div>
                         </div>
-                      </motion.div>
+                      </motion.button>
                     )
                   })}
                 </div>
@@ -815,7 +819,7 @@ export default function QuizBrowser() {
             ))
           )}
         </div>
-      </main>
+      </div>
     </div>
   )
 }

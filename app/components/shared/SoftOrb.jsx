@@ -13,7 +13,7 @@ export default function SoftOrb({ size, width = size, height = size, blur, color
     .map(([position, strength]) => `color-mix(in srgb, ${color} ${strength}%, transparent) ${position.toFixed(1)}%`);
 
   return (
-    <div aria-hidden className={`pointer-events-none ${className}`} style={{ width, height, ...style }}>
+    <div aria-hidden className={`soft-orb pointer-events-none ${className}`} style={{ width, height, ...style }}>
       <div
         style={{
           position: 'absolute',

@@ -169,7 +169,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                                 <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-primary rounded-full flex items-center justify-center shadow-md">
                                     <Camera className="w-3.5 h-3.5 text-white" />
                                 </div>
-                                <input type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+                                <input type="file" accept="image/*" aria-label="Upload a photo" className="sr-only" onChange={handleImageUpload} />
                             </label>
                         </div>
 
@@ -182,7 +182,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                             </div>
                             <input
                                 type="text"
-                                placeholder={isUploaded ? "Uploaded photo" : "https://example.com/avatar.jpg"}
+                                placeholder={isUploaded ? "Uploaded photo" : "https://example.com/avatar.jpg"} aria-label="Profile picture URL"
                                 value={isUploaded ? "" : profileForm.picture}
                                 onChange={(e) => setProfileForm((f) => ({ ...f, picture: e.target.value }))}
                                 disabled={isUploaded}
@@ -209,7 +209,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                             </label>
                             <input
                                 type="text"
-                                placeholder="First"
+                                placeholder="First" aria-label="First name"
                                 value={profileForm.firstName}
                                 onChange={(e) => setProfileForm((f) => ({ ...f, firstName: e.target.value }))}
                                 className="w-full text-sm px-3 py-2.5 rounded-lg border border-border dark:border-white/10 bg-background/50 dark:bg-white/5 dark:text-persona-cream placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
@@ -221,7 +221,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                             </label>
                             <input
                                 type="text"
-                                placeholder="Last"
+                                placeholder="Last" aria-label="Last name"
                                 value={profileForm.lastName}
                                 onChange={(e) => setProfileForm((f) => ({ ...f, lastName: e.target.value }))}
                                 className="w-full text-sm px-3 py-2.5 rounded-lg border border-border dark:border-white/10 bg-background/50 dark:bg-white/5 dark:text-persona-cream placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
@@ -235,7 +235,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                         </label>
                         <input
                             type="text"
-                            placeholder="Username"
+                            placeholder="Username" aria-label="Username"
                             value={profileForm.username}
                             onChange={(e) => setProfileForm((f) => ({ ...f, username: e.target.value }))}
                             className="w-full text-sm px-3 py-2.5 rounded-lg border border-border dark:border-white/10 bg-background/50 dark:bg-white/5 dark:text-persona-cream placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"

@@ -281,7 +281,7 @@ export default function DigitalSmartNotesTab({
               autoFocus
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              placeholder="Type your note here... (timestamp added automatically)"
+              placeholder="Type your note here... (timestamp added automatically)" aria-label="New note"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
@@ -393,6 +393,7 @@ export default function DigitalSmartNotesTab({
                 <div>
                   <textarea
                     autoFocus
+                    aria-label="Edit note"
                     value={editingText}
                     onChange={(e) => setEditingText(e.target.value)}
                     onKeyDown={(e) => {
@@ -458,10 +459,13 @@ export default function DigitalSmartNotesTab({
                 /* ── Display Mode ── */
                 <>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
-                    <div
+                    <button
+                      type="button"
                       onClick={() => handleSeek(note.seconds)}
+                      aria-label={`Play from ${note.time}`}
                       style={{
                         background: t.primary,
+                        border: "none",
                         color: '#fff',
                         padding: '4px 12px',
                         borderRadius: '8px',
@@ -477,7 +481,7 @@ export default function DigitalSmartNotesTab({
                       onMouseLeave={e => e.currentTarget.style.filter = 'brightness(1)'}
                     >
                       {note.time}
-                    </div>
+                    </button>
                     <div style={{ flex: 1 }}>
                       <p style={{
                         color: t.textBody,

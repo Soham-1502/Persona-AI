@@ -639,11 +639,17 @@ function QuizContent() {
             const isAccessible = idx <= maxReached;
 
             return (
-              <div
+              <button
                 key={idx}
-                onClick={() => { if (isAccessible) setCurrentIndex(idx); }}
+                type="button"
+                disabled={!isAccessible}
+                aria-current={isActive ? 'step' : undefined}
+                onClick={() => setCurrentIndex(idx)}
                 className={isAccessible ? 'segment-item' : ''}
                 style={{
+                  width: '100%',
+                  font: 'inherit',
+                  textAlign: 'left',
                   background: isActive
                     ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.1)')
                     : isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
@@ -677,14 +683,14 @@ function QuizContent() {
                 ) : (
                   <Lock size={14} color={t.textMuted} strokeWidth={2} />
                 )}
-              </div>
+              </button>
             );
           })}
         </nav>
       </aside>
 
       {/* ── Main Content ── */}
-      <main
+      <div
         style={{
           flex: 1,
           padding: '24px',
@@ -885,7 +891,7 @@ function QuizContent() {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       {/* Scoped CSS */}
       <style>{`
@@ -924,11 +930,13 @@ function QuizContent() {
         }
 
         @media (max-width: 1023px) {
+          .ml-quiz-root {
+            flex-direction: column !important;
+          }
           .ml-quiz-sidebar {
-            width: 100%;
+            width: auto !important;
             height: auto;
-            margin: 16px;
-            margin-bottom: 0;
+            margin: 64px 16px 0 !important;
             border-right: 1px solid ${t.border};
             border-bottom: none;
             border-radius: 16px;

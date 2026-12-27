@@ -321,13 +321,13 @@ export default function SocialMentorPage() {
                         {!showHistory && (
                             <div className="flex bg-white/5 dark:bg-black/20 p-0.5 sm:p-1 rounded-lg border border-white/10 shadow-lg scale-90 sm:scale-100 origin-right">
                                 <button
-                                    onClick={() => changeAvatar("male")}
+                                    onClick={() => changeAvatar("male")} aria-pressed={avatarType === "male"}
                                     className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "male" ? "bg-primary text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
                                 >
                                     Male
                                 </button>
                                 <button
-                                    onClick={() => changeAvatar("female")}
+                                    onClick={() => changeAvatar("female")} aria-pressed={avatarType === "female"}
                                     className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "female" ? "bg-primary text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
                                 >
                                     Female
@@ -355,7 +355,7 @@ export default function SocialMentorPage() {
                                     disabled={isRefreshing}
                                     className="p-2 transition-all disabled:opacity-50 rounded-xl"
                                     style={{ color: t.textMuted, backgroundColor: t.btnSecondaryBg }}
-                                    title="Refresh History"
+                                    title="Refresh History" aria-label="Refresh history"
                                 >
                                     <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
                                 </button>
@@ -366,7 +366,7 @@ export default function SocialMentorPage() {
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: t.textMuted }} />
                                 <input
                                     type="text"
-                                    placeholder="Search sessions..."
+                                    placeholder="Search sessions..." aria-label="Search sessions"
                                     maxLength={100}
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -383,14 +383,14 @@ export default function SocialMentorPage() {
                             {/* Tabs */}
                             <div className="flex p-1 rounded-xl mb-6 shrink-0 shadow-sm" style={{ backgroundColor: t.btnSecondaryBg, border: `1px solid ${t.separator}` }}>
                                 <button
-                                    onClick={() => setActiveTab("active")}
+                                    onClick={() => setActiveTab("active")} aria-pressed={activeTab === "active"}
                                     className={`flex-1 text-xs font-bold uppercase tracking-wider py-2 rounded-lg transition-all ${activeTab === "active" ? "shadow-md scale-[1.02]" : "text-muted-foreground hover:text-foreground"}`}
                                     style={activeTab === "active" ? { backgroundColor: t.btnPrimaryBg, color: '#fff' } : { color: t.textMuted }}
                                 >
                                     Active
                                 </button>
                                 <button
-                                    onClick={() => setActiveTab("archived")}
+                                    onClick={() => setActiveTab("archived")} aria-pressed={activeTab === "archived"}
                                     className={`flex-1 text-xs font-bold uppercase tracking-wider py-2 rounded-lg transition-all ${activeTab === "archived" ? "shadow-md scale-[1.02]" : "text-muted-foreground hover:text-foreground"}`}
                                     style={activeTab === "archived" ? { backgroundColor: t.btnPrimaryBg, color: '#fff' } : { color: t.textMuted }}
                                 >
@@ -405,6 +405,7 @@ export default function SocialMentorPage() {
                                     </p>
                                 ) : (
                                     sessions.map(session => (
+                                        // A click anywhere opens the chat; the title is the button for the keyboard
                                         <div
                                             key={session.sessionId}
                                             onClick={() => loadSession(session)}
@@ -413,9 +414,15 @@ export default function SocialMentorPage() {
                                         >
                                             <div className="flex justify-between items-start mb-2 min-w-0">
                                                 <div className="min-w-0 flex-1 pr-2">
-                                                    <p className="text-sm font-bold truncate transition-colors" style={{ color: t.textPrimary }} title={session.title}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); loadSession(session); }}
+                                                        className="block w-full text-left text-sm font-bold truncate transition-colors"
+                                                        style={{ color: t.textPrimary }}
+                                                        title={session.title}
+                                                    >
                                                         {session.title || "Untitled Session"}
-                                                    </p>
+                                                    </button>
                                                 </div>
                                                 <div className="flex items-center gap-1.5 shrink-0">
                                                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{ backgroundColor: t.btnSecondaryBg, color: t.textMuted }}>
@@ -423,8 +430,8 @@ export default function SocialMentorPage() {
                                                     </span>
                                                     <button
                                                         onClick={(e) => toggleArchiveSession(session, e)}
-                                                        className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-all opacity-0 group-hover:opacity-100"
-                                                        title={session.isArchived ? "Unarchive" : "Archive"}
+                                                        className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-all"
+                                                        title={session.isArchived ? "Unarchive" : "Archive"} aria-label={`${session.isArchived ? "Unarchive" : "Archive"} chat: ${session.title || "Untitled Session"}`}
                                                     >
                                                         {session.isArchived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
                                                     </button>
@@ -434,8 +441,8 @@ export default function SocialMentorPage() {
                                                     >
                                                         <button
                                                             onClick={(e) => e.stopPropagation()}
-                                                            className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-md transition-all opacity-0 group-hover:opacity-100"
-                                                            title="Delete History"
+                                                            className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-md transition-all"
+                                                            title="Delete History" aria-label={`Delete chat: ${session.title || "Untitled Session"}`}
                                                         >
                                                             <Trash2 className="w-3.5 h-3.5" />
                                                         </button>
