@@ -12,6 +12,7 @@ import { chooseVoice, speak, stopSpeaking, useCanSpeak, voicesFor, watchVoices }
 import { conversationOf } from "@/lib/mentor-chat";
 import { readEvents } from "@/lib/sse";
 import SessionRewards from "@/app/components/pip/SessionRewards";
+import { UrgentHelp } from "@/app/components/socialmentor/UrgentHelp";
 import { pipSay, progressChanged } from "@/lib/pip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -527,6 +528,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                         <Send className="w-5 h-5" />
                     </button>
                 </div>
+                <UrgentHelp color={t.textPrimary} />
             </div>
 
             <Dialog open={showWrapUp} onOpenChange={setShowWrapUp}>

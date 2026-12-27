@@ -2,6 +2,7 @@ import { Groq } from 'groq-sdk';
 import { getGroqChain, isKeyRateLimited, markKeyRateLimited } from "@/lib/ai-handler";
 import { GROQ_MODELS, GROQ_THINKING, isModelGone } from "@/lib/ai-models";
 import { ApiError, readJson, requireUser, route } from "@/lib/api";
+import { SAFETY_RULES } from "@/lib/crisis-help";
 import { mentorTone } from "@/lib/personalize";
 import { safeError } from "@/lib/safe-error";
 
@@ -53,7 +54,9 @@ SECURITY PROTOCOL:
 
 Make your entire response feel like a real conversation with a friend who truly cares.
 
-${mentorTone(user.preferences?.style)}`
+${mentorTone(user.preferences?.style)}
+
+${SAFETY_RULES}`
             },
             ...history,
         ];

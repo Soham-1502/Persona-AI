@@ -48,6 +48,14 @@ async function saveVideoSession({ sessionId, videoId, playlistId, videoTitle, cu
   }
 }
 
+// Where Space and the arrows already mean something: controls, and areas that scroll with the keyboard
+const KEEPS_ITS_KEYS = [
+  'button', 'a[href]', 'input', 'textarea', 'select', 'summary', '[tabindex="0"]',
+  '[contenteditable]:not([contenteditable="false"])',
+  ...['button', 'link', 'menu', 'menuitem', 'tab', 'tablist', 'slider', 'dialog', 'alertdialog', 'listbox', 'textbox']
+    .map((role) => `[role="${role}"]`),
+].join(', ');
+
 export default function VideoPlayerPage() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -358,8 +366,9 @@ export default function VideoPlayerPage() {
   // Keyboard controls: Space = play/pause, Left = -5s, Right = +5s
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Prevent action when typing in input/textarea
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      // Keys that something else has used, shortcuts of the browser, and keys on a control are left alone
+      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.target.closest?.(KEEPS_ITS_KEYS)) return;
       if (!player) return;
 
       // Space → Play/Pause
