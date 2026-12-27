@@ -16,6 +16,8 @@ Object.assign(process.env, {
   MONGO_URI: mongo.getUri(),
   JWT_SECRET: "test-secret",
   CRON_SECRET: "cron-secret",
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: "public",
+  VAPID_PRIVATE_KEY: "private",
   EMAIL_USER: "admin@example.com",
   EMAIL_PASS: "x",
   NEXT_PUBLIC_GOOGLE_CLIENT_ID: "our-app",
@@ -28,6 +30,8 @@ Object.assign(process.env, {
 export const mails = [];
 export const aiRequests = [];
 export const logs = [];
+/** Push messages sent, as { endpoint, title, body }. */
+export const pushes = [];
 const state = { aiReply: "{}", mailError: null };
 
 /**
@@ -63,6 +67,9 @@ globalThis.standIns = {
   sendMail: async (mail) => {
     if (state.mailError) throw new Error(state.mailError);
     mails.push(mail);
+  },
+  sendNotification: async ({ endpoint }, payload) => {
+    pushes.push({ endpoint, ...JSON.parse(payload) });
   },
 };
 // OpenAI and Gemini use fetch. Anything else that tries to leave the computer fails.

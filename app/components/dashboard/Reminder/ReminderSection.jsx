@@ -9,6 +9,7 @@ import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
 import { Plus, Loader2, RefreshCw, Bell } from "lucide-react";
 import { NewReminderDialog } from "./NewReminderDialog.jsx";
+import { AlertsNotice, useAlertsNotice } from "./AlertsNotice.jsx";
 import { authFetch, isAuthenticated, clearAuth } from "@/lib/auth-client";
 
 export default function ReminderSection() {
@@ -16,6 +17,7 @@ export default function ReminderSection() {
     const [reminders, setReminders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const { alertsOff, check: checkAlerts, readSettings } = useAlertsNotice();
 
     // Fetch reminders function
     const fetchReminders = async () => {
@@ -82,12 +84,14 @@ export default function ReminderSection() {
 
     const handleReminderCreated = (newReminder) => {
         setReminders((prev) => [newReminder, ...prev]);
+        checkAlerts(newReminder);
     };
 
     const handleReminderUpdated = (updatedReminder) => {
         setReminders((prev) =>
             prev.map((rem) => (rem._id === updatedReminder._id ? updatedReminder : rem))
         );
+        checkAlerts(updatedReminder);
     };
 
     const handleReminderDeleted = (deletedId) => {
@@ -186,6 +190,7 @@ export default function ReminderSection() {
                         </button>
                     </NewReminderDialog>
                 </div>
+                <AlertsNotice alertsOff={alertsOff} onSettingsClosed={readSettings} color={t.textMuted} buttonColor={t.button} />
                 <ReminderFilters
                     value={selectedFilter}
                     onValueChange={(value) => {

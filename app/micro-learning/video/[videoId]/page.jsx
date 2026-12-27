@@ -48,6 +48,14 @@ async function saveVideoSession({ sessionId, videoId, playlistId, videoTitle, cu
   }
 }
 
+// Where Space and the arrows already mean something: controls, and areas that scroll with the keyboard
+const KEEPS_ITS_KEYS = [
+  'button', 'a[href]', 'input', 'textarea', 'select', 'summary', '[tabindex="0"]',
+  '[contenteditable]:not([contenteditable="false"])',
+  ...['button', 'link', 'menu', 'menuitem', 'tab', 'tablist', 'slider', 'dialog', 'alertdialog', 'listbox', 'textbox']
+    .map((role) => `[role="${role}"]`),
+].join(', ');
+
 export default function VideoPlayerPage() {
   const params = useParams();
   const searchParams = useSearchParams();
@@ -74,9 +82,15 @@ export default function VideoPlayerPage() {
   const [isVideoEnded, setIsVideoEnded] = useState(false);
   const [isVideoPaused, setIsVideoPaused] = useState(false);
 
-  // Transcript states
-  const hasTriggeredGladia = useRef(false);
+  // Transcript states: not_started, asking, waiting (the server is still working), ready or error
+  const hasAskedForTranscript = useRef(false);
   const [transcriptStatus, setTranscriptStatus] = useState('not_started');
+  // Answers that arrive after the video was changed or the page left are ignored
+  const currentVideoRef = useRef(null);
+  useEffect(() => {
+    currentVideoRef.current = videoId;
+    return () => { currentVideoRef.current = null; };
+  }, [videoId]);
 
   // MCQ states
   const hasSentToMCQ = useRef(false);
@@ -107,7 +121,7 @@ export default function VideoPlayerPage() {
     // The timer below starts the failed step again within five seconds
     setQuizError('');
     if (transcriptStatus === 'error') {
-      hasTriggeredGladia.current = false;
+      hasAskedForTranscript.current = false;
       setTranscriptStatus('not_started');
     }
     if (mcqStatus === 'error') {
@@ -118,14 +132,52 @@ export default function VideoPlayerPage() {
 
   // Reset everything on video change
   useEffect(() => {
-    hasTriggeredGladia.current = false;
+    hasAskedForTranscript.current = false;
     hasSentToMCQ.current = false;
     setTranscriptStatus('not_started');
     setMcqStatus('not_started');
     setQuizError('');
   }, [videoId]);
 
-  // Progress checking + Gladia + auto-MCQ
+  // Transcripts were once kept in the browser, where they could fill all the space it gives a site
+  useEffect(() => {
+    try {
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith('transcript_'))
+        .forEach((key) => localStorage.removeItem(key));
+    } catch { /* storage is off */ }
+  }, []);
+
+  // While the server is turning the video's speech into text, ask how it is going every 10 seconds
+  useEffect(() => {
+    if (transcriptStatus !== 'waiting') return;
+    let stopped = false;
+    let timer;
+    const ask = async () => {
+      let response;
+      let data;
+      try {
+        response = await authFetch(`/api/micro-learning/generate-transcript?videoId=${encodeURIComponent(videoId)}`);
+        data = await response.json();
+      } catch { /* no connection: ask again */ }
+      if (stopped || currentVideoRef.current !== videoId) return;
+      if (response && !response.ok) {
+        setQuizError(data?.message || 'Please try again.');
+        setTranscriptStatus('error');
+      } else if (data?.status === 'ready') {
+        setTranscriptStatus('ready');
+      } else {
+        timer = setTimeout(ask, 10000);
+      }
+    };
+    timer = setTimeout(ask, 10000);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [transcriptStatus, videoId]);
+
+  // Progress checking + transcript + auto-MCQ
   useEffect(() => {
     if (!player || !videoId) return;
 
@@ -146,10 +198,9 @@ export default function VideoPlayerPage() {
             currentTime
           });
 
-          if (progress >= 70 && !hasTriggeredGladia.current && transcriptStatus === 'not_started') {
-            hasTriggeredGladia.current = true;
-            setTranscriptStatus('generating');
-            console.log("70% reached → Starting transcript generation");
+          if (progress >= 70 && !hasAskedForTranscript.current && transcriptStatus === 'not_started') {
+            hasAskedForTranscript.current = true;
+            setTranscriptStatus('asking');
 
             try {
               const response = await authFetch('/api/micro-learning/generate-transcript', {
@@ -159,15 +210,11 @@ export default function VideoPlayerPage() {
               });
 
               const data = await response.json();
+              if (currentVideoRef.current !== videoId) return;
               if (!response.ok) throw new Error(data.message);
-              if (data.transcript) {
-                localStorage.setItem(`transcript_${videoId}`, data.transcript);
-                setTranscriptStatus('ready');
-                console.log("Transcript ready and cached");
-              } else {
-                throw new Error('No transcript data');
-              }
+              setTranscriptStatus(data.status === 'ready' ? 'ready' : 'waiting');
             } catch (err) {
+              if (currentVideoRef.current !== videoId) return;
               console.error("Transcript error:", err);
               setQuizError(err.message);
               setTranscriptStatus('error');
@@ -187,6 +234,7 @@ export default function VideoPlayerPage() {
                 body: JSON.stringify({ videoId }),
               });
 
+              if (currentVideoRef.current !== videoId) return;
               if (mcqResponse.ok) {
                 setMcqStatus('ready');
                 console.log("MCQs generated and cached");
@@ -194,6 +242,7 @@ export default function VideoPlayerPage() {
                 throw new Error((await mcqResponse.json()).message);
               }
             } catch (err) {
+              if (currentVideoRef.current !== videoId) return;
               console.error("MCQ generation error:", err);
               setQuizError(err.message);
               setMcqStatus('error');
@@ -317,8 +366,9 @@ export default function VideoPlayerPage() {
   // Keyboard controls: Space = play/pause, Left = -5s, Right = +5s
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Prevent action when typing in input/textarea
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      // Keys that something else has used, shortcuts of the browser, and keys on a control are left alone
+      if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (e.target.closest?.(KEEPS_ITS_KEYS)) return;
       if (!player) return;
 
       // Space → Play/Pause
@@ -503,8 +553,8 @@ export default function VideoPlayerPage() {
               gap: '16px',
               marginTop: '16px',
             }}>
-              {transcriptStatus === 'generating' && (
-                <div style={{
+              {(transcriptStatus === 'asking' || transcriptStatus === 'waiting') && (
+                <div role="status" style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
@@ -513,7 +563,7 @@ export default function VideoPlayerPage() {
                   fontWeight: '600',
                 }}>
                   <Loader2 size={16} strokeWidth={2.5} className="animate-spin" />
-                  <span>Transcript Processing</span>
+                  <span>Preparing your quiz. This can take a few minutes.</span>
                 </div>
               )}
 

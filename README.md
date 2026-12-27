@@ -8,7 +8,7 @@ A website for practising quizzes, speaking, social situations and short video le
 | Confidence Coach | `/confidence-coach` | Speaking practice with camera and microphone feedback |
 | Social Mentor | `/social-mentor` | Chat about social situations, with a talking avatar |
 | Micro-Learning | `/micro-learning` | YouTube lessons with a quiz and a speaking round |
-| Dashboard | `/dashboard` | What to do today, daily goal, streak, progress and reminders |
+| Dashboard | `/dashboard` | What to do today, daily goal, streak, progress and reminders. With the site closed, reminders come by email or push, up to 30 minutes late |
 | Setup | `/onboarding` | Five questions: goal, confidence area, daily pace, coaching style, mentor |
 
 Built with Next.js 16 (App Router), React 19, MongoDB (Mongoose) and Tailwind CSS.
@@ -64,6 +64,7 @@ GitHub runs the lint check, the tests and the build on every push (`.github/work
 | `lib/` | Shared code. `lib/api.js` has the login check, usage limits and input checks for routes |
 | `models/` | What is stored in MongoDB |
 | `services/reminders/` | Reminders and the daily summary email |
+| `lib/report-error.js` | Errors are kept in the database for 30 days and emailed to `EMAIL_USER`. No outside service gets them |
 | `tests/` | Automated tests |
 
 Rules worth knowing:
@@ -79,4 +80,6 @@ Rules worth knowing:
 ## Put it online
 
 The site runs on Vercel, which publishes the `main` branch. Add the values from `.env.example` under
-**Settings > Environment Variables** first. `vercel.json` sets the daily run for reminders, at 8:00 India time.
+**Settings > Environment Variables** first. `vercel.json` sets two
+[Vercel Schedules](https://vercel.com/docs/schedules): reminders are delivered every 15 minutes, and the
+daily summary and cleanup run at 8:00 India time. Schedules run only on the live site.

@@ -1,7 +1,14 @@
 'use client';
 
+import { useEffect } from 'react';
+import { reportBrowserError } from '@/lib/browser-errors';
+
 // Shown when the root layout itself fails, so it can't use the app's styles
-export default function GlobalError({ reset }) {
+export default function GlobalError({ error, reset }) {
+  useEffect(() => {
+    if (!error.digest) reportBrowserError(error);
+  }, [error]);
+
   return (
     <html lang="en">
       <body style={{ fontFamily: 'system-ui, sans-serif', textAlign: 'center', padding: '20vh 16px' }}>

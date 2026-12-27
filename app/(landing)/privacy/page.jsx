@@ -10,6 +10,7 @@ const sections = [
       'Your activity: quiz answers and scores, mentor chats, Confidence Coach answers and measurements, lesson results, video notes, reminders and settings.',
       'Your setup choices (goal, daily pace, coaching style and mentor) and your time zone, so that days end at your midnight.',
       'Messages you send through the contact page, the Help & Feedback window or the waitlist.',
+      'When something breaks, we store the error and the page it happened on for 30 days, without your name or account.',
       'When you sign up with an email address, your details are held for up to 1 hour while we wait for the code we emailed you. If you do not enter it, they are deleted.',
     ],
   },

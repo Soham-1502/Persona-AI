@@ -2,7 +2,9 @@ import { Groq } from 'groq-sdk';
 import { getGroqChain, isKeyRateLimited, markKeyRateLimited } from "@/lib/ai-handler";
 import { GROQ_MODELS, GROQ_THINKING, isModelGone } from "@/lib/ai-models";
 import { ApiError, readJson, requireUser, route } from "@/lib/api";
+import { SAFETY_RULES } from "@/lib/crisis-help";
 import { mentorTone } from "@/lib/personalize";
+import { reportError } from "@/lib/report-error";
 import { safeError } from "@/lib/safe-error";
 
 const MAX_MESSAGES = 40;
@@ -53,7 +55,9 @@ SECURITY PROTOCOL:
 
 Make your entire response feel like a real conversation with a friend who truly cares.
 
-${mentorTone(user.preferences?.style)}`
+${mentorTone(user.preferences?.style)}
+
+${SAFETY_RULES}`
             },
             ...history,
         ];
@@ -131,9 +135,9 @@ ${mentorTone(user.preferences?.style)}`
                     controller.enqueue(encoder.encode('data: [DONE]\n\n'));
                     controller.close();
                 } catch (error) {
-                    console.error('Stream error:', safeError(error));
+                    await reportError('POST /api/mentor: the reply stopped', error);
                     // The server logs what a stream fails with, so it gets no details
-                    error = new Error('The reply stopped');
+                    error = Object.assign(new Error('The reply stopped'), { reported: true });
                     controller.error(error);
                 }
             }

@@ -1,144 +1,116 @@
-// File: app/api/generate-transcript/route.js
-// For App Router (Next.js 13+)
-
 import { NextResponse } from 'next/server';
-import { YoutubeTranscript } from 'youtube-transcript-plus';
 import { ApiError, readJson, requireUser, route } from '@/lib/api';
+import { captionsFor } from '@/lib/captions';
+import { checkTranscription, startTranscription } from '@/lib/gladia';
 import { videoIdField } from '@/lib/micro-learning';
+import { reportError } from '@/lib/report-error';
+import { safeError } from '@/lib/safe-error';
+import TranscriptJob from '@/models/TranscriptJob';
 import VideoQuiz from '@/models/VideoQuiz';
 
-// The Gladia fallback can take several minutes
-export const maxDuration = 300;
+export const maxDuration = 60;
 
+const MINUTE = 60 * 1000;
+const START_LIMIT = 2 * MINUTE; // a claim still without a Gladia ID after this was abandoned
+const JOB_LIMIT = 20 * MINUTE;
+const RETRY_AFTER = 10 * MINUTE; // so that retries don't cost money each time
+
+const ready = () => NextResponse.json({ status: 'ready' });
+const working = () => NextResponse.json({ status: 'working' });
+const noCaptions = () => new ApiError(502, 'This video has no captions we can use, so there is no quiz for it.');
+const olderThan = (date, limit) => Date.now() - date.getTime() > limit;
+
+// The transcript is kept on the server, so quizzes and scores never depend on text sent by a browser.
+// If two requests finish together, the first one saved wins.
+async function save(videoId, transcript) {
+  await VideoQuiz.updateOne(
+    { videoId },
+    { $setOnInsert: { transcript } },
+    { upsert: true, setDefaultsOnInsert: true },
+  );
+  await TranscriptJob.deleteOne({ _id: videoId });
+  return ready();
+}
+
+/** Takes the video for a new job. Returns the claim's start time, or null when someone else has it. */
+async function claim(videoId) {
+  const startedAt = new Date();
+  try {
+    await TranscriptJob.updateOne(
+      {
+        _id: videoId,
+        $or: [
+          { status: 'working', gladiaId: null, startedAt: { $lt: new Date(startedAt - START_LIMIT) } },
+          { status: 'failed', failedAt: { $lt: new Date(startedAt - RETRY_AFTER) } },
+        ],
+      },
+      { $set: { status: 'working', startedAt }, $unset: { gladiaId: 1, failedAt: 1 } },
+      { upsert: true },
+    );
+  } catch (error) {
+    if (error.code === 11000) return null; // the job exists and may not be taken over
+    throw error;
+  }
+  return startedAt;
+}
+
+// Starts the work on a video's transcript
 export const POST = route(async (req) => {
   await requireUser(req, { name: 'transcript', limit: 30 });
   const videoId = videoIdField((await readJson(req)).videoId);
+  if (await VideoQuiz.exists({ videoId })) return ready();
 
-  const saved = await VideoQuiz.findOne({ videoId }).select('transcript').lean();
-  if (saved) return NextResponse.json({ transcript: saved.transcript });
+  let captions;
+  try {
+    captions = await captionsFor(videoId);
+  } catch (error) {
+    // YouTube refuses many cloud servers, so the reason is kept in the server's logs
+    console.warn(`[Transcript] No captions for ${videoId}: ${safeError(error)}`);
+  }
+  if (captions) return save(videoId, captions);
 
-  const transcript = await fetchTranscript(videoId);
-  // Kept on the server, so quizzes and scores never depend on text sent by a browser.
-  // If two requests finish together, the first one saved wins.
-  const doc = await VideoQuiz.findOneAndUpdate(
-    { videoId },
-    { $setOnInsert: { transcript } },
-    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
-  );
-  return NextResponse.json({ transcript: doc.transcript });
+  if (!process.env.GLADIA_API_KEY) throw noCaptions();
+  const startedAt = await claim(videoId);
+  if (!startedAt) {
+    const job = await TranscriptJob.findById(videoId).lean();
+    if (job?.status === 'failed') throw noCaptions();
+    return working();
+  }
+  try {
+    const gladiaId = await startTranscription(videoId);
+    await TranscriptJob.updateOne({ _id: videoId, startedAt }, { $set: { gladiaId } });
+  } catch (error) {
+    await TranscriptJob.deleteOne({ _id: videoId, startedAt });
+    console.warn(`[Transcript] Speech to text did not start for ${videoId}: ${safeError(error)}`);
+    if (error.status !== 429) await reportError('speech to text: starting', error);
+    throw noCaptions();
+  }
+  return working();
 });
 
-async function fetchTranscript(videoId) {
-    const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
+// Asks how it is going, once and without waiting
+export const GET = route(async (req) => {
+  await requireUser(req, { name: 'transcript-status', limit: 400 });
+  const videoId = videoIdField(new URL(req.url).searchParams.get('videoId'));
+  if (await VideoQuiz.exists({ videoId })) return ready();
 
-    // ────────────────────────────────────────────────
-    // 1. Try fetching transcript quickly directly from YouTube
-    // ────────────────────────────────────────────────
-    try {
-      const transcriptData = await YoutubeTranscript.fetchTranscript(videoId);
-      if (transcriptData && transcriptData.length > 0) {
-        let transcript = transcriptData.map(t => t.text).join(' ');
+  const job = await TranscriptJob.findById(videoId).lean();
+  if (!job || job.status === 'failed') throw noCaptions();
+  if (!job.gladiaId) {
+    if (olderThan(job.startedAt, START_LIMIT)) throw noCaptions();
+    return working();
+  }
 
-        // Decode common HTML entities and clean up
-        transcript = transcript
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"')
-          .replace(/&#39;/g, "'")
-          .replace(/&#34;/g, '"')
-          .replace(/\s+/g, ' ')
-          .replace(/\[(?:inaudible|music|applause)\]/gi, '')
-          .replace(/\b(um|uh|ah)\b/gi, '')
-          .replace(/\s*,\s*/g, ', ')
-          .replace(/\s*\.\s*/g, '. ')
-          .trim();
+  const result = await checkTranscription(job.gladiaId);
+  if (result.state === 'done') return save(videoId, result.transcript);
+  if (result.state === 'working' && !olderThan(job.startedAt, JOB_LIMIT)) return working();
 
-        console.log(`[Transcript Success] Fast extracted for ${videoId} (${transcript.length} chars)`);
-        if (transcript) return transcript;
-      }
-    } catch (ytError) {
-      console.warn(`[Transcript] Fast extraction failed: ${ytError.message}. Falling back to Gladia...`);
-    }
-
-    // ────────────────────────────────────────────────
-    // 2. Gladia V2 Fallback (for videos without captions)
-    // ────────────────────────────────────────────────
-    const gladiaKey = process.env.GLADIA_API_KEY;
-    if (!gladiaKey) throw new ApiError(502, 'No transcript is available for this video.');
-    console.log(`[Transcript] Falling back to Gladia V2 for video: ${videoId}`);
-
-    try {
-      // Step A: Initiate transcription
-      const initiateResponse = await fetch('https://api.gladia.io/v2/transcription', {
-        method: 'POST',
-        headers: {
-          'x-gladia-key': gladiaKey,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          audio_url: videoUrl,
-          diarization: true,
-        }),
-      });
-
-      if (!initiateResponse.ok) {
-        const errorData = await initiateResponse.json();
-        throw new Error(`Gladia initiation failed: ${errorData.message || initiateResponse.statusText}`);
-      }
-
-      const { result_url } = await initiateResponse.json();
-      console.log(`[Transcript] Gladia task initiated.`);
-
-      // Step B: Polling for completion
-      let status = 'queued';
-      let resultData = null;
-      let attempts = 0;
-      const maxAttempts = 60; // Up to 5 minutes (5s * 60)
-
-      while (status !== 'completed' && attempts < maxAttempts) {
-        attempts++;
-        await new Promise(resolve => setTimeout(resolve, 5000)); // Wait 5s between polls
-
-        const pollResponse = await fetch(result_url, {
-          headers: { 'x-gladia-key': gladiaKey },
-        });
-
-        if (!pollResponse.ok) {
-          console.error(`[Transcript] Gladia poll failed (Attempt ${attempts}): ${pollResponse.status}`);
-          continue;
-        }
-
-        resultData = await pollResponse.json();
-        status = resultData.status;
-        console.log(`[Transcript] Gladia status (Attempt ${attempts}): ${status}`);
-
-        if (status === 'error') {
-          throw new Error('Gladia transcription failed with status: error');
-        }
-      }
-
-      if (status !== 'completed') {
-        throw new Error('Gladia transcription timed out');
-      }
-
-      // Step C: Format transcription with diarization
-      if (resultData?.result?.transcription?.utterances) {
-        const utterances = resultData.result.transcription.utterances;
-        const formattedTranscript = utterances
-          .map(u => `Speaker ${u.speaker !== undefined ? u.speaker : '?'}: ${u.text}`)
-          .join('\n');
-
-        console.log(`[Transcript Success] Gladia processed ${videoId} (${formattedTranscript.length} chars)`);
-        return formattedTranscript;
-      } else if (resultData?.result?.transcription?.full_transcript) {
-        return resultData.result.transcription.full_transcript;
-      } else {
-        throw new Error('Gladia returned no transcription content');
-      }
-
-    } catch (gladiaError) {
-      console.error(`[Transcript] Gladia fallback failed: ${gladiaError.message}`);
-      throw new ApiError(502, 'No transcript is available for this video.');
-    }
-}
+  const reason = result.reason ?? 'it took too long';
+  console.warn(`[Transcript] Speech to text failed for ${videoId}: ${reason}`);
+  if (!result.expected) await reportError('speech to text: a job', new Error(reason));
+  await TranscriptJob.updateOne(
+    { _id: videoId, gladiaId: job.gladiaId },
+    { $set: { status: 'failed', failedAt: new Date() } },
+  );
+  throw noCaptions();
+});

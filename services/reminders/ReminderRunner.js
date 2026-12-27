@@ -1,11 +1,15 @@
 import connectDB from "@/lib/db";
+import { dueText } from "@/lib/due-text";
 import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
 import { sendInAppNotification } from "@/lib/notifications";
 import { sendPush } from "@/lib/push";
 import Notification from "@/models/notification.model";
 import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
-import { safeError } from "@/lib/safe-error";
+import { reportError } from "@/lib/report-error";
+
+// Later than this, only the site tells: a pile of old reminders must not arrive by email or push
+const TOO_LATE = 24 * 60 * 60 * 1000;
 
 const dueBefore = (now) => ({
   date: { $lte: now },
@@ -51,7 +55,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       });
     } catch (error) {
       // Put it back for the next run and go on with the others
-      console.error(`Reminder ${reminder._id} could not be delivered:`, safeError(error));
+      await reportError("reminders: delivery", error);
       failed.push(reminder._id);
       await Reminder.updateOne(
         { _id: reminder._id },
@@ -65,7 +69,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       await Notification.deleteMany({ reminderId: reminder._id });
       continue;
     }
-    await sendOutsideApp(reminder);
+    if (now - reminder.date <= TOO_LATE) await sendOutsideApp(reminder);
   }
 
   return { triggered };
@@ -74,17 +78,18 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
 // Push and email are extras: a failure here must not repeat the in-app notification
 async function sendOutsideApp(reminder) {
   try {
-    const user = await User.findById(reminder.userId).select("email settings pushSubscriptions");
+    const user = await User.findById(reminder.userId).select("email settings pushSubscriptions preferences.timeZone");
     if (!user) return;
-    await sendPush(user, { title: "Reminder", body: reminder.title, url: "/dashboard" });
+    const due = dueText(reminder.date, user.preferences?.timeZone);
+    await sendPush(user, { title: "Reminder", body: `${reminder.title}\n${due}`, url: "/dashboard" });
     if (user.settings.reminderEmails && mailConfigured()) {
       await sendMail({
         to: user.email,
         subject: `Reminder: ${reminder.title}`,
-        html: simpleEmail("Your reminder", [reminder.title, reminder.description].filter(Boolean)),
+        html: simpleEmail("Your reminder", [reminder.title, reminder.description, due].filter(Boolean)),
       });
     }
   } catch (error) {
-    console.error(`Reminder ${reminder._id} was not sent by push or email:`, safeError(error));
+    await reportError("reminders: email", error);
   }
 }

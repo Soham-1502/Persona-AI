@@ -2,15 +2,16 @@ import { NextResponse } from 'next/server';
 import { audioFile, requireUser, route } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
 import { WHISPER_MODEL } from '@/lib/ai-models';
+import { MAX_AUDIO_BYTES } from '@/lib/recording';
 
 /**
  * POST handler for audio transcription
- * Expects a FormData object containing an 'audio' or 'file' blob
+ * Expects a FormData object with the recording as 'file'
  */
 export const POST = route(async (req) => {
     // 1. Parse the incoming Form Data
     await requireUser(req, { name: 'whisper', limit: 40 });
-    const file = audioFile(await req.formData(), 'file');
+    const file = audioFile(await req.formData(), 'file', MAX_AUDIO_BYTES);
 
     // 2. Call Groq Whisper Large v3
     // The Groq SDK handles the conversion from Web File/Blob to the appropriate stream
@@ -33,9 +34,5 @@ export const POST = route(async (req) => {
     });
 });
 
-/**
- * Optional: Next.js Config
- * If you are deploying to Vercel and expect long recordings, 
- * you may need to increase the maximum execution time.
- */
-export const maxDuration = 300; // 60 seconds (requires Pro plan on Vercel)
+// The seconds Vercel lets one transcription take
+export const maxDuration = 300;

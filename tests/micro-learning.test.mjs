@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aiRequests, api, fetchReplies, model, newUser, setAiReply, together, User } from "./helpers/app.mjs";
+import { aiRequests, api, fetchReplies, load, model, newUser, setAiReply, together, User } from "./helpers/app.mjs";
 
 const UserAttempt = await model("UserAttempt");
 await model("VideoNote"); // the notes test needs its unique index
@@ -96,4 +96,22 @@ test("notes are private, saved once and can be changed", async () => {
   assert.equal((await list(user))[0].text, "changed");
   await change(user, "DELETE");
   assert.equal((await list(user)).length, 0);
+});
+
+test("a recording over 4 MB is refused", async () => {
+  const { token } = await newUser();
+  const send = async (bytes) => {
+    const body = new FormData();
+    body.append("file", new File([new Uint8Array(bytes)], "recording.webm", { type: "audio/webm" }));
+    const request = new Request("http://test/api/micro-learning/whisper", {
+      method: "POST",
+      headers: { cookie: `persona_session=${token}` },
+      body,
+    });
+    const { POST } = await load("app/api/micro-learning/whisper/route.js");
+    return (await POST(request)).status;
+  };
+  setAiReply("some words");
+  assert.equal(await send(4 * 1024 * 1024), 200);
+  assert.equal(await send(4 * 1024 * 1024 + 1), 413);
 });
