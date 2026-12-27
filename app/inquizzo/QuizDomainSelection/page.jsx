@@ -224,7 +224,7 @@ const QuizDomainSelectionInner = () => {
   // Premium Theme Tokens (Synced with RandomQuiz)
   const t = isLight ? {
     pageBg: '#E8E0F0',
-    primary: '#9067C6',
+    primary: '#643e99',
     primaryLight: '#8D86C9',
     accent: '#D6CA98',
     mint: '#CEF9F2',
@@ -236,15 +236,15 @@ const QuizDomainSelectionInner = () => {
     cardBorder: 'rgba(101, 90, 124, 0.2)',
     cardInnerBg: 'rgba(206, 249, 242, 0.3)',
     textPrimary: '#242038',
-    textSecondary: '#655A7C',
-    textMuted: '#655A7C',
-    textSubtle: '#8D86C9',
-    btnPrimaryBg: '#9067C6',
-    btnPrimaryHover: '#7B56B3',
+    textSecondary: '#53486a',
+    textMuted: '#53486a',
+    textSubtle: '#643e99',
+    btnPrimaryBg: '#8257b8',
+    btnPrimaryHover: '#6f47a3',
     btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',
     btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',
     btnSecondaryText: '#242038',
-    micGradientFrom: '#9067C6',
+    micGradientFrom: '#8257b8',
     micGradientTo: '#655A7C',
     micGlow: 'rgba(171, 146, 191, 0.3)',
     badgeBg: 'rgba(144, 103, 198, 0.15)',
@@ -258,7 +258,7 @@ const QuizDomainSelectionInner = () => {
     statBg: 'rgba(206, 249, 242, 0.35)',
     statLabel: '#655A7C',
     statValue: '#242038',
-    statAccent: '#9067C6',
+    statAccent: '#643e99',
     diffBg: 'rgba(175, 193, 214, 0.3)',
     diffBorder: 'rgba(101, 90, 124, 0.2)',
     diffInactive: '#655A7C',
@@ -280,9 +280,9 @@ const QuizDomainSelectionInner = () => {
     searchPlaceholder: '#655A7C',
   } : {
     pageBg: null,
-    primary: '#934cf0',
+    primary: '#bb9af7',
     primaryLight: '#934cf0',
-    accent: '#934cf0',
+    accent: '#bb9af7',
     mint: '#934cf0',
     steel: '#934cf0',
     glassBg: 'rgba(147, 76, 240, 0.05)',
@@ -295,24 +295,24 @@ const QuizDomainSelectionInner = () => {
     textSecondary: '#ffffff',
     textMuted: '#94A3B8',
     textSubtle: '#94A3B8',
-    btnPrimaryBg: '#934cf0',
+    btnPrimaryBg: '#8a45e6',
     btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
     btnSecondaryBg: 'rgba(147, 76, 240, 0.05)',
     btnSecondaryBorder: 'rgba(255, 255, 255, 0.1)',
     btnSecondaryText: '#CBD5E1',
-    micGradientFrom: '#934cf0',
+    micGradientFrom: '#8a45e6',
     micGradientTo: '#4338ca',
     micGlow: 'rgba(147, 76, 240, 0.2)',
     badgeBg: 'rgba(147, 76, 240, 0.2)',
     badgeBorder: 'rgba(147, 76, 240, 0.3)',
-    badgeText: '#934cf0',
+    badgeText: '#bb9af7',
     orb1: 'rgba(147, 76, 240, 0.4)',
     orb2: 'rgba(79, 70, 229, 0.4)',
     orb3: 'rgba(88, 28, 135, 0.2)',
     statBg: 'rgba(24, 16, 34, 0.3)',
     statLabel: '#64748B',
     statValue: '#ffffff',
-    statAccent: '#934cf0',
+    statAccent: '#bb9af7',
     diffBg: 'rgba(24, 16, 34, 0.5)',
     diffBorder: 'rgba(255, 255, 255, 0.05)',
     diffInactive: '#64748B',
@@ -1288,7 +1288,7 @@ const QuizDomainSelectionInner = () => {
                   </h2>
 
                   {error && (
-                    <div className="mt-8 mb-8 p-6 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex flex-col items-center gap-4">
+                    <div className="mt-8 mb-8 p-6 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 flex flex-col items-center gap-4">
                       <XCircle className="w-10 h-10 mb-2" />
                       <p className="font-medium text-sm">{error}</p>
                       <button onClick={() => fetchQuestion(selectedDomain, selectedCategory, selectedSubCategory, selectedTopic)} className="px-4 py-1.5 rounded-full border border-red-500/30 text-xs font-bold uppercase hover:bg-red-500/10 transition-all">Retry</button>
@@ -1319,7 +1319,7 @@ const QuizDomainSelectionInner = () => {
                         disabled={isAnswering || isLoading || !currentQuestion}
                         className="relative z-10 w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-xl hover:scale-105 active:scale-90 transition-transform duration-300 group"
                         style={isListening
-                          ? { backgroundColor: '#EF4444', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
+                          ? { backgroundColor: '#dc2626', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
                           : { background: `linear-gradient(135deg, ${t.micGradientFrom}, ${t.micGradientTo})`, boxShadow: `0 0 30px ${t.micShadow}` }
                         }
                       >
@@ -1392,7 +1392,7 @@ const QuizDomainSelectionInner = () => {
                   }}
                   className="flex-[2] py-3 md:py-4 rounded-xl font-bold text-white shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] text-sm md:text-base whitespace-nowrap"
                   style={{
-                    backgroundColor: isListening ? '#EF4444' : (!isListening && transcript.trim() && isManualStop) ? '#10B981' : t.btnPrimaryBg,
+                    backgroundColor: isListening ? '#dc2626' : (!isListening && transcript.trim() && isManualStop) ? '#047857' : t.btnPrimaryBg,
                     boxShadow: isListening ? '0 10px 25px rgba(239, 68, 68, 0.3)' : `0 10px 25px ${t.micShadow}`
                   }}
                 >
@@ -1420,12 +1420,12 @@ const QuizDomainSelectionInner = () => {
                         </div>
                         <div>
                           <p className="text-xs font-bold uppercase tracking-wider" style={{ color: t.textMuted }}>Answer</p>
-                          <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-500" : lastIsCorrect ? "text-green-500" : "text-red-500")}>
+                          <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-800 dark:text-amber-400" : lastIsCorrect ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400")}>
                             {isTimeout ? "Time's Up!" : lastIsCorrect ? "That's right" : "Not quite yet"}
                           </h4>
                         </div>
                       </div>
-                      {lastGainedScore > 0 && <Badge className="text-white px-4 py-1.5 rounded-full font-bold shadow-lg text-sm" style={{ backgroundColor: t.primary, border: 'none' }}>+{lastGainedScore} XP</Badge>}
+                      {lastGainedScore > 0 && <Badge className="text-white px-4 py-1.5 rounded-full font-bold shadow-lg text-sm" style={{ backgroundColor: t.btnPrimaryBg, border: 'none' }}>+{lastGainedScore} XP</Badge>}
                     </div>
                     {/* Real Answer (if wrong) */}
                     {!lastIsCorrect && (
@@ -1458,7 +1458,7 @@ const QuizDomainSelectionInner = () => {
                       <label className="text-[10px] md:text-xs font-bold uppercase tracking-wider mb-1.5 block" style={{ color: t.textMuted }}>Difficulty</label>
                       <div className="flex p-1 rounded-lg" style={{ background: t.diffBg, border: `1px solid ${t.diffBorder}` }}>
                         {["easy", "medium", "hard"].map((level) => (
-                          <button key={level} data-cursor="button" onClick={() => { setSelectedDifficulty(level); if (!isLoading) nextQuestion(level); }} className="flex-1 py-1.5 text-[10px] md:text-xs font-bold transition-all rounded-md capitalize" style={selectedDifficulty === level ? { backgroundColor: t.primary, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' } : { color: t.diffInactive }}>{level}</button>
+                          <button key={level} data-cursor="button" onClick={() => { setSelectedDifficulty(level); if (!isLoading) nextQuestion(level); }} className="flex-1 py-1.5 text-[10px] md:text-xs font-bold transition-all rounded-md capitalize" style={selectedDifficulty === level ? { backgroundColor: t.btnPrimaryBg, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' } : { color: t.diffInactive }}>{level}</button>
                         ))}
                       </div>
                     </div>
@@ -1615,7 +1615,7 @@ const QuizDomainSelectionInner = () => {
               </div>
               <SessionRewards className="mb-4" />
               <div className="flex flex-col gap-3 md:gap-4">
-                <button onClick={startNewSession} className="h-11 md:h-14 rounded-xl md:rounded-2xl text-white font-bold text-sm md:text-base shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all" style={{ backgroundColor: t.primary, boxShadow: `0 10px 30px ${t.micShadow}`, border: 'none' }}>START NEW SESSION</button>
+                <button onClick={startNewSession} className="h-11 md:h-14 rounded-xl md:rounded-2xl text-white font-bold text-sm md:text-base shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all" style={{ backgroundColor: t.btnPrimaryBg, boxShadow: `0 10px 30px ${t.micShadow}`, border: 'none' }}>START NEW SESSION</button>
                 <button onClick={() => { setCurrentView("topics"); setShowSessionEnd(false); setFeedback(""); }} className="h-11 md:h-14 rounded-xl md:rounded-2xl border font-bold text-sm md:text-base transition-all" style={{ background: t.btnSecondaryBg, borderColor: t.btnSecondaryBorder, color: t.btnSecondaryText }}>BACK TO DASHBOARD</button>
               </div>
             </div>

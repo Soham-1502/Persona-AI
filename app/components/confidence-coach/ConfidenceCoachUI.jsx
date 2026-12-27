@@ -926,10 +926,10 @@ export function ConfidenceCoachUI() {
                                     {/* Score Hero */}
                                     <div className="bg-primary/5 p-8 rounded-3xl border border-primary/20 shadow-xl relative overflow-hidden">
                                         <div className="relative z-10 flex flex-col items-center text-center">
-                                            <span className="text-[10px] font-black uppercase tracking-[0.4em] mb-4 text-primary/70">Holistic Confidence Score</span>
+                                            <span className="text-[10px] font-black uppercase tracking-[0.4em] mb-4 text-primary">Holistic Confidence Score</span>
                                             <div className="flex items-baseline gap-2 mb-4">
                                                 <span className="text-8xl font-black leading-none text-primary">{finalScore}</span>
-                                                <span className="text-2xl font-bold opacity-30 text-primary">/10</span>
+                                                <span className="text-2xl font-bold text-primary">/10</span>
                                             </div>
                                             <div className="flex items-center gap-4 text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                                                 <span>Scenario: <span className="text-primary">{scenarioCategory}</span></span>
@@ -952,33 +952,33 @@ export function ConfidenceCoachUI() {
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {finalDataPayload?.metrics?.eyeContact ?? 0}%
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Looking at camera</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Looking at camera</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Expression</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {finalDataPayload?.metrics?.emotion || 'Neutral'}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Dominant emotion</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Dominant emotion</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Posture</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {Math.round(mlStats.currentPostureRatio * 100) > 60 ? 'Strong' : (Math.round(mlStats.currentPostureRatio * 100) > 30 ? 'Moderate' : 'Weak')}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">{Math.round(mlStats.currentPostureRatio * 100)}% avg</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">{Math.round(mlStats.currentPostureRatio * 100)}% avg</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Speaking Pace</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {paceOf(finalDataPayload?.meta?.wpm).label}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">{Math.round(finalDataPayload?.meta?.wpm || 0)} WPM</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">{Math.round(finalDataPayload?.meta?.wpm || 0)} WPM</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Fillers</span>
                                             <span className="text-xl font-black text-primary mb-0.5">{finalDataPayload?.meta?.fillers || 0}</span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Um, uh, like...</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Um, uh, like...</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Clarity</span>
@@ -991,7 +991,7 @@ export function ConfidenceCoachUI() {
                                                     return Math.max(0, Math.round(pitchBase - fillerPenalty)) + '%';
                                                 })()}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Linguistic clarity</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Linguistic clarity</span>
                                         </div>
                                     </div>
 
@@ -1004,19 +1004,19 @@ export function ConfidenceCoachUI() {
                                         <div className="grid grid-cols-2 gap-x-8 gap-y-3">
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Pitch Stability</span>
-                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-500 font-black' : 'text-red-500 font-black'}>{audioStats?.pitchStability || 0}%</span>
+                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-800 dark:text-green-400 font-black' : 'text-red-700 dark:text-red-400 font-black'}>{audioStats?.pitchStability || 0}%</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Fillers / 100 words</span>
-                                                <span className="text-green-500 font-black">{((finalDataPayload?.meta?.fillers || 0) / (Math.max(1, (finalDataPayload?.meta?.wordCount || 1)) / 100)).toFixed(1)}</span>
+                                                <span className="text-green-800 dark:text-green-400 font-black">{((finalDataPayload?.meta?.fillers || 0) / (Math.max(1, (finalDataPayload?.meta?.wordCount || 1)) / 100)).toFixed(1)}</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Energy Trend</span>
-                                                <span className="text-green-500 font-black">{audioStats?.energyTrend || 'Stable'}</span>
+                                                <span className="text-green-800 dark:text-green-400 font-black">{audioStats?.energyTrend || 'Stable'}</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Pitch Stability</span>
-                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-500 font-black' : 'text-orange-400 font-black'}>{audioStats?.pitchStability > 70 ? 'Stable' : 'Variable'}</span>
+                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-800 dark:text-green-400 font-black' : 'text-orange-800 dark:text-orange-300 font-black'}>{audioStats?.pitchStability > 70 ? 'Stable' : 'Variable'}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1042,7 +1042,7 @@ export function ConfidenceCoachUI() {
                                             ) : aiFeedback.length > 0 ? (
                                                 aiFeedback.map((item, idx) => (
                                                     <div key={idx} className="bg-primary/5 border border-primary/20 p-4 rounded-xl flex gap-4 items-start shadow-sm hover:shadow-md transition-shadow group">
-                                                        <div className="bg-primary/10 p-2 rounded-lg text-primary group-hover:bg-primary group-hover:text-white transition-colors">
+                                                        <div className="bg-primary/10 p-2 rounded-lg text-primary group-hover:bg-primary-strong group-hover:text-white transition-colors">
                                                             {(() => {
                                                                 const iconType = (item.iconType || 'zap').toLowerCase();
                                                                 if (iconType.includes('camera') || iconType.includes('video')) return <Video size={18} />;
@@ -1061,7 +1061,7 @@ export function ConfidenceCoachUI() {
                                                 ))
                                             ) : aiFeedbackError ? (
                                                 <div className="p-6 border-2 border-dashed border-red-500/30 rounded-2xl flex flex-col items-center text-center bg-red-500/5">
-                                                    <p className="text-sm font-bold text-red-500 uppercase tracking-widest mb-3">AI Connection Failed</p>
+                                                    <p className="text-sm font-bold text-red-700 dark:text-red-400 uppercase tracking-widest mb-3">AI Connection Failed</p>
                                                     <button onClick={() => fetchAiFeedback(finalDataPayload?.metrics, finalDataPayload?.userAnswer, finalDataPayload?.question)} className="px-5 py-2 bg-red-500 text-white rounded-xl font-bold text-xs hover:scale-105 transition-transform">
                                                         Try Again
                                                     </button>
@@ -1070,7 +1070,7 @@ export function ConfidenceCoachUI() {
                                                 <div className="p-6 border-2 border-dashed border-primary/30 rounded-2xl flex flex-col items-center text-center bg-primary/5">
                                                     <Loader2 size={28} className="text-primary animate-spin mb-3" />
                                                     <p className="text-xs font-black text-primary uppercase tracking-widest">Generating coaching tips...</p>
-                                                    <button onClick={() => fetchAiFeedback(finalDataPayload?.metrics, finalDataPayload?.userAnswer, finalDataPayload?.question)} className="mt-3 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary hover:text-white transition-all">
+                                                    <button onClick={() => fetchAiFeedback(finalDataPayload?.metrics, finalDataPayload?.userAnswer, finalDataPayload?.question)} className="mt-3 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary-strong hover:text-white transition-all">
                                                         Taking too long? Retry
                                                     </button>
                                                 </div>
@@ -1133,7 +1133,7 @@ export function ConfidenceCoachUI() {
                                             setAiFeedback([]);
                                             setIdealAnswer(null);
                                         }}
-                                        className="w-full py-5 bg-primary text-primary-foreground rounded-2xl font-black hover:brightness-110 active:scale-[0.98] transition-all flex justify-center items-center gap-3 shadow-xl shadow-primary/20"
+                                        className="w-full py-5 bg-primary-strong text-primary-foreground rounded-2xl font-black hover:brightness-110 active:scale-[0.98] transition-all flex justify-center items-center gap-3 shadow-xl shadow-primary/20"
                                     >
                                         PRACTICE AGAIN
                                     </button>
@@ -1163,7 +1163,7 @@ export function ConfidenceCoachUI() {
                                 </div>
                                 {idealAnswer?.annotation && (
                                     <div className="mt-3 px-4 py-3 bg-amber-500/10 border border-amber-500/20 rounded-xl">
-                                        <p className="text-xs font-bold text-amber-600 uppercase tracking-wide mb-1">AI Coach Note</p>
+                                        <p className="text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-wide mb-1">AI Coach Note</p>
                                         <p className="text-xs text-muted-foreground leading-relaxed">{idealAnswer.annotation}</p>
                                     </div>
                                 )}
@@ -1196,7 +1196,7 @@ export function ConfidenceCoachUI() {
                                             <p className="text-xs font-black text-primary uppercase tracking-widest animate-pulse">Crafting ideal response...</p>
                                             <button
                                                 onClick={() => fetchIdealAnswer(finalDataPayload?.question || question, finalDataPayload?.userAnswer)}
-                                                className="mt-2 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary hover:text-white transition-all"
+                                                className="mt-2 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary-strong hover:text-white transition-all"
                                             >
                                                 Taking too long? Retry
                                             </button>
@@ -1227,7 +1227,7 @@ export function ConfidenceCoachUI() {
                                     <button
                                         onClick={turnOnCamera}
                                         disabled={isAskingCamera}
-                                        className="px-5 py-3 bg-primary text-primary-foreground rounded-xl font-bold text-sm flex items-center gap-2 disabled:opacity-60"
+                                        className="px-5 py-3 bg-primary-strong text-primary-foreground rounded-xl font-bold text-sm flex items-center gap-2 disabled:opacity-60"
                                     >
                                         {isAskingCamera ? <Loader2 size={18} className="animate-spin" /> : <Video size={18} />}
                                         {isAskingCamera ? "Waiting for permission..." : "Turn on camera"}
@@ -1342,7 +1342,7 @@ export function ConfidenceCoachUI() {
                             <button
                                 onClick={startSession}
                                 disabled={!isCameraEnabled || isGeneratingQuestion || !question}
-                                className="w-full py-5 bg-primary text-primary-foreground rounded-2xl font-black text-lg shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex justify-center items-center gap-3 group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                                className="w-full py-5 bg-primary-strong text-primary-foreground rounded-2xl font-black text-lg shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex justify-center items-center gap-3 group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
                             >
                                 {isGeneratingQuestion ? (
                                     <Loader2 size={24} className="animate-spin" />
@@ -1414,7 +1414,7 @@ export function ConfidenceCoachUI() {
 
                             <button
                                 onClick={endSession}
-                                className="w-full py-5 bg-destructive/10 text-destructive border-2 border-destructive/20 rounded-2xl font-black text-lg shadow-lg hover:bg-destructive hover:text-white transition-all flex justify-center items-center gap-3 mt-6"
+                                className="w-full py-5 bg-destructive/10 text-red-700 dark:text-red-400 border-2 border-destructive/20 rounded-2xl font-black text-lg shadow-lg hover:bg-red-700 hover:text-white dark:hover:text-white transition-all flex justify-center items-center gap-3 mt-6"
                             >
                                 <Square fill="currentColor" size={24} />
                                 END SPEECH

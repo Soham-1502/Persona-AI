@@ -130,14 +130,16 @@ export default function ReminderSection() {
     const t = isLight ? {
         cardBg: 'var(--card)',
         cardBorder: 'var(--border)',
-        primary: '#9067C6',
-        textMuted: '#655A7C',
+        primary: '#643e99',
+        button: '#8257b8',
+        textMuted: '#53486a',
         separator: 'var(--border)',
     } : {
         cardBg: 'var(--card)',
         cardBorder: 'var(--border)',
-        primary: '#934cf0',
-        textMuted: '#94A3B8',
+        primary: '#bb9af7',
+        button: '#8a45e6',
+        textMuted: '#A9B6C9',
         separator: 'var(--border)',
     };
 
@@ -176,7 +178,7 @@ export default function ReminderSection() {
                         <button
                             aria-label="Add Reminder"
                             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-full text-white transition-opacity hover:opacity-90"
-                            style={{ backgroundColor: t.primary }}
+                            style={{ backgroundColor: t.button }}
                         >
                             <Plus className="size-3" />
                             <span className="hidden lg:inline xl:hidden">Add</span>

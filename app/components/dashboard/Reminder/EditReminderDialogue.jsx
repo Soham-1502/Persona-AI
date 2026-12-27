@@ -227,7 +227,7 @@ export function EditReminderDialog({ children, reminder, onReminderUpdated }) {
             </DialogClose>
             <Button
               type="submit"
-              className="bg-primary text-primary-foreground"
+              className="bg-primary-strong text-primary-foreground"
               disabled={loading}
             >
               {loading ? "Saving..." : "Apply Changes"}

@@ -177,7 +177,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                             <div className="text-xs font-medium text-muted-foreground dark:text-persona-cream/60 uppercase tracking-wider flex justify-between items-center">
                                 <span>Profile Picture URL</span>
                                 {profileForm.picture?.startsWith('data:image') && (
-                                    <span className="text-green-500 font-semibold normal-case">Local ready</span>
+                                    <span className="text-green-800 dark:text-green-400 font-semibold normal-case">Local ready</span>
                                 )}
                             </div>
                             <input
@@ -192,7 +192,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                                 <button
                                     type="button"
                                     onClick={() => setProfileForm(f => ({ ...f, picture: "" }))}
-                                    className="mt-1.5 text-xs text-red-500 hover:text-red-700 transition-colors cursor-pointer font-medium"
+                                    className="mt-1.5 text-xs text-red-600 dark:text-red-400 hover:text-red-700 transition-colors cursor-pointer font-medium"
                                 >
                                     Remove photo
                                 </button>
@@ -255,7 +255,7 @@ export default function ProfileModal({ isOpen, onClose, onProfileUpdate }) {
                     <button
                         onClick={handleSaveProfile}
                         disabled={isSavingProfile}
-                        className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                        className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary-strong hover:bg-primary-strong/90 text-white font-medium transition-all shadow-md active:scale-95 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         <Save className="w-4 h-4" />
                         {isSavingProfile ? "Saving..." : "Save Changes"}

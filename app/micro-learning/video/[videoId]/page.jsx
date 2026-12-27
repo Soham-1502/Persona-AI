@@ -89,7 +89,8 @@ export default function VideoPlayerPage() {
   const isLight = resolvedTheme === 'light';
 
   const theme = {
-    accent: isLight ? '#9067C6' : '#934CF0',
+    accent: isLight ? '#643e99' : '#bb9af7',
+    button: isLight ? '#8257b8' : '#8a45e6',
     bg: isLight ? '#ffffff' : '#0a080d',
     border: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
     sidebar: isLight ? 'rgba(144, 103, 198, 0.04)' : 'rgba(147, 76, 240, 0.05)',
@@ -455,7 +456,7 @@ export default function VideoPlayerPage() {
                 width: '80px',
                 height: '80px',
                 borderRadius: '50%',
-                background: theme.accent,
+                background: theme.button,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -582,7 +583,7 @@ export default function VideoPlayerPage() {
               cursor: isAssessmentEnabled ? 'pointer' : 'not-allowed',
               transition: 'all 0.3s ease',
               background: isAssessmentEnabled
-                ? `linear-gradient(135deg, ${theme.accent} 0%, #4338CA 100%)`
+                ? `linear-gradient(135deg, ${theme.button} 0%, #4338CA 100%)`
                 : isLight ? 'rgba(144, 103, 198, 0.08)' : 'rgba(255, 255, 255, 0.03)',
               color: isAssessmentEnabled ? '#fff' : theme.textMuted,
               border: isAssessmentEnabled

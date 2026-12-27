@@ -60,15 +60,15 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
   const t = isLight ? {
     cardBg: 'var(--card)',
     cardBorder: 'var(--border)',
-    primary: '#9067C6',
+    primary: '#643e99',
     textPrimary: '#242038',
-    textMuted: '#655A7C',
+    textMuted: '#53486a',
   } : {
     cardBg: 'var(--card)',
     cardBorder: 'var(--border)',
-    primary: '#934cf0',
+    primary: '#bb9af7',
     textPrimary: '#ffffff',
-    textMuted: '#94A3B8',
+    textMuted: '#A9B6C9',
   };
 
   // Merge live progress and active session virtual rows into the correct modules

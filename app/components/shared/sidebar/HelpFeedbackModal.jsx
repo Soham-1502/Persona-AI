@@ -196,8 +196,8 @@ export default function HelpFeedbackModal({ isOpen, onClose }) {
                         className={cn(
                             "font-medium shadow-md transition-all",
                             isLight
-                                ? "bg-primary hover:bg-primary/90 text-white"
-                                : "bg-primary hover:bg-primary/90 text-white"
+                                ? "bg-primary-strong hover:bg-primary-strong/90 text-white"
+                                : "bg-primary-strong hover:bg-primary-strong/90 text-white"
                         )}
                     >
                         {isSubmitting ? (

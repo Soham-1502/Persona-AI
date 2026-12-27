@@ -72,7 +72,7 @@ export default function PricingSection() {
         </div>
 
         <div className="mx-auto mt-8 flex max-w-3xl flex-col items-center gap-5 text-center">
-          <Link href="/signup" className="rounded-full bg-primary px-9 py-3.5 font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:scale-105">
+          <Link href="/signup" className="rounded-full bg-primary-strong px-9 py-3.5 font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition-transform hover:scale-105">
             Start free
           </Link>
           {status === "done" ? (

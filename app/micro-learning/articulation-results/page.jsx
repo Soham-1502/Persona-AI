@@ -43,7 +43,8 @@ function ArticulationResultsContent() {
   // Theme constants
   const t = {
     bg: 'transparent',
-    accent: isLight ? '#9067C6' : '#934CF0',
+    accent: isLight ? '#643e99' : '#bb9af7',
+    button: isLight ? '#8257b8' : '#8a45e6',
     accentGlow: isLight ? 'rgba(144, 103, 198, 0.2)' : 'rgba(147, 76, 240, 0.3)',
     glass: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(147, 76, 240, 0.05)',
     glassBorder: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(147, 76, 240, 0.1)',
@@ -117,7 +118,7 @@ function ArticulationResultsContent() {
             style={{
               marginTop: '24px',
               padding: '16px 32px',
-              background: `linear-gradient(135deg, ${t.accent}, #4338CA)`,
+              background: `linear-gradient(135deg, ${t.button}, #4338CA)`,
               color: '#fff',
               border: 'none',
               borderRadius: '16px',
@@ -481,7 +482,7 @@ function ArticulationResultsContent() {
                   style={{
                     padding: '24px',
                     borderRadius: '16px',
-                    background: `linear-gradient(135deg, ${t.accent}, #4338CA)`,
+                    background: `linear-gradient(135deg, ${t.button}, #4338CA)`,
                     color: '#fff',
                     fontWeight: '900',
                     border: 'none',

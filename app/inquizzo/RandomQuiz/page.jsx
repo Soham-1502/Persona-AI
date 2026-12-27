@@ -850,7 +850,7 @@ const QuizInner = () => {
   const t = isLight ? {
     // ── Light Theme (richly tinted, not plain white) ──
     pageBg: '#E8E0F0',                              // lavender-tinted page bg from #AB92BF
-    primary: '#9067C6',
+    primary: '#643e99',
     primaryLight: '#8D86C9',
     accent: '#D6CA98',
     mint: '#CEF9F2',
@@ -865,17 +865,17 @@ const QuizInner = () => {
     cardInnerBg: 'rgba(206, 249, 242, 0.3)',         // #CEF9F2 inner
     // Text
     textPrimary: '#242038',
-    textSecondary: '#655A7C',
-    textMuted: '#655A7C',                            // cyber grape, not too light
-    textSubtle: '#8D86C9',
+    textSecondary: '#53486a',
+    textMuted: '#53486a',                            // cyber grape, not too light
+    textSubtle: '#643e99',
     // Buttons
-    btnPrimaryBg: '#9067C6',
-    btnPrimaryHover: '#7B56B3',
+    btnPrimaryBg: '#8257b8',
+    btnPrimaryHover: '#6f47a3',
     btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',     // #AB92BF visible tint
     btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',   // #655A7C border
     btnSecondaryText: '#242038',
     // Mic
-    micGradientFrom: '#9067C6',
+    micGradientFrom: '#8257b8',
     micGradientTo: '#655A7C',
     micShadow: 'rgba(144, 103, 198, 0.35)',
     micGlow: 'rgba(171, 146, 191, 0.3)',
@@ -891,7 +891,7 @@ const QuizInner = () => {
     statBg: 'rgba(206, 249, 242, 0.35)',             // #CEF9F2 noticeable
     statLabel: '#655A7C',
     statValue: '#242038',
-    statAccent: '#9067C6',
+    statAccent: '#643e99',
     // Difficulty — visible palette bg
     diffBg: 'rgba(175, 193, 214, 0.3)',              // #AFC1D6 bg
     diffBorder: 'rgba(101, 90, 124, 0.2)',           // #655A7C border
@@ -914,9 +914,9 @@ const QuizInner = () => {
   } : {
     // ── Dark Theme (original) ──
     pageBg: null,
-    primary: '#934cf0',
+    primary: '#bb9af7',
     primaryLight: '#934cf0',
-    accent: '#934cf0',
+    accent: '#bb9af7',
     mint: '#934cf0',
     steel: '#934cf0',
     glassBg: 'rgba(147, 76, 240, 0.05)',
@@ -929,25 +929,25 @@ const QuizInner = () => {
     textSecondary: '#ffffff',
     textMuted: '#94A3B8',
     textSubtle: '#94A3B8',
-    btnPrimaryBg: '#934cf0',
+    btnPrimaryBg: '#8a45e6',
     btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
     btnSecondaryBg: 'rgba(147, 76, 240, 0.05)',
     btnSecondaryBorder: 'rgba(255, 255, 255, 0.1)',
     btnSecondaryText: '#CBD5E1',
-    micGradientFrom: '#934cf0',
+    micGradientFrom: '#8a45e6',
     micGradientTo: '#4338ca',
     micShadow: 'rgba(147, 76, 240, 0.4)',
     micGlow: 'rgba(147, 76, 240, 0.2)',
     badgeBg: 'rgba(147, 76, 240, 0.2)',
     badgeBorder: 'rgba(147, 76, 240, 0.3)',
-    badgeText: '#934cf0',
+    badgeText: '#bb9af7',
     orb1: 'rgba(147, 76, 240, 0.4)',
     orb2: 'rgba(79, 70, 229, 0.4)',
     orb3: 'rgba(88, 28, 135, 0.2)',
     statBg: 'rgba(24, 16, 34, 0.3)',
     statLabel: '#64748B',
     statValue: '#ffffff',
-    statAccent: '#934cf0',
+    statAccent: '#bb9af7',
     diffBg: 'rgba(24, 16, 34, 0.5)',
     diffBorder: 'rgba(255, 255, 255, 0.05)',
     diffInactive: '#64748B',
@@ -1056,7 +1056,7 @@ const QuizInner = () => {
 
               {/* Error */}
               {error && (
-                <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 flex flex-col items-center gap-3 w-full">
+                <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 flex flex-col items-center gap-3 w-full">
                   <XCircle className="w-10 h-10" />
                   <p className="font-medium text-sm">{error}</p>
                   <button onClick={() => getAIQuestion()} className="px-4 py-1.5 rounded-full border border-red-500/30 text-xs font-bold uppercase hover:bg-red-500/10">Retry</button>
@@ -1108,7 +1108,7 @@ const QuizInner = () => {
                     disabled={isAnswering || isLoading || !currentQuestion}
                     className="relative z-10 w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-xl hover:scale-105 active:scale-90 transition-transform duration-300 group"
                     style={isListening
-                      ? { backgroundColor: '#EF4444', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
+                      ? { backgroundColor: '#dc2626', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
                       : { background: `linear-gradient(135deg, ${t.micGradientFrom}, ${t.micGradientTo})`, boxShadow: `0 0 30px ${t.micShadow}` }
                     }
                   >
@@ -1191,7 +1191,7 @@ const QuizInner = () => {
                 }}
                 className="flex-[2] py-3 md:py-4 rounded-xl font-bold text-white shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] text-sm md:text-base whitespace-nowrap"
                 style={{
-                  backgroundColor: isListening ? '#EF4444' : (!isListening && transcript.trim() && isManualStop) ? '#10B981' : t.btnPrimaryBg,
+                  backgroundColor: isListening ? '#dc2626' : (!isListening && transcript.trim() && isManualStop) ? '#047857' : t.btnPrimaryBg,
                   boxShadow: isListening ? '0 10px 25px rgba(239, 68, 68, 0.3)' : `0 10px 25px ${t.micShadow}`
                 }}
               >
@@ -1227,13 +1227,13 @@ const QuizInner = () => {
                       </div>
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider" style={{ color: t.textMuted }}>Answer</p>
-                        <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-500" : isCorrectResult ? "text-green-500" : "text-red-500")}>
+                        <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-800 dark:text-amber-400" : isCorrectResult ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400")}>
                           {isTimeout ? "Time's Up!" : isCorrectResult ? "That's right" : "Not quite yet"}
                         </h4>
                       </div>
                     </div>
                     {lastGainedScore > 0 && (
-                      <Badge className="text-white px-3 md:px-4 py-1 md:py-1.5 rounded-full font-bold shadow-lg text-xs md:text-sm" style={{ backgroundColor: t.primary }}>+{lastGainedScore} XP</Badge>
+                      <Badge className="text-white px-3 md:px-4 py-1 md:py-1.5 rounded-full font-bold shadow-lg text-xs md:text-sm" style={{ backgroundColor: t.btnPrimaryBg }}>+{lastGainedScore} XP</Badge>
                     )}
                   </div>
 
@@ -1280,7 +1280,7 @@ const QuizInner = () => {
                           onClick={() => { setSelectedDifficulty(level); if (!isLoading) resetQuiz(level); }}
                           className="flex-1 py-1.5 text-[10px] md:text-xs font-bold transition-all rounded-md capitalize"
                           style={selectedDifficulty === level
-                            ? { backgroundColor: t.primary, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }
+                            ? { backgroundColor: t.btnPrimaryBg, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }
                             : { color: t.diffInactive }
                           }
                         >
@@ -1387,7 +1387,7 @@ const QuizInner = () => {
                   data-cursor="button"
                   onClick={startNewSession}
                   className="h-11 md:h-14 rounded-xl md:rounded-2xl text-white font-bold text-sm md:text-base shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all"
-                  style={{ backgroundColor: t.primary, boxShadow: `0 10px 25px ${t.micShadow}` }}
+                  style={{ backgroundColor: t.btnPrimaryBg, boxShadow: `0 10px 25px ${t.micShadow}` }}
                 >
                   START NEW SESSION
                 </button>

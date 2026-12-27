@@ -118,7 +118,7 @@ export default function Onboarding() {
               type="button"
               disabled={saving || (!revealing && !answers[current.key])}
               onClick={() => (revealing ? save(MODULES[path[0]].route) : setStep(step + 1))}
-              className="rounded-full bg-primary py-3.5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="rounded-full bg-primary-strong py-3.5 font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
             >
               {revealing ? "Start my first session" : "Continue"}
             </button>

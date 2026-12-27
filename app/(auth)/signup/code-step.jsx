@@ -103,7 +103,7 @@ export default function CodeStep({ pending, onCreated, onDone }) {
             <button
                 type="submit"
                 disabled={isLoading || code.length !== 6 || (usernameTaken && !username)}
-                className="w-full bg-primary hover:bg-primary/90 transition-colors duration-200 py-3.5 px-6 font-semibold text-primary-foreground text-sm rounded-full shadow-persona-purple hover:shadow-persona-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full bg-primary-strong hover:bg-primary-strong/90 transition-colors duration-200 py-3.5 px-6 font-semibold text-primary-foreground text-sm rounded-full shadow-persona-purple hover:shadow-persona-hover disabled:opacity-50 disabled:cursor-not-allowed"
             >
                 {isLoading ? 'Please wait...' : 'Create account'}
             </button>

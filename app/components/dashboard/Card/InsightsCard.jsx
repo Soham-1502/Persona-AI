@@ -14,9 +14,10 @@ const lightTokens = {
     sectionBorder: 'var(--border)',
     chipBg: 'color-mix(in srgb, var(--primary) 12%, transparent)',
     chipBorder: 'color-mix(in srgb, var(--primary) 25%, transparent)',
-    primary: '#9067C6',
+    primary: '#643e99',
+    button: '#8257b8',
     textPrimary: '#242038',
-    textMuted: '#655A7C',
+    textMuted: '#53486a',
     separator: 'var(--border)',
 };
 
@@ -27,9 +28,10 @@ const darkTokens = {
     sectionBorder: 'var(--border)',
     chipBg: 'color-mix(in srgb, var(--primary) 15%, transparent)',
     chipBorder: 'color-mix(in srgb, var(--primary) 30%, transparent)',
-    primary: '#934cf0',
+    primary: '#bb9af7',
+    button: '#8a45e6',
     textPrimary: '#ffffff',
-    textMuted: '#94A3B8',
+    textMuted: '#A9B6C9',
     separator: 'var(--border)',
 };
 
@@ -85,7 +87,7 @@ export default function InsightsCard({ insights, streak, isLoading }) {
                     <span className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: t.textMuted }}>
                         PersonaAI Insights
                     </span>
-                    <p className="text-[11px] mt-0.5" style={{ color: t.textMuted + 'aa' }}>
+                    <p className="text-[11px] mt-0.5" style={{ color: t.textMuted }}>
                         Based on your recent sessions
                     </p>
                 </div>
@@ -152,7 +154,7 @@ export default function InsightsCard({ insights, streak, isLoading }) {
                                 if (insights?.suggestionRoute) window.location.href = insights.suggestionRoute;
                             }}
                             className="shrink-0 px-4 py-1.5 text-xs font-bold rounded-full text-white transition-opacity hover:opacity-90"
-                            style={{ backgroundColor: t.primary }}
+                            style={{ backgroundColor: t.button }}
                         >
                             Start →
                         </button>

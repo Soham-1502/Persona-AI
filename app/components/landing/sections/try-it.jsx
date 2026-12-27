@@ -76,7 +76,7 @@ export default function TryIt() {
                 role="tab"
                 aria-selected={i === tab}
                 onClick={() => setTab(i)}
-                className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${i === tab ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary"}`}
+                className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${i === tab ? "border-primary bg-primary-strong text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary"}`}
               >
                 {item.name}
               </button>
@@ -115,7 +115,7 @@ export default function TryIt() {
                     <p className="font-bold text-foreground">{right ? "Nice, that's right!" : "Not quite. Here's why."}</p>
                     <p className="mt-1 text-sm text-muted-foreground">{sample.why}</p>
                     <div className="mt-4 flex flex-wrap items-center gap-4">
-                      <Link href="/signup" className="rounded-full bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90">
+                      <Link href="/signup" className="rounded-full bg-primary-strong px-6 py-2.5 text-sm font-semibold text-primary-foreground hover:opacity-90">
                         Get my daily plan
                       </Link>
                       <button type="button" onClick={() => setPicks({ ...picks, [sample.id]: undefined })} className="text-sm font-medium text-muted-foreground hover:text-foreground">

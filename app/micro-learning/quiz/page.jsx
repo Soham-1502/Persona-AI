@@ -53,7 +53,8 @@ function QuizContent() {
   // Theme constants
   const t = {
     bg: 'transparent',
-    accent: isLight ? '#9067C6' : '#934CF0',
+    accent: isLight ? '#643e99' : '#bb9af7',
+    button: isLight ? '#8257b8' : '#8a45e6',
     accentEnd: isLight ? '#4338CA' : '#4338CA',
     glass: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(147, 76, 240, 0.05)',
     border: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
@@ -308,7 +309,7 @@ function QuizContent() {
             onClick={() => router.back()}
             style={{
               padding: '14px 28px', borderRadius: '16px',
-              background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+              background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
               color: '#fff', border: 'none', fontWeight: '800', cursor: 'pointer',
               boxShadow: isLight ? '0 10px 25px rgba(144, 103, 198, 0.2)' : '0 10px 25px rgba(67, 56, 202, 0.3)',
             }}
@@ -515,7 +516,7 @@ function QuizContent() {
               width: '100%',
               padding: '20px',
               borderRadius: '16px',
-              background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+              background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
               color: '#fff',
               border: 'none',
               fontWeight: '900',
@@ -601,7 +602,7 @@ function QuizContent() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '12px' }}>
             <p style={{
               fontSize: '10px', fontWeight: '900', letterSpacing: '0.1em',
-              color: isLight ? '#9067C6' : '#a5b4fc', textTransform: 'uppercase', margin: 0,
+              color: isLight ? '#643e99' : '#a5b4fc', textTransform: 'uppercase', margin: 0,
             }}>Assessment Neural Path</p>
             <span style={{ fontSize: '12px', fontWeight: '700', color: t.accent }}>
               {Math.round(progress)}%
@@ -776,7 +777,7 @@ function QuizContent() {
                   <div style={{
                     width: '40px',
                     height: '40px',
-                    background: isSelected ? t.accent : (isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass),
+                    background: isSelected ? t.button : (isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass),
                     border: `1px solid ${t.border}`,
                     borderRadius: '16px',
                     display: 'flex',
@@ -838,7 +839,7 @@ function QuizContent() {
                 disabled={isSaving}
                 style={{
                   padding: '16px 40px',
-                  background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+                  background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
                   borderRadius: '16px',
                   color: '#fff',
                   fontWeight: '900',
@@ -866,7 +867,7 @@ function QuizContent() {
                 onClick={handleNext}
                 style={{
                   padding: '16px 40px',
-                  background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+                  background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
                   borderRadius: '16px',
                   color: '#fff',
                   fontWeight: '900',
@@ -961,7 +962,7 @@ function QuizContent() {
           border-color: ${t.accent} !important;
         }
         .option-btn:hover div:first-child {
-          background: ${t.accent} !important;
+          background: ${t.button} !important;
           color: #fff !important;
         }
         .segment-item:hover {

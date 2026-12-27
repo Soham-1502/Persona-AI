@@ -67,7 +67,7 @@ function CategoryPlaylists() {
   const isLight = resolvedTheme === "light";
 
   const t = {
-    primary: isLight ? "#9067C6" : "#934CF0",
+    primary: isLight ? '#643e99' : '#bb9af7',
     textPrimary: isLight ? "#242038" : "#ffffff",
     textMuted: isLight ? "#655A7C" : "#94A3B8",
     cardBorder: isLight ? "rgba(144, 103, 198, 0.15)" : "rgba(255, 255, 255, 0.1)",

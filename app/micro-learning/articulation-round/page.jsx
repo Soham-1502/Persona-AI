@@ -289,7 +289,7 @@ export default function ArticulationRound() {
             marginBottom: '10px',
             lineHeight: 1.1,
           }}>
-            Neural <span style={{ color: isLight ? '#9067C6' : '#934CF0' }}>Articulation</span>
+            Neural <span style={{ color: isLight ? '#643e99' : '#bb9af7' }}>Articulation</span>
           </h1>
           <p style={{
             color: isLight ? '#64748b' : '#94A3B8',
@@ -401,7 +401,7 @@ export default function ArticulationRound() {
               style={{
                 background: isRecording
                   ? '#f43f5e'
-                  : `linear-gradient(135deg, ${isLight ? '#9067C6' : '#934CF0'}, ${isLight ? '#4338CA' : '#4338CA'})`,
+                  : `linear-gradient(135deg, ${isLight ? '#8257b8' : '#8a45e6'}, ${isLight ? '#4338CA' : '#4338CA'})`,
                 color: '#fff',
                 border: 'none',
                 padding: '14px 32px',
@@ -473,7 +473,7 @@ export default function ArticulationRound() {
               color: isLight ? '#64748b' : '#52525b',
               fontWeight: '500',
             }}>
-              <span style={{ color: charCount >= 20 ? (isLight ? '#9067C6' : '#934CF0') : (isLight ? '#64748b' : '#52525b') }}>{charCount}</span>
+              <span style={{ color: charCount >= 20 ? (isLight ? '#643e99' : '#bb9af7') : (isLight ? '#475569' : '#a1a1aa') }}>{charCount}</span>
               <span>/ 20 min characters</span>
             </div>
           </div>
@@ -487,8 +487,8 @@ export default function ArticulationRound() {
               padding: '24px',
               borderRadius: '16px',
               background: isSubmitEnabled
-                ? (error ? '#f43f5e' : `linear-gradient(135deg, ${isLight ? '#9067C6' : '#934CF0'}, ${isLight ? '#4338CA' : '#4338CA'})`)
-                : `linear-gradient(135deg, ${isLight ? '#9067C6' : '#934CF0'}, ${isLight ? '#4338CA' : '#4338CA'})`,
+                ? (error ? '#f43f5e' : `linear-gradient(135deg, ${isLight ? '#8257b8' : '#8a45e6'}, ${isLight ? '#4338CA' : '#4338CA'})`)
+                : `linear-gradient(135deg, ${isLight ? '#8257b8' : '#8a45e6'}, ${isLight ? '#4338CA' : '#4338CA'})`,
               color: '#fff',
               fontWeight: '800',
               border: 'none',

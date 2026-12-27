@@ -48,7 +48,7 @@ export default function TodayCard({ progress, failed, onRetry }) {
               <Clock className="size-3.5" /> About {next.minutes} minutes
             </p>
           </div>
-          <Link href={next.route} className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary px-7 py-3.5 font-semibold text-primary-foreground transition-transform hover:scale-105">
+          <Link href={next.route} className="flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary-strong px-7 py-3.5 font-semibold text-primary-foreground transition-transform hover:scale-105">
             Start <ArrowRight className="size-4" />
           </Link>
         </div>

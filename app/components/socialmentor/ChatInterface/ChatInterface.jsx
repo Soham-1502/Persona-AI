@@ -667,9 +667,9 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                                 )}
                                 {msg.text && (
                                     <span className={cn(
-                                        "text-[10px] opacity-40 ml-auto",
+                                        "text-[10px] ml-auto",
                                         msg.role === "user" && "mt-1"
-                                    )} style={{ color: t.textPrimary }}>
+                                    )} style={{ color: t.textMuted }}>
                                         {msg.timestamp.toLocaleTimeString([], {
                                             hour: "2-digit",
                                             minute: "2-digit",
@@ -743,7 +743,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                         disabled={!input.trim() || isLoading}
                         suppressHydrationWarning
                         className="p-3.5 rounded-2xl transition-all shadow-lg hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                        style={{ backgroundColor: t.primary, color: '#fff' }}
+                        style={{ backgroundColor: t.btnPrimaryBg, color: '#fff' }}
                     >
                         <Send className="w-5 h-5" />
                     </button>

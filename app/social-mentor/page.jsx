@@ -59,7 +59,7 @@ export default function SocialMentorPage() {
     // Premium Theme Tokens (Synced with Inquizzo)
     const t = isLight ? {
         pageBg: '#E8E0F0',
-        primary: '#9067C6',
+        primary: '#643e99',
         primaryLight: '#8D86C9',
         accent: '#D6CA98',
         mint: '#CEF9F2',
@@ -71,11 +71,11 @@ export default function SocialMentorPage() {
         cardBorder: 'rgba(101, 90, 124, 0.15)',
         cardInnerBg: 'rgba(206, 249, 242, 0.15)',
         textPrimary: '#242038',
-        textSecondary: '#655A7C',
-        textMuted: '#655A7C',
-        textSubtle: '#8D86C9',
-        btnPrimaryBg: '#9067C6',
-        btnPrimaryHover: '#7B56B3',
+        textSecondary: '#53486a',
+        textMuted: '#53486a',
+        textSubtle: '#643e99',
+        btnPrimaryBg: '#8257b8',
+        btnPrimaryHover: '#6f47a3',
         btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',
         btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',
         btnSecondaryText: '#242038',
@@ -86,9 +86,9 @@ export default function SocialMentorPage() {
         separator: 'rgba(101, 90, 124, 0.15)',
     } : {
         pageBg: null,
-        primary: '#934cf0',
+        primary: '#bb9af7',
         primaryLight: '#934cf0',
-        accent: '#934cf0',
+        accent: '#bb9af7',
         mint: '#934cf0',
         steel: '#934cf0',
         glassBg: 'rgba(147, 76, 240, 0.02)',
@@ -101,7 +101,7 @@ export default function SocialMentorPage() {
         textSecondary: '#ffffff',
         textMuted: '#94A3B8',
         textSubtle: '#94A3B8',
-        btnPrimaryBg: '#934cf0',
+        btnPrimaryBg: '#8a45e6',
         btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
         btnSecondaryBg: 'rgba(147, 76, 240, 0.03)',
         btnSecondaryBorder: 'rgba(255, 255, 255, 0.08)',
@@ -322,13 +322,13 @@ export default function SocialMentorPage() {
                             <div className="flex bg-white/5 dark:bg-black/20 p-0.5 sm:p-1 rounded-lg border border-white/10 shadow-lg scale-90 sm:scale-100 origin-right">
                                 <button
                                     onClick={() => changeAvatar("male")} aria-pressed={avatarType === "male"}
-                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "male" ? "bg-primary text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
+                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "male" ? "bg-primary-strong text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
                                 >
                                     Male
                                 </button>
                                 <button
                                     onClick={() => changeAvatar("female")} aria-pressed={avatarType === "female"}
-                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "female" ? "bg-primary text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
+                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "female" ? "bg-primary-strong text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
                                 >
                                     Female
                                 </button>
@@ -337,7 +337,7 @@ export default function SocialMentorPage() {
                         <button
                             onClick={toggleHistory}
                             className="flex items-center gap-1 px-2.5 py-1.5 text-white rounded-lg shadow-lg font-bold uppercase tracking-wider transition-all scale-90 sm:scale-100 origin-right hover:scale-105 active:scale-95 text-[10px]"
-                            style={{ backgroundColor: t.primary }}
+                            style={{ backgroundColor: t.btnPrimaryBg }}
                         >
                             {showHistory ? <X className="w-3.5 h-3.5" /> : <History className="w-3.5 h-3.5" />}
                             {showHistory ? "Back" : "History"}
@@ -452,14 +452,14 @@ export default function SocialMentorPage() {
                                             <p className="text-xs text-muted-foreground truncate mt-1 w-full">
                                                 {session.messageCount > 1 ? `"${session.preview}"` : "New Session"}
                                             </p>
-                                            <p className="text-[10px] text-primary/70 mt-3 font-medium">
+                                            <p className="text-[10px] mt-3 font-medium" style={{ color: t.primary }}>
                                                 {openingId === session.sessionId ? "Opening..." : `${session.messageCount} Messages`}
                                             </p>
                                         </div>
                                     ))
                                 )}
                                 {listError && (
-                                    <p role="alert" className="text-sm text-center py-3 text-red-500">
+                                    <p role="alert" className="text-sm text-center py-3 text-red-600 dark:text-red-400">
                                         The history could not be loaded.{" "}
                                         <button onClick={() => fetchHistory(sessions.length ? nextCursor : null)} className="underline font-bold">
                                             Try again

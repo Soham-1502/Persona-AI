@@ -12,19 +12,19 @@ import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 const lightTokens = {
   cardBg: 'var(--card)',
   cardBorder: 'var(--border)',
-  primary: '#9067C6',
+  primary: '#643e99',
   primaryLight: '#8D86C9',
   textPrimary: '#242038',
-  textMuted: '#655A7C',
+  textMuted: '#53486a',
 };
 
 const darkTokens = {
   cardBg: 'var(--card)',
   cardBorder: 'var(--border)',
-  primary: '#934cf0',
+  primary: '#bb9af7',
   primaryLight: '#934cf0',
   textPrimary: '#ffffff',
-  textMuted: '#94A3B8',
+  textMuted: '#A9B6C9',
 };
 
 const dateLabels = {
@@ -36,15 +36,15 @@ const dateLabels = {
 const badgeToneConfig = {
   positive: {
     icon: TrendingUp,
-    color: '#10b981',
+    className: 'text-emerald-700 dark:text-emerald-400',
   },
   negative: {
     icon: TrendingDown,
-    color: '#f43f5e',
+    className: 'text-rose-700 dark:text-rose-400',
   },
   neutral: {
     icon: Minus,
-    color: '#94A3B8',
+    className: 'text-slate-600 dark:text-slate-300',
   },
 };
 
@@ -141,8 +141,8 @@ export default function MetricCard({
       <div className="flex items-center justify-between mt-auto">
         {badgeText && (
           <div
-            className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1"
-            style={{ color: badge.color }}
+            className={cn("text-[10px] font-bold uppercase tracking-wider flex items-center gap-1", badge.className)}
+            
           >
             <BadgeIcon className="size-3" />
             {badgeText}

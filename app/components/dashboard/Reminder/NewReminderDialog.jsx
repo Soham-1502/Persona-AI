@@ -223,7 +223,7 @@ export function NewReminderDialog({ children, onReminderCreated }) {
             </DialogClose>
             <Button
               type="submit"
-              className="bg-primary text-primary-foreground"
+              className="bg-primary-strong text-primary-foreground"
               disabled={loading}
             >
               {loading ? "Creating..." : "Add Reminder"}

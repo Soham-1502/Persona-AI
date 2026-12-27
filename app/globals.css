@@ -35,6 +35,7 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-strong: var(--primary-strong);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
   --color-popover: var(--popover);
@@ -71,13 +72,15 @@
   /* #242038 - Popover text */
 
   /* Primary Colors - Vibrant Purple (#9067C6) */
-  --primary: oklch(0.565 0.145 285);
+  --primary: oklch(0.53 0.145 285);
   /* #9067C6 - Main accent */
   --primary-foreground: oklch(1 0 0);
   /* White text on purple */
+  --primary-strong: var(--primary);
+  /* Backgrounds that carry white text */
 
   /* Secondary Colors - Soft Indigo (#8D86C9) */
-  --secondary: oklch(0.595 0.085 285);
+  --secondary: oklch(0.54 0.095 285);
   /* #8D86C9 - Soft accent */
   --secondary-foreground: oklch(1 0 0);
   /* White text on indigo */
@@ -89,7 +92,7 @@
   /* #242038 - Muted text */
 
   /* Accent Colors - Using primary purple */
-  --accent: oklch(0.565 0.145 285);
+  --accent: oklch(0.53 0.145 285);
   /* #9067C6 - Accent */
   --accent-foreground: oklch(1 0 0);
   /* White text */
@@ -104,7 +107,7 @@
   /* #CAC4CE - Borders */
   --input: oklch(0.922 0.008 285);
   /* Light input background */
-  --ring: oklch(0.565 0.145 285);
+  --ring: oklch(0.53 0.145 285);
   /* #9067C6 - Focus rings */
 
   /* Chart Colors - PersonaAI themed */
@@ -124,7 +127,7 @@
   /* #F7ECE1 - Cream */
   --sidebar-foreground: oklch(0.225 0.028 285);
   /* #242038 - Dark purple */
-  --sidebar-primary: oklch(0.565 0.145 285);
+  --sidebar-primary: oklch(0.53 0.145 285);
   /* #9067C6 - Active item */
   --sidebar-primary-foreground: oklch(1 0 0);
   /* White text */
@@ -134,7 +137,7 @@
   /* Dark purple text */
   --sidebar-border: oklch(0.82 0.012 285);
   /* #CAC4CE - Border */
-  --sidebar-ring: oklch(0.565 0.145 285);
+  --sidebar-ring: oklch(0.53 0.145 285);
   /* #9067C6 - Focus ring */
 
   /* ScrollBar Colour */
@@ -166,10 +169,12 @@
   /* Cream text */
 
   /* Primary Colors - Brighter in dark mode */
-  --primary: oklch(0.665 0.165 285);
+  --primary: oklch(0.72 0.155 285);
   /* Brighter #9067C6 */
   --primary-foreground: oklch(1 0 0);
   /* White text */
+  --primary-strong: oklch(0.55 0.165 285);
+  /* Darker than --primary, which is also text on the dark page: for backgrounds that carry white text */
 
   /* Secondary Colors */
   --secondary: oklch(0.395 0.045 285);
@@ -199,7 +204,7 @@
   /* Semi-transparent white border */
   --input: oklch(1 0 0 / 15%);
   /* Semi-transparent input */
-  --ring: oklch(0.665 0.165 285);
+  --ring: oklch(0.72 0.155 285);
   /* Bright purple focus ring */
 
   /* Chart Colors - Adjusted for dark mode */
@@ -632,9 +637,9 @@ body[data-scroll-locked] {
   /* Gradient Classes */
   .gradient-persona-primary {
     background: linear-gradient(135deg,
-        oklch(0.565 0.145 285) 0%,
-        oklch(0.595 0.085 285) 100%);
-    /* #9067C6 to #8D86C9 */
+        oklch(0.5 0.145 285) 0%,
+        oklch(0.51 0.095 285) 100%);
+    /* dark enough for the white text on it */
   }
 
   .gradient-persona-reverse {

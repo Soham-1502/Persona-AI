@@ -179,7 +179,7 @@ export function Notifications() {
                     <button className="relative rounded-md" aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}>
                         <Bell />
                         {unreadCount > 0 && (
-                            <span className="absolute -top-2 -right-2 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-bold">
+                            <span className="absolute -top-2 -right-2 bg-red-600 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center font-bold">
                                 {unreadCount > 9 ? '9+' : unreadCount}
                             </span>
                         )}
@@ -209,7 +209,7 @@ export function Notifications() {
                             {notifications.length > 0 && (
                                 <DropdownMenuItem
                                     onSelect={(e) => { stayInMenu(e); deleteAllNotifications(); }}
-                                    className="p-1 cursor-pointer focus:bg-primary/10 text-xs font-semibold text-red-500 hover:text-red-600 transition-colors"
+                                    className="p-1 cursor-pointer focus:bg-primary/10 text-xs font-semibold text-red-600 dark:text-red-400 hover:text-red-700 transition-colors"
                                     >
                                     Clear all
                                     </DropdownMenuItem>

@@ -26,7 +26,7 @@ export default function DigitalSmartNotesTab({
   // ─── Theme constants derived from props ───
   const isLight = theme?.isLight || false;
   const t = {
-    primary: theme?.accent || '#934CF0',
+    primary: theme?.button || '#8a45e6',
     gradientEnd: '#4338CA',
     bgDark: isLight ? 'rgba(144, 103, 198, 0.05)' : '#181022',
     headerBg: isLight ? 'rgba(144, 103, 198, 0.08)' : 'rgba(24, 16, 34, 0.4)',

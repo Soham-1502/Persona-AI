@@ -149,7 +149,7 @@ export default function AIToolsTabs() {
               <p className="max-w-xl mx-auto mb-6 text-sm text-muted-foreground">
                 {currentTab.description}
               </p>
-              <Link href="/signup" className="inline-block px-6 py-3 text-sm font-medium text-white transition-colors rounded-full bg-primary hover:opacity-90">
+              <Link href="/signup" className="inline-block px-6 py-3 text-sm font-medium text-white transition-colors rounded-full bg-primary-strong hover:opacity-90">
                 Try it now for free
               </Link>
             </div>

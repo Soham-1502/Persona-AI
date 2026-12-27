@@ -56,7 +56,7 @@ export default function HeroSection() {
           </motion.p>
 
           <motion.div {...fade(0.7)} className="pointer-events-auto mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Link href="/signup" className="w-full rounded-full bg-primary px-9 py-4 text-base font-semibold text-primary-foreground shadow-xl shadow-primary/30 transition-transform hover:scale-105 sm:w-auto">
+            <Link href="/signup" className="w-full rounded-full bg-primary-strong px-9 py-4 text-base font-semibold text-primary-foreground shadow-xl shadow-primary/30 transition-transform hover:scale-105 sm:w-auto">
               Start free
             </Link>
             <a href="#try" className="w-full rounded-full border border-border bg-card/80 px-9 py-4 text-base font-semibold text-foreground transition-colors hover:border-primary sm:w-auto">

@@ -128,7 +128,7 @@ function FAQItem({
         <span className={`text-lg font-semibold transition-colors duration-300 ${isActive ? "text-primary" : "text-foreground"}`}>
           {item.question}
         </span>
-        <span className={`flex-shrink-0 ml-6 w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${isActive ? "bg-primary text-primary-foreground rotate-180" : "bg-muted text-muted-foreground"
+        <span className={`flex-shrink-0 ml-6 w-8 h-8 rounded-full flex items-center justify-center transition-all duration-300 ${isActive ? "bg-primary-strong text-primary-foreground rotate-180" : "bg-muted text-muted-foreground"
           }`}>
           {isActive ? <MinusIcon className="w-4 h-4" /> : <PlusIcon className="w-4 h-4" />}
         </span>

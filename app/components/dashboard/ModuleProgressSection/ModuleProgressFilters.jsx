@@ -31,7 +31,7 @@ export function ProgressStatusFilter({ value, onValueChange }) {
       <ToggleGroupItem
         value="all"
         aria-label="Toggle All"
-        className="hover:text-foreground hover:bg-primary/10 transition-colors data-[state=on]:bg-red-500/20 data-[state=on]:text-red-500 [&[data-state=on]>svg]:fill-red-500 [&[data-state=on]>svg]:text-white data-[state=on]:border-red-800"
+        className="hover:text-foreground hover:bg-primary/10 transition-colors data-[state=on]:bg-red-500/20 data-[state=on]:text-red-800 dark:data-[state=on]:text-red-300 [&[data-state=on]>svg]:fill-red-500 [&[data-state=on]>svg]:text-white data-[state=on]:border-red-800"
       >
         <Star />
         All
@@ -39,7 +39,7 @@ export function ProgressStatusFilter({ value, onValueChange }) {
       <ToggleGroupItem
         value="completed"
         aria-label="Toggle Completed"
-        className="hover:text-foreground hover:bg-primary/10 transition-colors data-[state=on]:bg-green-500/20 data-[state=on]:text-green-500 [&[data-state=on]>svg]:fill-green-500 [&[data-state=on]>svg]:text-white data-[state=on]:border-green-800"
+        className="hover:text-foreground hover:bg-primary/10 transition-colors data-[state=on]:bg-green-500/20 data-[state=on]:text-green-800 dark:data-[state=on]:text-green-300 [&[data-state=on]>svg]:fill-green-500 [&[data-state=on]>svg]:text-white data-[state=on]:border-green-800"
       >
         <CircleCheck />
         Completed
@@ -47,7 +47,7 @@ export function ProgressStatusFilter({ value, onValueChange }) {
       <ToggleGroupItem
         value="inprogress"
         aria-label="Toggle In Progress"
-        className="hover:text-foreground hover:bg-primary/10 transition-colors data-[state=on]:bg-blue-500/20 data-[state=on]:text-blue-400 [&[data-state=on]>svg]:fill-blue-400 data-[state=on]:border-blue-800"
+        className="hover:text-foreground hover:bg-primary/10 transition-colors data-[state=on]:bg-blue-500/20 data-[state=on]:text-blue-800 dark:data-[state=on]:text-blue-300 [&[data-state=on]>svg]:fill-blue-400 data-[state=on]:border-blue-800"
       >
         <Loader />
         In Progress

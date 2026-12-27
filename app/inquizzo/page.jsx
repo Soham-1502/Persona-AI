@@ -71,7 +71,7 @@ const StatCard = ({ stat, t, isLight }) => (
         />
       </div>
     ) : stat.change ? (
-      <div className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1" style={{ color: '#10b981' }}>
+      <div className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 text-emerald-800 dark:text-emerald-400">
         <TrendingUp className="size-3" /> {stat.change}
       </div>
     ) : stat.tag ? (
@@ -152,7 +152,7 @@ export default function InQuizzoDashboard() {
   // Premium Theme Tokens (Synced with RandomQuiz)
   const t = isLight ? {
     pageBg: '#E8E0F0',
-    primary: '#9067C6',
+    primary: '#643e99',
     primaryLight: '#8D86C9',
     accent: '#D6CA98',
     mint: '#CEF9F2',
@@ -164,11 +164,11 @@ export default function InQuizzoDashboard() {
     cardBorder: 'rgba(101, 90, 124, 0.2)',
     cardInnerBg: 'rgba(206, 249, 242, 0.3)',
     textPrimary: '#242038',
-    textSecondary: '#655A7C',
-    textMuted: '#655A7C',
-    textSubtle: '#8D86C9',
-    btnPrimaryBg: '#9067C6',
-    btnPrimaryHover: '#7B56B3',
+    textSecondary: '#53486a',
+    textMuted: '#53486a',
+    textSubtle: '#643e99',
+    btnPrimaryBg: '#8257b8',
+    btnPrimaryHover: '#6f47a3',
     btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',
     btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',
     btnSecondaryText: '#242038',
@@ -179,9 +179,9 @@ export default function InQuizzoDashboard() {
     separator: 'rgba(101, 90, 124, 0.15)',
   } : {
     pageBg: null,
-    primary: '#934cf0',
+    primary: '#bb9af7',
     primaryLight: '#934cf0',
-    accent: '#934cf0',
+    accent: '#bb9af7',
     mint: '#934cf0',
     steel: '#934cf0',
     glassBg: 'rgba(147, 76, 240, 0.05)',
@@ -194,7 +194,7 @@ export default function InQuizzoDashboard() {
     textSecondary: '#ffffff',
     textMuted: '#94A3B8',
     textSubtle: '#94A3B8',
-    btnPrimaryBg: '#934cf0',
+    btnPrimaryBg: '#8a45e6',
     btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
     btnSecondaryBg: 'rgba(147, 76, 240, 0.05)',
     btnSecondaryBorder: 'rgba(255, 255, 255, 0.1)',
@@ -401,10 +401,10 @@ export default function InQuizzoDashboard() {
               <table className="w-full text-left min-w-[600px]">
                 <thead>
                   <tr className="border-b border-white/5">
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider px-2">Quiz Topic</th>
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Date</th>
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Score</th>
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Status</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider px-2" style={{ color: t.textMuted }}>Quiz Topic</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider" style={{ color: t.textMuted }}>Date</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider" style={{ color: t.textMuted }}>Score</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider" style={{ color: t.textMuted }}>Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -421,14 +421,14 @@ export default function InQuizzoDashboard() {
                         Icon: item.type === 'mcq' ? Code : item.type === 'voice' ? Brain : Palette,
                         iconBg: item.type === 'mcq' ? 'rgba(59, 130, 246, 0.1)' : item.type === 'voice' ? 'rgba(249, 115, 22, 0.1)' : 'rgba(147, 76, 240, 0.1)',
                         iconColor: item.type === 'mcq' ? '#3b82f6' : item.type === 'voice' ? '#f97316' : t.primary,
-                        statusClass: item.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/10' :
-                          item.status === 'Skipped' ? 'bg-red-500/10 text-red-500 border-red-500/10' :
-                            'bg-yellow-500/10 text-yellow-500 border-yellow-500/10'
+                        statusClass: item.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border-emerald-500/10' :
+                          item.status === 'Skipped' ? 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/10' :
+                            'bg-yellow-500/10 text-yellow-800 dark:text-yellow-400 border-yellow-500/10'
                       }} t={t} />
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={4} className="py-12 text-center text-slate-500">
+                      <td colSpan={4} className="py-12 text-center" style={{ color: t.textMuted }}>
                         No recent activity found. Start a quiz to see results here!
                       </td>
                     </tr>
@@ -534,7 +534,7 @@ export default function InQuizzoDashboard() {
                     }}
                     className="w-full py-3.5 rounded-2xl font-bold text-white text-sm shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all"
                     style={{
-                      background: `linear-gradient(135deg, ${t.primary}, #EC4899)`,
+                      background: `linear-gradient(135deg, ${t.btnPrimaryBg}, #be185d)`,
                       boxShadow: `0 6px 30px ${t.primary}44, 0 0 0 1px rgba(255,255,255,0.1) inset`,
                     }}
                   >
