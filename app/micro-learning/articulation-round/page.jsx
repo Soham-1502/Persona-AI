@@ -5,6 +5,17 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import BackButton from '@/app/components/micro-learning/BackButton';
+import {
+  MAX_AUDIO_BYTES,
+  MAX_RECORDING_SECONDS,
+  MAX_TEXT,
+  afterRecording,
+  afterRetry,
+  audioFileFor,
+  clock,
+  join,
+  transcriptionError,
+} from '@/lib/recording';
 import { 
   AlertTriangle, 
   X, 
@@ -20,26 +31,58 @@ const quizSession = () => ({
   videoId: localStorage.getItem('ml_videoId'),
 });
 
+// Outside the component: the clock is never read while drawing
+const startClock = () => {
+  const started = Date.now();
+  return () => Math.floor((Date.now() - started) / 1000);
+};
+
+// The explanation is kept for this tab, so that a refresh doesn't lose it
+const draftKey = () => {
+  const { sessionId, videoId } = quizSession();
+  return `ml_explanation:${sessionId}:${videoId}`;
+};
+const saveDraft = (value) => {
+  try {
+    sessionStorage.setItem(draftKey(), value);
+  } catch { /* the draft is then lost on a refresh only */ }
+};
+
 export default function ArticulationRound() {
   const router = useRouter();
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   const [text, setText] = useState('');
-  const [interimText, setInterimText] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
-  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [liveText, setLiveText] = useState(''); // what the browser hears during this recording
+  const [phase, setPhase] = useState('idle'); // 'idle', 'recording' or 'transcribing'
+  const [seconds, setSeconds] = useState(0);
+  const [problem, setProblem] = useState(null); // { message, canRetry } about a recording
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
 
-  const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
-  const recognitionRef = useRef(null);
+  const textRef = useRef('');
+  const recordingRef = useRef(null); // the newest recording
+  const keptRef = useRef(null); // a recording that could not be transcribed, to send again
+  const startingRef = useRef(false);
   const leftPageRef = useRef(false);
+
+  const isRecording = phase === 'recording';
+  const isTranscribing = phase === 'transcribing';
+
+  const changeText = (value) => {
+    textRef.current = value;
+    setText(value);
+    saveDraft(value);
+  };
 
   useEffect(() => {
     setMounted(true);
+    try {
+      textRef.current = sessionStorage.getItem(draftKey()) ?? '';
+    } catch { /* storage is off */ }
+    setText(textRef.current);
   }, []);
 
   const isLight = resolvedTheme === 'light';
@@ -70,114 +113,158 @@ export default function ArticulationRound() {
     markArticulationStage();
   }, []);
 
-  // Speech recognition setup
-  useEffect(() => {
-    const SpeechRecognition = typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
-    if (SpeechRecognition) {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-
-      recognition.onresult = (event) => {
-        let currentInterim = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          if (event.results[i].isFinal) {
-            setText((prev) => prev + ' ' + event.results[i][0].transcript);
-          } else {
-            currentInterim += event.results[i][0].transcript;
-          }
-        }
-        setInterimText(currentInterim);
-      };
-
-      recognitionRef.current = recognition;
-    }
-  }, []);
-
   // Release the microphone when the user leaves the page
   useEffect(() => {
     leftPageRef.current = false;
     return () => {
       leftPageRef.current = true;
-      recognitionRef.current?.abort();
-      const recorder = mediaRecorderRef.current;
-      if (!recorder) return;
-      recorder.onstop = null; // the unfinished recording is dropped, not transcribed
-      if (recorder.state !== 'inactive') recorder.stop();
-      recorder.stream.getTracks().forEach((track) => track.stop());
+      const recording = recordingRef.current;
+      if (!recording) return;
+      clearInterval(recording.timer);
+      recording.recognition?.abort();
+      recording.recorder.onstop = null; // the unfinished recording is dropped, not transcribed
+      if (recording.recorder.state !== 'inactive') recording.recorder.stop();
+      recording.recorder.stream.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
-  const startRecording = async () => {
-    setError(null);
+  // A live draft while recording. The final text comes from the server.
+  const listen = (recording) => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onresult = (event) => {
+      if (recordingRef.current !== recording || recording.done) return;
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        const said = event.results[i][0].transcript;
+        if (event.results[i].isFinal) recording.heard = join(recording.heard, said);
+        else interim += said;
+      }
+      recording.draft = join(recording.heard, interim);
+      setLiveText(recording.draft);
+      saveDraft(join(textRef.current, recording.draft));
+    };
+    recording.recognition = recognition;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recognition.start();
+    } catch { /* no live draft; the recording still works */ }
+  };
+
+  const startRecording = async () => {
+    if (startingRef.current) return; // a second click while the browser asks for the microphone
+    startingRef.current = true;
+    setError(null);
+    setProblem(null);
+    keptRef.current = null;
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (leftPageRef.current) {
         // The user left while the browser was asking for permission
         stream.getTracks().forEach((track) => track.stop());
         return;
       }
-      mediaRecorderRef.current = new MediaRecorder(stream);
-      audioChunksRef.current = [];
-
-      mediaRecorderRef.current.ondataavailable = (event) => {
-        if (event.data.size > 0) audioChunksRef.current.push(event.data);
+      const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+      const recording = { recorder, chunks: [], heard: '', draft: '' };
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) recording.chunks.push(event.data);
       };
+      recorder.onstop = () => finishRecording(recording);
+      recorder.start(1000);
+      recordingRef.current = recording;
 
-      mediaRecorderRef.current.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/m4a' });
-        await sendToWhisper(audioBlob);
-      };
+      const secondsSoFar = startClock();
+      recording.timer = setInterval(() => {
+        const elapsed = secondsSoFar();
+        setSeconds(Math.min(elapsed, MAX_RECORDING_SECONDS));
+        if (elapsed >= MAX_RECORDING_SECONDS) {
+          setProblem({ message: 'Recording stopped after 10 minutes.' });
+          stopRecording();
+        }
+      }, 500);
 
-      mediaRecorderRef.current.start();
-
-      if (recognitionRef.current) {
-        setInterimText('');
-        recognitionRef.current.start();
-      }
-
-      setIsRecording(true);
-    } catch (err) {
-      setError("Microphone access denied. Please enable permissions.");
+      setSeconds(0);
+      setLiveText('');
+      setPhase('recording');
+      listen(recording);
+    } catch {
+      stream?.getTracks().forEach((track) => track.stop());
+      setError(stream ? "Recording doesn't work in this browser." : 'Microphone access denied. Please enable permissions.');
+    } finally {
+      startingRef.current = false;
     }
   };
 
   const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      if (recognitionRef.current) recognitionRef.current.stop();
-
-      setIsRecording(false);
-      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
-      setInterimText('');
-    }
+    const recorder = recordingRef.current?.recorder;
+    if (!recorder || recorder.state === 'inactive') return;
+    setPhase('transcribing');
+    recorder.stop();
   };
 
-  const sendToWhisper = async (blob) => {
-    setIsTranscribing(true);
-    setError(null);
-    try {
-      const formData = new FormData();
-      formData.append('file', blob, 'recording.m4a');
+  const finishRecording = async (recording) => {
+    clearInterval(recording.timer);
+    recording.recognition?.stop();
+    recording.recorder.stream.getTracks().forEach((track) => track.stop());
+    setPhase('transcribing');
 
-      const res = await authFetch('/api/micro-learning/whisper', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
+    const { type, name } = audioFileFor(recording.recorder.mimeType);
+    const audio = new File(recording.chunks, name, { type });
+    const before = textRef.current;
+    const { transcript, failure } = audio.size > MAX_AUDIO_BYTES
+      ? { failure: { message: 'This recording is too long.' } }
+      : await transcribe(audio);
 
-      if (data.text) {
-        setText(data.text);
-      }
-    } catch (err) {
-      setError("Transcription service unreachable. Using local draft.");
-    } finally {
-      setIsTranscribing(false);
+    // The draft is read only now: the browser's last words can arrive after the recording ends
+    recording.done = true;
+    changeText(afterRecording(before, transcript, recording.draft));
+    setLiveText('');
+    if (failure) {
+      if (failure.canRetry) keptRef.current = { audio, before, shown: textRef.current };
+      setProblem(failure);
+    } else if (!transcript.trim()) {
+      setProblem({ message: "We couldn't hear any speech." });
     }
+    setPhase('idle');
+  };
+
+  // Gives { transcript }, or { transcript: null, failure } that says what to show
+  const transcribe = async (audio) => {
+    let status;
+    let message;
+    try {
+      const body = new FormData();
+      body.append('file', audio);
+      const res = await authFetch('/api/micro-learning/whisper', { method: 'POST', body });
+      status = res.status;
+      const data = await res.json().catch(() => null);
+      if (res.ok && typeof data?.text === 'string') return { transcript: data.text };
+      message = data?.message;
+    } catch { /* no connection */ }
+    return { transcript: null, failure: { message: transcriptionError(status, message), canRetry: true } };
+  };
+
+  const retryTranscription = async () => {
+    const kept = keptRef.current;
+    if (!kept || phase !== 'idle') return;
+    setProblem(null);
+    setPhase('transcribing');
+    const { transcript, failure } = await transcribe(kept.audio);
+    if (failure) {
+      setProblem(failure);
+    } else {
+      keptRef.current = null;
+      changeText(afterRetry(textRef.current, kept, transcript));
+      if (!transcript.trim()) setProblem({ message: "We couldn't hear any speech." });
+    }
+    setPhase('idle');
   };
 
   const handleFinalSubmit = async () => {
-    if (text.length < 20) return;
+    if (!isSubmitEnabled) return;
     setIsAnalyzing(true);
     setError(null);
     try {
@@ -193,6 +280,9 @@ export default function ArticulationRound() {
       const data = await res.json();
 
       if (data.success) {
+        try {
+          sessionStorage.removeItem(draftKey());
+        } catch { /* storage is off */ }
         // For the results page. sessionStorage survives a refresh but ends with this tab.
         sessionStorage.setItem('articulationResult', JSON.stringify({
           analysis: data.analysis,
@@ -226,16 +316,19 @@ export default function ArticulationRound() {
 
   if (!mounted) return null;
 
-  const displayText = text + (interimText ? (text ? ' ' : '') + interimText : '');
+  const displayText = join(text, liveText);
   const charCount = displayText.length;
-  const isSubmitEnabled = charCount >= 20 && !isAnalyzing && !isRecording;
+  const length = displayText.trim().length;
+  const tooLong = length > MAX_TEXT;
+  const isSubmitEnabled = length >= 20 && !tooLong && !isAnalyzing && phase === 'idle';
+  const problemColor = isLight ? '#be123c' : '#fda4af';
 
   // Status text & LED state
   let statusText = 'READY FOR INPUT';
   let ledColor = isLight ? '#059669' : '#10b981';
   let ledClass = 'pulse-green';
   if (isRecording) {
-    statusText = 'LIVE RECORDING...';
+    statusText = `LIVE RECORDING... ${clock(seconds)}`;
     ledColor = '#f43f5e';
     ledClass = 'pulse-red';
   } else if (isTranscribing) {
@@ -340,6 +433,37 @@ export default function ArticulationRound() {
           </div>
         )}
 
+        {problem && (
+          <div role="alert" style={{
+            width: '100%',
+            marginBottom: '24px',
+            border: '1px solid rgba(244, 63, 94, 0.3)',
+            background: isLight ? 'rgba(244, 63, 94, 0.05)' : 'rgba(244, 63, 94, 0.1)',
+            borderRadius: '16px',
+            padding: '16px 24px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            color: problemColor,
+            fontWeight: '600',
+            fontSize: '0.875rem',
+          }}>
+            <span>{problem.message}</span>
+            {problem.canRetry && (
+              <button
+                type="button"
+                onClick={retryTranscription}
+                disabled={phase !== 'idle'}
+                style={{ padding: '6px 16px', borderRadius: '999px', border: `1px solid ${problemColor}`, color: problemColor, fontWeight: '700', cursor: 'pointer' }}
+              >
+                Try again
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Main Card */}
         <div 
           className="glass-card"
@@ -397,8 +521,11 @@ export default function ArticulationRound() {
 
             {/* Mic Button */}
             <button
+              type="button"
               onClick={isRecording ? stopRecording : startRecording}
+              disabled={isTranscribing || isAnalyzing}
               style={{
+                opacity: isTranscribing || isAnalyzing ? 0.5 : 1,
                 background: isRecording
                   ? '#f43f5e'
                   : `linear-gradient(135deg, ${isLight ? '#8257b8' : '#8a45e6'}, ${isLight ? '#4338CA' : '#4338CA'})`,
@@ -425,8 +552,9 @@ export default function ArticulationRound() {
           <div style={{ position: 'relative', marginBottom: '24px', flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
             <textarea
               value={displayText}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => changeText(e.target.value)}
               disabled={isAnalyzing}
+              readOnly={phase !== 'idle'}
               placeholder="Your explanation will appear here as you speak..." aria-label="Your explanation"
               className="articulation-textarea"
               style={{
@@ -473,10 +601,15 @@ export default function ArticulationRound() {
               color: isLight ? '#64748b' : '#52525b',
               fontWeight: '500',
             }}>
-              <span style={{ color: charCount >= 20 ? (isLight ? '#643e99' : '#bb9af7') : (isLight ? '#475569' : '#a1a1aa') }}>{charCount}</span>
-              <span>/ 20 min characters</span>
+              <span style={{ color: tooLong ? problemColor : charCount >= 20 ? (isLight ? '#643e99' : '#bb9af7') : (isLight ? '#475569' : '#a1a1aa') }}>{charCount.toLocaleString('en-US')}</span>
+              <span>{charCount >= MAX_TEXT * 0.9 ? '/ 10,000 characters' : '/ 20 min characters'}</span>
             </div>
           </div>
+          {tooLong && (
+            <p role="alert" style={{ color: problemColor, fontWeight: '600', fontSize: '0.875rem', margin: '0 0 16px' }}>
+              Shorten your explanation to 10,000 characters before you submit.
+            </p>
+          )}
 
           {/* Submit Button */}
           <button
