@@ -6,6 +6,7 @@ import axios from "axios";
 import Link from 'next/link';
 import { ArrowLeft, KeyRound, Lock, Eye, EyeOff } from 'lucide-react';
 import { toast } from "sonner";
+import { newPassword as passwordRule } from '@/lib/zod/auth.schema';
 import { useTheme } from 'next-themes';
 import FloatingLines from '@/app/components/landing/ui/FloatingLines';
 
@@ -55,6 +56,11 @@ const ResetPasswordForm = () => {
     e.preventDefault();
     if (!otp || !newPassword) {
       toast.error("Please fill in all fields");
+      return;
+    }
+    const checked = passwordRule.safeParse(newPassword);
+    if (!checked.success) {
+      toast.error(checked.error.issues[0].message);
       return;
     }
 
@@ -120,7 +126,7 @@ const ResetPasswordForm = () => {
                 Reset Password
               </h1>
               <p className="text-muted-foreground text-sm">
-                If an account exists for <span className="text-foreground font-medium">{email}</span>, we've sent it a 6-digit code. Enter it below with your new password.
+                If an account exists for <span className="text-foreground font-medium">{email}</span>, we&apos;ve sent it a 6-digit code. Enter it below with your new password.
               </p>
             </div>
 
@@ -148,7 +154,7 @@ const ResetPasswordForm = () => {
                   <input
                     id="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="••••••••"
+                    placeholder="At least 8 characters"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     className="w-full px-4 py-3 rounded-lg bg-background border border-input text-foreground focus:outline-hidden focus:ring-2 focus:ring-primary/50 transition-all shadow-xs"
@@ -156,7 +162,7 @@ const ResetPasswordForm = () => {
                   />
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
+                    onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -167,7 +173,7 @@ const ResetPasswordForm = () => {
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full py-3 px-4 bg-primary text-primary-foreground font-medium rounded-lg hover:bg-primary/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                className="w-full py-3 px-4 bg-primary-strong text-primary-foreground font-medium rounded-lg hover:bg-primary-strong/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
               >
                 {isLoading ? (
                   <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -179,7 +185,7 @@ const ResetPasswordForm = () => {
 
             <div className="text-center mt-6">
               <p className="text-sm text-muted-foreground">
-                Didn't receive a code?{' '}
+                Didn&apos;t receive a code?{' '}
                 <button
                   onClick={handleResend}
                   disabled={isLoading}
@@ -204,7 +210,7 @@ const ResetPasswordForm = () => {
               Almost There!
             </h2>
             <p className="text-white/90 text-sm leading-relaxed">
-              Once you reset your password, you'll be able to access your full PersonaAI dashboard again. Remember to use a strong, unique password.
+              Once you reset your password, you&apos;ll be able to access your full PersonaAI dashboard again. Remember to use a strong, unique password.
             </p>
           </div>
         </div>

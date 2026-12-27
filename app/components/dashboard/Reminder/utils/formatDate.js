@@ -1,67 +1,24 @@
-export function formatDate(dateString) {
+export function formatDate(dateString, now = new Date()) {
   if (!dateString) return "No scheduled date";
 
   const date = new Date(dateString);
-  const now = new Date("2025-09-14"); // Change this to current date LATER
+  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const day = date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }),
+  });
 
-  function isSameDay(d1, d2) {
-    return (
-      d1.getFullYear() === d2.getFullYear() &&
-      d1.getMonth() === d2.getMonth() &&
-      d1.getDate() === d2.getDate()
-    );
-  }
+  if (date < now) return `Overdue: ${day} at ${time}`;
 
-  function isTomorrow(d1, d2) {
-    const tomorrow = new Date(d2);
+  // Calendar days from today, in the browser's time zone
+  const midnight = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const days = Math.round((midnight(date) - midnight(now)) / (24 * 60 * 60 * 1000));
 
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    return isSameDay(d1, tomorrow);
-  }
-
-  function formatTimeOnly(date) {
-    return date.toLocaleTimeString([], {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  }
-
-  const time = formatTimeOnly(date);
-
-  const weekdayNames = [
-    "Sunday",
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-  ];
-
-  if (date < now && !isSameDay(date, now)) {
-    return `Overdue: ${date.toLocaleDateString()}`;
-  }
-
-  if (isSameDay(date, now)) {
-    return `Today at ${formatTimeOnly(date)}`;
-  }
-
-  if (isTomorrow(date, now)) {
-    return `Tomorrow at ${formatTimeOnly(date)}`;
-  }
-
-  const Difference = date - now;
-  const Days = Difference / (1000 * 60 * 60 * 24);
-
-  if (Days <= 7) {
-    return `${weekdayNames[date.getDay()]}, ${time}`;
-  }
-
-  return `${date.toLocaleDateString("en-US",{
-    month:"short",
-    day:"numeric"
-  })} at ${time}`;
+  if (days === 0) return `Today at ${time}`;
+  if (days === 1) return `Tomorrow at ${time}`;
+  if (days <= 6) return `${date.toLocaleDateString("en-US", { weekday: "long" })}, ${time}`;
+  return `${day} at ${time}`;
 }
 
 export function formatCompletedDate(dateString) {

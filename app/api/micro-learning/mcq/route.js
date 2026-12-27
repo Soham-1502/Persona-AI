@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { ApiError, readJson, requireUser, route } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
+import { GROQ_MODELS, GROQ_THINKING } from '@/lib/ai-models';
 import { videoIdField } from '@/lib/micro-learning';
 import { segmentTranscript } from '@/lib/segmenter';
 import VideoQuiz from '@/models/VideoQuiz';
+import { safeError } from '@/lib/safe-error';
 
 // Returns the questions without their answers. /attempt grades them.
 export const GET = route(async (req) => {
@@ -85,22 +87,24 @@ Now generate based on this content:
 
     while (retryCount <= maxRetries && !completion) {
       try {
-        completion = await withGroqFallback((groqClient) => 
+        completion = await withGroqFallback((groqClient, model) => 
           groqClient.chat.completions.create({
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: knowledgeSource }
             ],
-            model: 'llama-3.3-70b-versatile', // best balance of quality + speed on Groq
+            model,
+            ...GROQ_THINKING,
             temperature: 0.65,                // good creativity without chaos
-            max_tokens: 2048,
+            max_tokens: 4096,                 // the thinking counts too
             top_p: 0.9,
             response_format: { type: 'json_object' },
-          })
+          }),
+          { models: GROQ_MODELS }
         );
       } catch (groqErr) {
         retryCount++;
-        console.warn(`[MCQ] Groq attempt ${retryCount} failed:`, groqErr.message);
+        console.warn(`[MCQ] Groq attempt ${retryCount} failed:`, safeError(groqErr));
         if (retryCount > maxRetries) throw groqErr;
         await new Promise(r => setTimeout(r, 1500 * retryCount)); // exponential backoff
       }
@@ -111,14 +115,13 @@ Now generate based on this content:
     }
 
     const rawResponse = completion.choices[0].message.content;
-    console.log('[MCQ] Raw Groq response (first 300 chars):', rawResponse.substring(0, 300));
 
     // Parse safely
     let parsed;
     try {
       parsed = JSON.parse(rawResponse);
     } catch (parseErr) {
-      console.error('[MCQ] JSON parse failed:', parseErr.message);
+      console.error('[MCQ] JSON parse failed:', safeError(parseErr));
       throw new Error('Groq returned invalid JSON');
     }
 

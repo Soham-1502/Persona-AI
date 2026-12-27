@@ -4,24 +4,41 @@ import { cn } from "@/lib/utils";
 import { Mic, Send, Sparkles, Volume2, Square } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 
-import { authFetch, getAuthToken } from "@/lib/auth-client";
-import { readEvents } from "@/lib/sse";
+import { toast } from "sonner";
 
-export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
+import { authFetch } from "@/lib/auth-client";
+import { avatarSpeech } from "@/lib/avatar-speech";
+import { chooseVoice, speak, stopSpeaking, useCanSpeak, voicesFor, watchVoices } from "@/lib/speak";
+import { conversationOf } from "@/lib/mentor-chat";
+import { readEvents } from "@/lib/sse";
+import SessionRewards from "@/app/components/pip/SessionRewards";
+import { pipSay, progressChanged } from "@/lib/pip";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+// Outside the component: only called when a message is sent, never while drawing
+const newMessageId = (after = 0) => (Date.now() + after).toString();
+
+// Shown in the chat in place of a reply, with a button to try again. Never saved or sent to the AI.
+const failedNote = (text) => ({ id: `failed-${Date.now()}`, role: "ai", text: `⚠️ ${text}`, timestamp: new Date(), failed: true });
+
+export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionId, initialMessages, onNewChat, avatarType = "male", t }) {
     const [input, setInput] = useState("");
     const [messages, setMessages] = useState([]);
     const [currentSessionId, setCurrentSessionId] = useState("");
     const [isListening, setIsListening] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
-    const [maleVoices, setMaleVoices] = useState([]);
-    const [femaleVoices, setFemaleVoices] = useState([]);
-    const [selectedMaleVoice, setSelectedMaleVoice] = useState("");
-    const [selectedFemaleVoice, setSelectedFemaleVoice] = useState("");
+    const [showWrapUp, setShowWrapUp] = useState(false);
+    const [announcement, setAnnouncement] = useState(""); // the finished reply, for screen readers
+    const [voices, setVoices] = useState([]);
+    const [chosenVoices, setChosenVoices] = useState({}); // the voice the user picked for each mentor
+    const speechSupported = useCanSpeak();
+    const mentorVoices = voicesFor(voices, avatarType);
+    const chosenVoice = chosenVoices[avatarType] || chooseVoice(voices, { gender: avatarType }).voice?.name || "";
+    // Read when the reply arrives, because the mentor can be switched while it is on its way
+    const voiceRef = useRef({});
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
-    const ttsTimeoutRef = useRef(null);
-    const audioRef = useRef(null);
-    const audioQueueRef = useRef([]);
+    const saveQueueRef = useRef(Promise.resolve());
     const sessionStartTimeRef = useRef(null);
     const recognitionRef = useRef(null);
     const isMicEnabledRef = useRef(false);
@@ -29,7 +46,9 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
     useEffect(() => {
         if (initialMessages && initialMessages.length > 0) {
             // Restore from history
-            setMessages(initialMessages.map(m => ({ ...m, timestamp: new Date(m.timestamp) })));
+            const history = conversationOf(initialMessages).map(m => ({ ...m, timestamp: new Date(m.timestamp) }));
+            const unanswered = history.at(-1)?.role === "user";
+            setMessages(unanswered ? [...history, failedNote("Your last message has no reply yet.")] : history);
             setCurrentSessionId(sessionId);
             sessionStartTimeRef.current = Date.now();
         } else {
@@ -47,46 +66,33 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
         }
 
         return () => {
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
+            setAnnouncement("");
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
             }
-            if (ttsTimeoutRef.current) {
-                clearTimeout(ttsTimeoutRef.current);
-            }
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.currentTime = 0;
-            }
-            onTalkingStateChange?.(false);
+            stopSpeaking();
+            avatarSpeech.stop();
+            onAvatarStateChange?.("idle");
         };
     }, [sessionId, initialMessages]);
 
-    const saveToDB = async (sid, msgs) => {
-        try {
-            const token = getAuthToken();
-            console.log(`[ChatInterface] Saving to DB. SessionId: ${sid}, Messages: ${msgs.length}, Token: ${token ? "Yes" : "No"}`);
-
-            const res = await fetch('/api/mentor/history', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({ sessionId: sid, messages: msgs })
-            });
-
-            const data = await res.json();
-            console.log('[ChatInterface] Save result status:', res.status, data);
-
-            if (!res.ok) {
-                console.error('Failed to save to DB:', data.error || res.statusText);
+    // Saves run one after another, so an older copy never replaces a newer one
+    const saveToDB = (sid, msgs) => {
+        const save = async () => {
+            try {
+                const res = await authFetch('/api/mentor/history', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sessionId: sid, messages: conversationOf(msgs) })
+                });
+                // 410: the chat was deleted while this save was waiting
+                if (!res.ok && res.status !== 410) throw new Error(`Status ${res.status}`);
+            } catch (e) {
+                console.error('Failed to save the chat:', e);
+                toast.error("This chat could not be saved. It will be tried again with your next message.", { id: "chat-save" });
             }
-        } catch (e) {
-            console.error('[ChatInterface] Failed to save history - Network/Auth error:', e);
-        }
+        };
+        saveQueueRef.current = saveQueueRef.current.then(save);
     };
 
     const scrollToBottom = () => {
@@ -97,67 +103,15 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
         scrollToBottom();
     }, [messages]);
 
-    // Speech Recognition & Voice Loading
+    useEffect(() => watchVoices(setVoices), []);
+
+    useEffect(() => {
+        voiceRef.current = { gender: avatarType, name: chosenVoices[avatarType] };
+    }, [avatarType, chosenVoices]);
+
+    // Speech Recognition
     useEffect(() => {
         if (typeof window !== "undefined") {
-            // Load voices for the dropdown
-            const loadVoices = () => {
-                const voices = window.speechSynthesis.getVoices();
-                // Filter for English male voices
-                const filteredMale = voices.filter(v => {
-                    const name = v.name.toLowerCase();
-                    const isEnglish = v.lang.startsWith('en');
-                    const hasMaleIndicator = name.includes('male') || name.includes('david') || name.includes('mark') ||
-                        name.includes('james') || name.includes('guy') || name.includes('christopher') ||
-                        name.includes('george') || name.includes('oliver') || name.includes('harry') ||
-                        name.includes('stefan') || name.includes('danny') || name.includes('marcus') ||
-                        name.includes('ravi') || name.includes('prabhat');
-                    const hasFemaleIndicator = name.includes('female') || name.includes('zira') || name.includes('heera') ||
-                        name.includes('aria') || name.includes('jenny') || name.includes('sara') ||
-                        name.includes('helena') || name.includes('catherine') || name.includes('linda') ||
-                        name.includes('susan') || name.includes('hazel') || name.includes('libby');
-                    return isEnglish && hasMaleIndicator && !hasFemaleIndicator;
-                });
-                setMaleVoices(filteredMale);
-
-                // Filter for English female voices
-                const filteredFemale = voices.filter(v => {
-                    const name = v.name.toLowerCase();
-                    const isEnglish = v.lang.startsWith('en');
-                    const hasFemaleIndicator = name.includes('female') || name.includes('zira') || name.includes('heera') ||
-                        name.includes('aria') || name.includes('jenny') || name.includes('sara') ||
-                        name.includes('helena') || name.includes('catherine') || name.includes('linda') ||
-                        name.includes('susan') || name.includes('hazel') || name.includes('libby');
-                    const hasMaleIndicator = name.includes('male') && !name.includes('female');
-                    return isEnglish && hasFemaleIndicator && !hasMaleIndicator;
-                });
-                setFemaleVoices(filteredFemale);
-
-                // Auto-select defaults
-                if (!selectedMaleVoice && filteredMale.length > 0) {
-                    const best =
-                        filteredMale.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('male')) ||
-                        filteredMale.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('george')) ||
-                        filteredMale.find(v => v.name.includes('Christopher')) ||
-                        filteredMale[0];
-                    setSelectedMaleVoice(best.name);
-                }
-                if (!selectedFemaleVoice && filteredFemale.length > 0) {
-                    const best =
-                        filteredFemale.find(v => v.name.includes('Aria') && v.name.includes('Neural')) ||
-                        filteredFemale.find(v => v.name.includes('Jenny') && v.name.includes('Neural')) ||
-                        filteredFemale.find(v => v.name.toLowerCase().includes('google') && v.name.toLowerCase().includes('female')) ||
-                        filteredFemale.find(v => v.name.includes('Zira')) ||
-                        filteredFemale[0];
-                    setSelectedFemaleVoice(best.name);
-                }
-            };
-
-            loadVoices();
-            if (window.speechSynthesis.onvoiceschanged !== undefined) {
-                window.speechSynthesis.onvoiceschanged = loadVoices;
-            }
-
             if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
                 console.warn("Speech Recognition not supported");
                 return;
@@ -214,6 +168,10 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
         }
     }, []);
 
+    useEffect(() => {
+        onListeningChange?.(isListening);
+    }, [isListening, onListeningChange]);
+
     const toggleListening = () => {
         const recognition = recognitionRef.current;
         if (!recognition) return;
@@ -234,262 +192,105 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
 
     // Safely stop ALL talking
     const stopTalking = () => {
-        if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-        }
-        if (ttsTimeoutRef.current) {
-            clearTimeout(ttsTimeoutRef.current);
-            ttsTimeoutRef.current = null;
-        }
-        if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current.currentTime = 0;
-            audioRef.current = null;
-        }
-        audioQueueRef.current = [];
-        onTalkingStateChange?.(false);
+        stopSpeaking();
+        avatarSpeech.stop();
+        onAvatarStateChange?.("idle");
     };
 
-    const playAudioQueue = async () => {
-        if (audioQueueRef.current.length === 0) {
-            stopTalking();
-            return;
-        }
-
-        const base64Audio = audioQueueRef.current.shift();
-        const audio = new Audio("data:audio/mp3;base64," + base64Audio);
-        audioRef.current = audio;
-
-        audio.onplay = () => onTalkingStateChange?.(true);
-        audio.onended = () => {
-            if (audioQueueRef.current.length > 0) {
-                playAudioQueue();
-            } else {
-                stopTalking();
-            }
-        };
-        audio.onerror = () => stopTalking();
-
-        try {
-            await audio.play();
-        } catch (error) {
-            console.error("Audio playback failed:", error);
-            stopTalking();
-        }
-    };
-
-    const handleSpeakMessage = async (text) => {
-        // Only stop if we're not already transitioning 
-        // to a new audio fetch for the female avatar
-        if (avatarType !== "female") {
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
-            stopTalking();
-        } else {
-            // For female, we want to keep the "isTalking" state true if possible
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
-            // Just clear previous audio without resetting the isTalking state yet
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.currentTime = 0;
-                audioRef.current = null;
-            }
-            audioQueueRef.current = [];
-        }
-
-        if (!text) {
-            stopTalking();
-            return;
-        }
-
-        if (avatarType === "female") {
-            // Check if user has selected a system voice for female
-            if (typeof window !== "undefined" && 'speechSynthesis' in window && selectedFemaleVoice) {
-                const voices = window.speechSynthesis.getVoices();
-                const v = voices.find(v => v.name === selectedFemaleVoice);
-                if (v) {
-                    const utterance = new SpeechSynthesisUtterance(text);
-                    utterance.voice = v;
-                    utterance.pitch = 1.0;
-                    utterance.rate = 1.05;
-
-                    const wordCount = text.split(/\s+/).length;
-                    const estimatedMs = Math.ceil((wordCount / 130) * 60 * 1000) + 3000;
-
-                    utterance.onstart = () => {
-                        onTalkingStateChange?.(true);
-                        ttsTimeoutRef.current = setTimeout(() => stopTalking(), estimatedMs);
-                    };
-                    utterance.onend = () => stopTalking();
-                    window.speechSynthesis.speak(utterance);
-                    return;
-                }
-            }
-
-            // Fallback to API if no free voice selected or found
-            try {
-                console.log("[TTS] Requesting audio for text length:", text.length);
-                onTalkingStateChange?.(true);
-
-                const res = await authFetch('/api/tts', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text, lang: 'en' })
-                });
-
-                if (!res.ok) {
-                    const errorData = await res.json();
-                    throw new Error(errorData.details || "TTS API failed");
-                }
-
-                const data = await res.json();
-                console.log("[TTS] Received chunks:", data.chunks?.length);
-
-                if (data.chunks && data.chunks.length > 0) {
-                    audioQueueRef.current = data.chunks.map(c => c.base64);
-                    playAudioQueue();
-                } else {
-                    console.warn("[TTS] No audio chunks returned");
-                    stopTalking();
-                }
-            } catch (error) {
-                console.error("[TTS] Google TTS error:", error);
-                stopTalking();
-            }
-        } else {
-            // Male Avatar uses standard browser TTS
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                const utterance = new SpeechSynthesisUtterance(text);
-                const wordCount = text.split(/\s+/).length;
-                const estimatedMs = Math.ceil((wordCount / 130) * 60 * 1000) + 3000;
-
-                // Better Male Voice Selection logic
-                const voices = window.speechSynthesis.getVoices();
-                if (voices.length > 0) {
-                    // 1. Try to use the user-selected voice from the UI
-                    let bestMaleVoice = voices.find(v => v.name === selectedMaleVoice);
-
-                    // 2. Fallback to auto-detection if no selection or selection not found
-                    if (!bestMaleVoice) {
-                        bestMaleVoice =
-                            voices.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('male')) ||
-                            voices.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('george')) ||
-                            voices.find(v => v.name.includes('Christopher') && v.name.includes('Neural')) ||
-                            voices.find(v => v.name.includes('Christopher')) ||
-                            voices.find(v => (v.name.includes('Neural') || v.name.includes('Natural')) && (v.name.includes('Guy') || v.name.includes('Christopher') || v.name.includes('Gary'))) ||
-                            voices.find(v => v.name.toLowerCase().includes('google') && v.name.toLowerCase().includes('male')) ||
-                            voices.find(v => v.name.includes('Microsoft James') || v.name.includes('Microsoft Mark') || v.name.includes('Microsoft Ravi')) ||
-                            voices.find(v => v.name.toLowerCase().includes('male')) ||
-                            voices.find(v => v.name.includes('David'));
-                    }
-
-                    if (bestMaleVoice) {
-                        utterance.voice = bestMaleVoice;
-                        // David is harsh at default, so we lower the pitch slightly to soften it
-                        if (bestMaleVoice.name.includes('David')) {
-                            utterance.pitch = 0.9;
-                            utterance.rate = 1.0;
-                        } else {
-                            utterance.pitch = 1.0;
-                            utterance.rate = 1.05; // Slightly faster for natural feel
-                        }
-                    }
-                }
-
-                utterance.onstart = () => {
-                    onTalkingStateChange?.(true);
-                    ttsTimeoutRef.current = setTimeout(() => {
-                        stopTalking();
-                    }, estimatedMs);
-                };
-
-                utterance.onend = () => stopTalking();
-                utterance.onerror = () => stopTalking();
-
-                window.speechSynthesis.speak(utterance);
-            }
-        }
-    };
-
-    const handleSend = async () => {
-        if (!input.trim() || isLoading) return;
-
-        // Cancel any ongoing speech before sending a new message
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-        }
+    // Speak with a voice of the browser. The avatar's mouth follows the words.
+    const handleSpeakMessage = (text) => {
         stopTalking();
+        const rate = 1.05; // slightly faster for a natural feel
+        speak(text, {
+            ...voiceRef.current,
+            rate,
+            onStart: () => {
+                avatarSpeech.startText(text, rate);
+                onAvatarStateChange?.("talking");
+            },
+            onWord: (char) => avatarSpeech.word(char),
+            onEnd: () => {
+                avatarSpeech.stop();
+                onAvatarStateChange?.("idle");
+            },
+        });
+    };
 
+    // Switching the mentor ends what the other one was saying
+    useEffect(() => stopTalking, [avatarType]);
+
+    const handleSend = () => {
+        if (!input.trim() || isLoading) return;
         const userMsg = {
-            id: Date.now().toString(),
+            id: newMessageId(),
             role: "user",
             text: input,
             timestamp: new Date(),
         };
-
-        const newMessages = [...messages, userMsg];
-        setMessages(newMessages);
+        const history = [...conversationOf(messages), userMsg];
         setInput("");
-        setIsLoading(true);
+        // Saved before the reply arrives, so the message is kept even if there is none
+        saveToDB(currentSessionId, history);
+        askMentor(history);
+    };
 
-        const aiMsgId = (Date.now() + 1).toString();
+    const retryReply = () => {
+        if (!isLoading) askMentor(conversationOf(messages));
+    };
+
+    // Gets the reply to the last message of `history`
+    const askMentor = async (history) => {
+        stopTalking();
+        setAnnouncement("");
+        setIsLoading(true);
+        onAvatarStateChange?.("thinking");
+
         const aiMsg = {
-            id: aiMsgId,
+            id: newMessageId(1),
             role: "ai",
             text: "",
             timestamp: new Date(),
         };
-        setMessages((prev) => [...prev, aiMsg]);
+        setMessages([...history, aiMsg]);
 
         try {
             abortControllerRef.current = new AbortController();
 
-            const token = getAuthToken();
-            const response = await fetch("/api/mentor", {
+            const response = await authFetch("/api/mentor", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    "Authorization": `Bearer ${token}`
-                },
-                body: JSON.stringify({ messages: newMessages }),
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ messages: history }),
                 signal: abortControllerRef.current.signal,
             });
 
             if (!response.ok) {
-                throw new Error(`Server error: ${response.status}`);
+                const { message } = await response.json().catch(() => ({}));
+                throw new Error(response.status === 401
+                    ? "Your login has ended. Please log in again."
+                    : message || "Something went wrong. Please try again.");
             }
 
             // Handle streaming
-            let accumulatedText = "";
-
-            onTalkingStateChange?.(true); // Start moving while streaming
+            let reply = "";
 
             for await (const data of readEvents(response.body)) {
                 if (data === '[DONE]') break;
                 const { content } = JSON.parse(data);
                 if (!content) continue;
-                accumulatedText += content;
+                reply += content;
                 setMessages((prev) =>
-                    prev.map((msg) => (msg.id === aiMsgId ? { ...msg, text: accumulatedText } : msg))
+                    prev.map((msg) => (msg.id === aiMsg.id ? { ...msg, text: reply } : msg))
                 );
             }
+            if (!reply.trim()) throw new Error("The mentor sent an empty reply. Please try again.");
 
             setIsLoading(false);
-
-            // Save the complete session to DB
-            const finalMessages = [...newMessages, { id: aiMsgId, role: "ai", text: accumulatedText, timestamp: new Date() }];
-            saveToDB(currentSessionId, finalMessages);
-
-            // Trigger TTS
-            if (accumulatedText) {
-                handleSpeakMessage(accumulatedText);
-            } else {
-                onTalkingStateChange?.(false);
-            }
-
+            setAnnouncement(reply);
+            saveToDB(currentSessionId, [...history, { ...aiMsg, text: reply, timestamp: new Date() }]);
+            saveQueueRef.current.then(progressChanged);
+            const turns = history.filter((m) => m.role === "user").length;
+            if (turns % 5 === 0) pipSay(`${turns} messages in. Try saying your favourite line out loud once.`, { mood: "cheer" });
+            handleSpeakMessage(reply);
         } catch (error) {
             setIsLoading(false);
             stopTalking(); // Always reset avatar on error
@@ -497,16 +298,9 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
             if (error.name === 'AbortError') return;
 
             console.error("Error:", error);
-            const errorMsg = {
-                id: (Date.now() + 2).toString(),
-                role: "ai",
-                text: `⚠️ ${error.message}`,
-                timestamp: new Date(),
-            };
-            setMessages((prev) => {
-                const filtered = prev.filter(msg => msg.id !== aiMsgId);
-                return [...filtered, errorMsg];
-            });
+            setMessages([...history, failedNote(
+                error instanceof TypeError ? "Can't reach the server. Check your connection and try again." : error.message
+            )]);
         }
     };
 
@@ -529,22 +323,22 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                         <Sparkles className="w-5 h-5 text-white" />
                     </div>
                     <div className="flex flex-col">
-                        <h2 className="font-syne font-bold text-lg leading-tight" style={{ color: t.textPrimary }}>Social Mentor</h2>
+                        <h1 className="font-syne font-bold text-lg leading-tight" style={{ color: t.textPrimary }}>Social Mentor</h1>
                         <div className="flex items-center gap-2">
                             <p className="text-[10px] font-bold uppercase tracking-widest" style={{ color: t.textMuted }}>
                                 {isLoading ? "🤔 Thinking..." : "✓ Synchronized"}
                             </p>
                             <div className="flex items-center gap-0">
-                                {(avatarType === "male" ? maleVoices : femaleVoices).length > 0 && (
+                                {speechSupported && mentorVoices.length > 0 && (
                                     <>
                                         <select
-                                            value={avatarType === "male" ? selectedMaleVoice : selectedFemaleVoice}
-                                            onChange={(e) => avatarType === "male" ? setSelectedMaleVoice(e.target.value) : setSelectedFemaleVoice(e.target.value)}
+                                            value={chosenVoice} aria-label="Voice"
+                                            onChange={(e) => setChosenVoices((prev) => ({ ...prev, [avatarType]: e.target.value }))}
                                             suppressHydrationWarning
                                             className="text-[9px] font-bold uppercase bg-transparent border-none focus:ring-0 cursor-pointer p-0 h-auto -mr-1"
                                             style={{ color: t.primary }}
                                         >
-                                            {(avatarType === "male" ? maleVoices : femaleVoices).map(v => (
+                                            {mentorVoices.map(v => (
                                                 <option key={v.name} value={v.name} className="bg-white dark:bg-slate-900 text-black dark:text-white">
                                                     {v.name.replace('Microsoft', '').replace('Google', '').trim()}
                                                 </option>
@@ -554,7 +348,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                                             onClick={() => handleSpeakMessage("Hello, I am your social mentor.")}
                                             suppressHydrationWarning
                                             className="p-1 hover:bg-white/10 rounded-full transition-colors"
-                                            title="Test Voice"
+                                            title="Test Voice" aria-label="Test voice"
                                             style={{ color: t.primary }}
                                         >
                                             <Volume2 className="w-3 h-3" />
@@ -565,6 +359,17 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                         </div>
                     </div>
                 </div>
+                <div className="flex items-center gap-2">
+                {messages.some((m) => m.role === "user") && (
+                    <button
+                        onClick={() => setShowWrapUp(true)}
+                        suppressHydrationWarning
+                        className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border transition-all hover:scale-105 active:scale-95"
+                        style={{ borderColor: t.btnPrimaryBg, color: t.textPrimary }}
+                    >
+                        Wrap up
+                    </button>
+                )}
                 <button
                     onClick={onNewChat}
                     suppressHydrationWarning
@@ -573,6 +378,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                 >
                     + New
                 </button>
+                </div>
             </div>
 
             {/* Messages */}
@@ -605,14 +411,24 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                             }}
                         >
                             <p className="whitespace-pre-wrap leading-relaxed">{msg.text}</p>
+                            {msg.failed && (
+                                <button
+                                    onClick={retryReply}
+                                    disabled={isLoading}
+                                    className="self-start mt-1 px-3 py-1.5 rounded-lg text-xs font-bold text-white hover:brightness-110 transition-all disabled:opacity-50"
+                                    style={{ backgroundColor: t.btnPrimaryBg }}
+                                >
+                                    Try again
+                                </button>
+                            )}
                             <div className="flex items-center justify-between mt-2">
-                                {msg.role === "ai" && !isLoading && msg.text && (
-                                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                {speechSupported && msg.role === "ai" && !msg.failed && !isLoading && msg.text && (
+                                    <div className="flex items-center gap-2">
                                         <button
                                             onClick={(e) => { e.stopPropagation(); handleSpeakMessage(msg.text); }}
                                             suppressHydrationWarning
                                             className="text-[10px] hover:text-white hover:bg-white/20 px-1.5 py-0.5 rounded flex items-center gap-1 bg-white/10"
-                                            title="Listen to message again"
+                                            title="Listen to message again" aria-label="Listen"
                                             style={{ color: t.textPrimary }}
                                         >
                                             <Volume2 className="w-3 h-3" /> <span className="hidden sm:inline">Listen</span>
@@ -621,7 +437,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                                             onClick={(e) => { e.stopPropagation(); stopTalking(); }}
                                             suppressHydrationWarning
                                             className="text-[10px] hover:text-red-300 hover:bg-red-500/30 px-1.5 py-0.5 rounded flex items-center gap-1 bg-white/10"
-                                            title="Stop Speaking"
+                                            title="Stop Speaking" aria-label="Stop"
                                             style={{ color: t.textPrimary }}
                                         >
                                             <Square className="w-3 h-3 fill-current" /> <span className="hidden sm:inline">Stop</span>
@@ -630,9 +446,9 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                                 )}
                                 {msg.text && (
                                     <span className={cn(
-                                        "text-[10px] opacity-40 ml-auto",
+                                        "text-[10px] ml-auto",
                                         msg.role === "user" && "mt-1"
-                                    )} style={{ color: t.textPrimary }}>
+                                    )} style={{ color: t.textMuted }}>
                                         {msg.timestamp.toLocaleTimeString([], {
                                             hour: "2-digit",
                                             minute: "2-digit",
@@ -659,6 +475,9 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                 <div ref={messagesEndRef} />
             </div>
 
+            {/* Read out once, when the whole reply is there */}
+            <p className="sr-only" aria-live="polite">{announcement}</p>
+
             {/* Input Area */}
             <div className="p-4 border-t" style={{ backgroundColor: t.glassBg, borderColor: t.separator }}>
                 <div className="relative flex items-center gap-2 max-w-4xl mx-auto">
@@ -674,7 +493,8 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                             isLoading && "opacity-50 cursor-not-allowed"
                         )}
                         style={!isListening ? { backgroundColor: t.btnSecondaryBg, color: t.textPrimary, border: `1px solid ${t.cardBorder}` } : {}}
-                        title="Toggle Voice Input"
+                        title="Toggle Voice Input" aria-label="Voice input"
+                        aria-pressed={isListening}
                     >
                         <Mic className="w-5 h-5" />
                     </button>
@@ -686,7 +506,7 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                             onKeyDown={handleKeyPress}
                             disabled={isLoading}
                             suppressHydrationWarning
-                            placeholder={isLoading ? "Neural processing..." : "Share your thoughts..."}
+                            placeholder={isLoading ? "Neural processing..." : "Share your thoughts..."} aria-label="Message"
                             className="w-full border focus:ring-2 focus:ring-offset-2 rounded-2xl p-3.5 text-sm sm:text-base placeholder:text-gray-400 transition-all shadow-inner"
                             style={{
                                 backgroundColor: 'rgba(255, 255, 255, 0.05)',
@@ -698,16 +518,25 @@ export function ChatInterface({ onTalkingStateChange, sessionId, initialMessages
                     </div>
 
                     <button
-                        onClick={handleSend}
+                        onClick={handleSend} aria-label="Send message"
                         disabled={!input.trim() || isLoading}
                         suppressHydrationWarning
                         className="p-3.5 rounded-2xl transition-all shadow-lg hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-                        style={{ backgroundColor: t.primary, color: '#fff' }}
+                        style={{ backgroundColor: t.btnPrimaryBg, color: '#fff' }}
                     >
                         <Send className="w-5 h-5" />
                     </button>
                 </div>
             </div>
+
+            <Dialog open={showWrapUp} onOpenChange={setShowWrapUp}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Nice conversation</DialogTitle>
+                    </DialogHeader>
+                    {showWrapUp && <SessionRewards />}
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

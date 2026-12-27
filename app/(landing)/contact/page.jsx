@@ -26,6 +26,7 @@ export default function ContactPage() {
     setSending(true);
     try {
       const res = await fetch('/api/feedback', {
+        credentials: 'omit', // sent as typed, also by someone who is logged in
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...form, type: 'contact' }),
@@ -42,7 +43,7 @@ export default function ContactPage() {
   };
 
   return (
-    <main className="w-full max-w-xl mx-auto px-4 pt-28 pb-16">
+    <div className="w-full max-w-xl mx-auto px-4 pt-28 pb-16">
       <h1 className="text-3xl font-bold text-foreground">Contact us</h1>
       <p className="mt-2 text-muted-foreground">Ask a question or tell us what went wrong. We reply by email.</p>
       {sent ? (
@@ -70,6 +71,6 @@ export default function ContactPage() {
           <Button type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send message'}</Button>
         </form>
       )}
-    </main>
+    </div>
   );
 }

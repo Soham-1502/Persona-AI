@@ -3,9 +3,11 @@
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { authFetch } from '@/lib/auth-client';
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import { toast } from 'sonner';
 import BackButton from '@/app/components/micro-learning/BackButton';
+import SessionRewards from '@/app/components/pip/SessionRewards';
+import { pipSay } from '@/lib/pip';
 import { 
   Brain, 
   Lock, 
@@ -51,7 +53,8 @@ function QuizContent() {
   // Theme constants
   const t = {
     bg: 'transparent',
-    accent: isLight ? '#9067C6' : '#934CF0',
+    accent: isLight ? '#643e99' : '#bb9af7',
+    button: isLight ? '#8257b8' : '#8a45e6',
     accentEnd: isLight ? '#4338CA' : '#4338CA',
     glass: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(147, 76, 240, 0.05)',
     border: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
@@ -60,6 +63,48 @@ function QuizContent() {
     warning: '#eab308',
     textPrimary: isLight ? '#242038' : '#ffffff',
     textMuted: isLight ? '#655A7C' : '#94a3b8',
+  };
+
+  // Helper to sync state to backend
+  const saveActiveSession = async (
+    currentMcqs = mcqs,
+    answers = selectedAnswers,
+    skipSet = skipped,
+    idx = currentIndex,
+    maxAcc = maxReached
+  ) => {
+    try {
+      if (!isAuthenticated()) return;
+
+      const answeredCount = Object.keys(answers).length + skipSet.size;
+      // Carry over title/videoId from localStorage if stored by video page
+      const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
+
+      await authFetch('/api/micro-learning/active-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sessionId,
+          gameType: 'mcq',
+          title: videoTitle,
+          questions: currentMcqs,
+          questionsAnswered: answeredCount,
+          quizState: {
+            stage: 'quiz',
+            selectedAnswers: answers,
+            skipped: Array.from(skipSet),
+            currentIndex: idx,
+            maxReached: maxAcc,
+            videoId: videoId,
+            videoTitle
+          }
+        })
+      });
+    } catch (err) {
+      console.error('Failed to save active session:', err);
+    }
   };
 
   useEffect(() => {
@@ -73,11 +118,8 @@ function QuizContent() {
 
       // 2. Try to load existing active session
       try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const res = await fetch('/api/micro-learning/active-session', {
-            headers: { Authorization: `Bearer ${token}` }
-          });
+        if (isAuthenticated()) {
+          const res = await authFetch('/api/micro-learning/active-session');
           const data = await res.json();
           if (data?.session) {
             const s = data.session;
@@ -131,50 +173,6 @@ function QuizContent() {
 
     initSession();
   }, []);
-
-  // Helper to sync state to backend
-  const saveActiveSession = async (
-    currentMcqs = mcqs,
-    answers = selectedAnswers,
-    skipSet = skipped,
-    idx = currentIndex,
-    maxAcc = maxReached
-  ) => {
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) return;
-
-      const answeredCount = Object.keys(answers).length + skipSet.size;
-      // Carry over title/videoId from localStorage if stored by video page
-      const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
-
-      await fetch('/api/micro-learning/active-session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          sessionId,
-          gameType: 'mcq',
-          title: videoTitle,
-          questions: currentMcqs,
-          questionsAnswered: answeredCount,
-          quizState: {
-            stage: 'quiz',
-            selectedAnswers: answers,
-            skipped: Array.from(skipSet),
-            currentIndex: idx,
-            maxReached: maxAcc,
-            videoId: videoId,
-            videoTitle
-          }
-        })
-      });
-    } catch (err) {
-      console.error('Failed to save active session:', err);
-    }
-  };
 
   const handleOptionSelect = (questionIndex, option) => {
     if (submitted) return;
@@ -247,16 +245,15 @@ function QuizContent() {
       setResults(data.results);
       setXpEarned(data.xpEarned);
       setSubmitted(true);
+      pipSay(`${data.correctCount} of ${data.results.length} right. Read the explanations below, then say it back in your own words.`, { mood: 'cheer' });
       // For the articulation-results page
       localStorage.setItem('mainMcqPoints', data.xpEarned.toString());
 
       // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
       try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          await fetch('/api/micro-learning/active-session', {
+        if (isAuthenticated()) {
+          await authFetch('/api/micro-learning/active-session', {
             method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${token}` }
           });
         }
       } catch (err) {
@@ -312,7 +309,7 @@ function QuizContent() {
             onClick={() => router.back()}
             style={{
               padding: '14px 28px', borderRadius: '16px',
-              background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+              background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
               color: '#fff', border: 'none', fontWeight: '800', cursor: 'pointer',
               boxShadow: isLight ? '0 10px 25px rgba(144, 103, 198, 0.2)' : '0 10px 25px rgba(67, 56, 202, 0.3)',
             }}
@@ -423,6 +420,8 @@ function QuizContent() {
             }}>{xpEarned > 0 ? `+${xpEarned} XP` : 'Already earned for this video'}</span>
           </div>
 
+          <SessionRewards className="mb-8" />
+
           {/* Detailed Review */}
           <h3 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '16px' }}>Detailed Review</h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '40px' }}>
@@ -517,7 +516,7 @@ function QuizContent() {
               width: '100%',
               padding: '20px',
               borderRadius: '16px',
-              background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+              background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
               color: '#fff',
               border: 'none',
               fontWeight: '900',
@@ -603,7 +602,7 @@ function QuizContent() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '12px' }}>
             <p style={{
               fontSize: '10px', fontWeight: '900', letterSpacing: '0.1em',
-              color: isLight ? '#9067C6' : '#a5b4fc', textTransform: 'uppercase', margin: 0,
+              color: isLight ? '#643e99' : '#a5b4fc', textTransform: 'uppercase', margin: 0,
             }}>Assessment Neural Path</p>
             <span style={{ fontSize: '12px', fontWeight: '700', color: t.accent }}>
               {Math.round(progress)}%
@@ -641,11 +640,17 @@ function QuizContent() {
             const isAccessible = idx <= maxReached;
 
             return (
-              <div
+              <button
                 key={idx}
-                onClick={() => { if (isAccessible) setCurrentIndex(idx); }}
+                type="button"
+                disabled={!isAccessible}
+                aria-current={isActive ? 'step' : undefined}
+                onClick={() => setCurrentIndex(idx)}
                 className={isAccessible ? 'segment-item' : ''}
                 style={{
+                  width: '100%',
+                  font: 'inherit',
+                  textAlign: 'left',
                   background: isActive
                     ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.1)')
                     : isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
@@ -679,14 +684,14 @@ function QuizContent() {
                 ) : (
                   <Lock size={14} color={t.textMuted} strokeWidth={2} />
                 )}
-              </div>
+              </button>
             );
           })}
         </nav>
       </aside>
 
       {/* ── Main Content ── */}
-      <main
+      <div
         style={{
           flex: 1,
           padding: '24px',
@@ -772,7 +777,7 @@ function QuizContent() {
                   <div style={{
                     width: '40px',
                     height: '40px',
-                    background: isSelected ? t.accent : (isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass),
+                    background: isSelected ? t.button : (isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass),
                     border: `1px solid ${t.border}`,
                     borderRadius: '16px',
                     display: 'flex',
@@ -834,7 +839,7 @@ function QuizContent() {
                 disabled={isSaving}
                 style={{
                   padding: '16px 40px',
-                  background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+                  background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
                   borderRadius: '16px',
                   color: '#fff',
                   fontWeight: '900',
@@ -862,7 +867,7 @@ function QuizContent() {
                 onClick={handleNext}
                 style={{
                   padding: '16px 40px',
-                  background: `linear-gradient(135deg, ${t.accent}, ${t.accentEnd})`,
+                  background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
                   borderRadius: '16px',
                   color: '#fff',
                   fontWeight: '900',
@@ -887,7 +892,7 @@ function QuizContent() {
             )}
           </div>
         </div>
-      </main>
+      </div>
 
       {/* Scoped CSS */}
       <style>{`
@@ -926,11 +931,13 @@ function QuizContent() {
         }
 
         @media (max-width: 1023px) {
+          .ml-quiz-root {
+            flex-direction: column !important;
+          }
           .ml-quiz-sidebar {
-            width: 100%;
+            width: auto !important;
             height: auto;
-            margin: 16px;
-            margin-bottom: 0;
+            margin: 64px 16px 0 !important;
             border-right: 1px solid ${t.border};
             border-bottom: none;
             border-radius: 16px;
@@ -955,7 +962,7 @@ function QuizContent() {
           border-color: ${t.accent} !important;
         }
         .option-btn:hover div:first-child {
-          background: ${t.accent} !important;
+          background: ${t.button} !important;
           color: #fff !important;
         }
         .segment-item:hover {

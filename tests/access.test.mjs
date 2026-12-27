@@ -5,7 +5,9 @@ import { aiRequests, api, load, newUser, setAiReply, together, User } from "./he
 
 // Routes that work without a login. Everything else must refuse guests.
 const FOR_GUESTS = [
-  "auth/forgot-password", "auth/google", "auth/login", "auth/register", "auth/verify-reset-otp", "feedback",
+  "auth/forgot-password", "auth/google", "auth/login", "auth/logout", "auth/register", "auth/resend-signup", "auth/verify-reset-otp",
+  "auth/verify-signup", "feedback",
+  "photos/[id]", // public for public profiles, and 404 otherwise: see photos.test.mjs
 ];
 
 test("every other route refuses guests and bad logins", async () => {

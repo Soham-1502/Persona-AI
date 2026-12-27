@@ -66,6 +66,13 @@ export default function LandingHeader() {
                         </a>
                         <ToolsMenu />
                         <a
+                            href="#pricing"
+                            onClick={(e) => handleScrollToSection(e, 'pricing')}
+                            className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                        >
+                            Pricing
+                        </a>
+                        <a
                             href="#about"
                             onClick={(e) => handleScrollToSection(e, 'about')}
                             className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"

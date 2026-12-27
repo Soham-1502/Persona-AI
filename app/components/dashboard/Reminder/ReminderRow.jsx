@@ -55,14 +55,13 @@ export default function ReminderRow({ reminder, onToggle, onReminderUpdated, onR
             </div>
             <div>
                 <DropdownMenu>
-                    <DropdownMenuTrigger>
+                    <DropdownMenuTrigger aria-label={`Options for ${reminder.title}`} className="rounded-md">
                         <EllipsisVertical className="w-5 h-5 text-muted-foreground hover:text-foreground cursor-pointer" />
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" side="top" sideOffset={10}>
                         <EditReminderDialog
                             reminder={reminder}
                             onReminderUpdated={(updatedReminder) => {
-                                console.log("Reminder updated:", updatedReminder);
                                 if (onReminderUpdated) {
                                     onReminderUpdated(updatedReminder);
                                 }

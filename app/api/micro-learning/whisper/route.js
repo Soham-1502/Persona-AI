@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { audioFile, requireUser, route } from '@/lib/api';
 import { withGroqFallback } from '@/lib/groq-keys';
+import { WHISPER_MODEL } from '@/lib/ai-models';
 
 /**
  * POST handler for audio transcription
@@ -16,7 +17,7 @@ export const POST = route(async (req) => {
     const transcription = await withGroqFallback((groqClient) => 
       groqClient.audio.transcriptions.create({
         file,
-        model: "whisper-large-v3",
+        model: WHISPER_MODEL,
         // IMPORTANT: We prompt the AI to keep disfluencies for our clutter audit
         prompt: "Transcribe the audio exactly as spoken. Include all filler words like um, ah, uh, like, so, and basically. Do not clean up the speech.",
         response_format: "verbose_json",

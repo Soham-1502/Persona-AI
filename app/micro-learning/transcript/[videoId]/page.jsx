@@ -95,7 +95,7 @@ export default function TranscriptPage() {
             Note: This transcript is generated automatically in the background when the video reaches ~70% playback.
           </p>
           <p>
-            If it's not available yet, try again later or check if the video has been watched far enough.
+            If it&apos;s not available yet, try again later or check if the video has been watched far enough.
           </p>
         </div>
       </div>

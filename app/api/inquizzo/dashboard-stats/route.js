@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser, route } from "@/lib/api";
+import { periodDays, periodStart } from "@/lib/activity";
 import UserAttempt from "@/models/UserAttempt";
 import User from "@/models/User";
 import mongoose from "mongoose";
@@ -13,27 +14,11 @@ export const GET = route(async (req) => {
         const { searchParams } = new URL(req.url);
         const range = searchParams.get('range') || 'last7';
 
-        // Calculate date filter
-        let dateFilter = {};
-        const now = new Date();
-        if (range === 'today') {
-            const twentyFourHoursAgo = new Date();
-            twentyFourHoursAgo.setHours(twentyFourHoursAgo.getHours() - 24);
-            dateFilter = { timestamp: { $gte: twentyFourHoursAgo } };
-        } else if (range === 'last7') {
-            const sevenDaysAgo = new Date();
-            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-            dateFilter = { timestamp: { $gte: sevenDaysAgo } };
-        } else if (range === 'last30') {
-            const thirtyDaysAgo = new Date();
-            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-            dateFilter = { timestamp: { $gte: thirtyDaysAgo } };
-        }
-
+        const days = periodDays(range);
         const matchCriteria = {
             userId: userId,
             moduleId: 'inQuizzo',
-            ...dateFilter
+            timestamp: { $gte: periodStart(range) }
         };
 
         // 1. Fetch InQuizzo specific attempts for recent activity
@@ -141,27 +126,12 @@ export const GET = route(async (req) => {
             await user.save();
         }
 
-        let scoreTag = "";
-        let questsTag = "";
-        let accuracyTag = "";
-        let highestTag = "";
-
-        if (range === 'today') {
-            scoreTag = `+${aggregated.totalScore} today`;
-            questsTag = `+${aggregated.questsAnswered} today`;
-            accuracyTag = aggregated.questsAnswered > 0 ? "Daily Average" : "No Data Today";
-            highestTag = "All Time Best";
-        } else if (range === 'last7') {
-            scoreTag = `+${aggregated.totalScore} this week`;
-            questsTag = `+${aggregated.questsAnswered} this week`;
-            accuracyTag = aggregated.questsAnswered > 0 ? "Weekly Average" : "No Data this Week";
-            highestTag = "All Time Best";
-        } else {
-            scoreTag = `+${aggregated.totalScore} this month`;
-            questsTag = `+${aggregated.questsAnswered} this month`;
-            accuracyTag = aggregated.questsAnswered > 0 ? "Monthly Average" : "No Data this Month";
-            highestTag = "All Time Best";
-        }
+        const period = days === 1 ? 'today' : `in the last ${days} days`;
+        const scoreTag = `+${aggregated.totalScore} ${period}`;
+        const questsTag = `+${aggregated.questsAnswered} ${period}`;
+        let accuracyTag = days === 1 ? 'Daily Average' : `Last ${days} Days Average`;
+        if (!aggregated.questsAnswered) accuracyTag = days === 1 ? 'No Data Today' : `No Data in the Last ${days} Days`;
+        const highestTag = "All Time Best";
 
         return NextResponse.json({
             stats: {
@@ -178,7 +148,7 @@ export const GET = route(async (req) => {
                 name: item.question.substring(0, 40) + (item.question.length > 40 ? '...' : ''),
                 topic: item.difficulty, // Placeholder as 'topic' isn't explicitly in UserAttempt but difficulty is
                 score: item.score,
-                date: new Date(item.timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+                date: new Date(item.timestamp).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' }),
                 status: item.isCorrect ? 'Completed' : 'Failed', // Simplified status mapping
                 type: item.gameType || 'quiz'
             }))

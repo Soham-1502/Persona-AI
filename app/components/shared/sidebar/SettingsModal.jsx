@@ -149,6 +149,13 @@ export default function SettingsModal({ isOpen, onClose }) {
                                     </button>
                                 </div>
                             </div>
+                            <Link href="/onboarding" onClick={onClose} className="flex items-center justify-between rounded-lg border p-4 dark:border-white/10 hover:border-primary/50">
+                                <span>
+                                    <span className="block font-medium text-foreground">Your plan</span>
+                                    <span className="block text-sm text-muted-foreground">Change your goal, daily pace, coaching style and mentor.</span>
+                                </span>
+                                <span aria-hidden="true">→</span>
+                            </Link>
                         </TabsContent>
 
                         {/* NOTIFICATIONS TAB */}
@@ -242,7 +249,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                     </p>
                     <button
                         onClick={onClose}
-                        className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-white font-medium transition-all shadow-md active:scale-95 cursor-pointer"
+                        className="w-full sm:w-auto px-6 py-2.5 rounded-lg bg-primary-strong hover:bg-primary-strong/90 text-white font-medium transition-all shadow-md active:scale-95 cursor-pointer"
                     >
                         Done
                     </button>

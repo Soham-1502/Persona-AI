@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { aiRequests, api, fetchReplies, model, newUser, setAiReply, together, User } from "./helpers/app.mjs";
 
 const UserAttempt = await model("UserAttempt");
+await model("VideoNote"); // the notes test needs its unique index
 const VideoQuiz = await model("VideoQuiz");
 const videoId = "abcdefghijk";
 const mcqs = Array.from({ length: 8 }, (_, i) => ({

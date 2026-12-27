@@ -23,6 +23,8 @@ const chartConfig = {
   inQuizzo: { label: "InQuizzo", color: "var(--chart-4)" },
 };
 
+const periodText = { today: "from today", last7: "from the last 7 days", last30: "from the last 30 days" };
+
 export const ActivityChart = React.memo(function ActivityChart({ data, selectedDate, isLoading = false }) {
   const [activeChart, setActiveChart] = React.useState("confidenceCoach");
 
@@ -38,11 +40,12 @@ export const ActivityChart = React.memo(function ActivityChart({ data, selectedD
 
   const tickFormatter = React.useCallback((value) => {
     const date = new Date(value);
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    // The dates are plain days (YYYY-MM-DD), read as UTC so they don't move by one
+    return date.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
   }, []);
 
   const tooltipLabelFormatter = React.useCallback((value) => {
-    return new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return new Date(value).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
   }, []);
 
   const { resolvedTheme } = useTheme();
@@ -51,22 +54,22 @@ export const ActivityChart = React.memo(function ActivityChart({ data, selectedD
   const t = isLight ? {
     cardBg: 'var(--card)',
     cardBorder: 'var(--border)',
-    primary: '#9067C6',
+    primary: '#643e99',
     tabActiveBg: 'color-mix(in srgb, var(--primary) 12%, transparent)',
-    tabActiveColor: '#9067C6',
+    tabActiveColor: '#643e99',
     tabBorder: 'var(--border)',
     textPrimary: '#242038',
-    textMuted: '#655A7C',
+    textMuted: '#53486a',
     gridColor: 'color-mix(in srgb, var(--border) 10%, transparent)',
   } : {
     cardBg: 'var(--card)',
     cardBorder: 'var(--border)',
-    primary: '#934cf0',
+    primary: '#bb9af7',
     tabActiveBg: 'color-mix(in srgb, var(--primary) 12%, transparent)',
-    tabActiveColor: '#934cf0',
+    tabActiveColor: '#bb9af7',
     tabBorder: 'var(--border)',
     textPrimary: '#ffffff',
-    textMuted: '#94A3B8',
+    textMuted: '#A9B6C9',
     gridColor: 'color-mix(in srgb, var(--border) 10%, transparent)',
   };
 
@@ -130,7 +133,7 @@ export const ActivityChart = React.memo(function ActivityChart({ data, selectedD
         <div className="flex flex-col sm:flex-row" style={{ borderBottom: `1px solid ${t.tabBorder}` }}>
           <div className="flex flex-col justify-center gap-1 px-6 py-4">
             <span className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: t.textMuted }}>Activity Chart</span>
-            <p className="text-[11px]" style={{ color: t.textMuted + 'aa' }}>{`Showing total sessions from the last 7 days`}</p>
+            <p className="text-[11px]" style={{ color: t.textMuted }}>{`Showing total sessions ${periodText[selectedDate] ?? periodText.last7}`}</p>
           </div>
 
           <div className="flex overflow-x-auto flex-nowrap sm:ml-auto">
@@ -139,7 +142,7 @@ export const ActivityChart = React.memo(function ActivityChart({ data, selectedD
               return (
                 <button
                   key={key}
-                  onClick={() => setActiveChart(key)}
+                  onClick={() => setActiveChart(key)} aria-pressed={isActive}
                   className="relative flex flex-1 flex-col items-center justify-center gap-1 px-4 py-3 sm:px-6 sm:py-4 text-center transition-all duration-200 min-w-[5rem] border-l first:border-l-0"
                   style={{
                     borderColor: t.tabBorder,

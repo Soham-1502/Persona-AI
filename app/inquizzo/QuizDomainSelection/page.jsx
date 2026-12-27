@@ -25,8 +25,11 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
 import { QUIZ_STRUCTURE } from "@/lib/quizData";
 import { toast, Toaster } from "sonner";
-import { authFetch } from "@/lib/auth-client";
+import { speak, stopSpeaking, useCanSpeak } from "@/lib/speak";
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import SoftOrb from '@/app/components/shared/SoftOrb';
+import SessionRewards from '@/app/components/pip/SessionRewards';
+import { pipAnswer } from '@/lib/pip';
 
 // ─── ICON MAPS ───────────────────────────────────────────────────────────────
 const DOMAIN_ICON_MAP = {
@@ -120,6 +123,9 @@ const CARD_HOVER_VARIANTS = {
   hover: { y: -8, scale: 1.02, boxShadow: "0 24px 48px rgba(0,0,0,0.5)", transition: { duration: 0.25, ease: "easeOut" } },
 };
 
+// Outside the component: the clock is only read when an answer is sent, never while drawing
+const secondsSince = (start) => Math.round((Date.now() - start) / 1000);
+
 const QuizDomainSelectionInner = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -165,14 +171,27 @@ const QuizDomainSelectionInner = () => {
   const [sessionScore, setSessionScore] = useState(0);
   const [showSessionEnd, setShowSessionEnd] = useState(false);
   const [chatHistory, setChatHistory] = useState([]);
-  const questionStartTimeRef = useRef(Date.now());
+
+  // Pip reacts to each graded answer, with the explanation behind "Why?". Only graded answers
+  // reach the history, so error messages get no reaction.
+  useEffect(() => {
+    const last = chatHistory.at(-1);
+    if (showResult && last) pipAnswer(last.isCorrect, last.feedback);
+  }, [chatHistory.length]); // eslint-disable-line react-hooks/exhaustive-deps -- once per answer
+  const questionStartTimeRef = useRef(0); // set when a question is shown
   const isRestoringSessionRef = useRef(false);
   const hasRestoredRef = useRef(false);  // guard against StrictMode double-fire
   const allQuestionsRef = useRef([]);  // stores all fetched {question, answer} objects
   const isTransitioningRef = useRef(false);
   const recognitionRef = useRef(null);
+  // For leaving the page: cleared first, so that onend doesn't submit a half-spoken answer
+  const dropRecognition = () => {
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    recognition?.abort();
+  };
   const currentQuestionRef = useRef({ question: "", answer: "" });
-  const voicesRef = useRef([]);
+  const speechSupported = useCanSpeak();
   const transcriptRef = useRef("");
   const isManualStopRef = useRef(false);
 
@@ -209,7 +228,7 @@ const QuizDomainSelectionInner = () => {
   // Premium Theme Tokens (Synced with RandomQuiz)
   const t = isLight ? {
     pageBg: '#E8E0F0',
-    primary: '#9067C6',
+    primary: '#643e99',
     primaryLight: '#8D86C9',
     accent: '#D6CA98',
     mint: '#CEF9F2',
@@ -221,15 +240,15 @@ const QuizDomainSelectionInner = () => {
     cardBorder: 'rgba(101, 90, 124, 0.2)',
     cardInnerBg: 'rgba(206, 249, 242, 0.3)',
     textPrimary: '#242038',
-    textSecondary: '#655A7C',
-    textMuted: '#655A7C',
-    textSubtle: '#8D86C9',
-    btnPrimaryBg: '#9067C6',
-    btnPrimaryHover: '#7B56B3',
+    textSecondary: '#53486a',
+    textMuted: '#53486a',
+    textSubtle: '#643e99',
+    btnPrimaryBg: '#8257b8',
+    btnPrimaryHover: '#6f47a3',
     btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',
     btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',
     btnSecondaryText: '#242038',
-    micGradientFrom: '#9067C6',
+    micGradientFrom: '#8257b8',
     micGradientTo: '#655A7C',
     micGlow: 'rgba(171, 146, 191, 0.3)',
     badgeBg: 'rgba(144, 103, 198, 0.15)',
@@ -243,7 +262,7 @@ const QuizDomainSelectionInner = () => {
     statBg: 'rgba(206, 249, 242, 0.35)',
     statLabel: '#655A7C',
     statValue: '#242038',
-    statAccent: '#9067C6',
+    statAccent: '#643e99',
     diffBg: 'rgba(175, 193, 214, 0.3)',
     diffBorder: 'rgba(101, 90, 124, 0.2)',
     diffInactive: '#655A7C',
@@ -265,9 +284,9 @@ const QuizDomainSelectionInner = () => {
     searchPlaceholder: '#655A7C',
   } : {
     pageBg: null,
-    primary: '#934cf0',
+    primary: '#bb9af7',
     primaryLight: '#934cf0',
-    accent: '#934cf0',
+    accent: '#bb9af7',
     mint: '#934cf0',
     steel: '#934cf0',
     glassBg: 'rgba(147, 76, 240, 0.05)',
@@ -280,24 +299,24 @@ const QuizDomainSelectionInner = () => {
     textSecondary: '#ffffff',
     textMuted: '#94A3B8',
     textSubtle: '#94A3B8',
-    btnPrimaryBg: '#934cf0',
+    btnPrimaryBg: '#8a45e6',
     btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
     btnSecondaryBg: 'rgba(147, 76, 240, 0.05)',
     btnSecondaryBorder: 'rgba(255, 255, 255, 0.1)',
     btnSecondaryText: '#CBD5E1',
-    micGradientFrom: '#934cf0',
+    micGradientFrom: '#8a45e6',
     micGradientTo: '#4338ca',
     micGlow: 'rgba(147, 76, 240, 0.2)',
     badgeBg: 'rgba(147, 76, 240, 0.2)',
     badgeBorder: 'rgba(147, 76, 240, 0.3)',
-    badgeText: '#934cf0',
+    badgeText: '#bb9af7',
     orb1: 'rgba(147, 76, 240, 0.4)',
     orb2: 'rgba(79, 70, 229, 0.4)',
     orb3: 'rgba(88, 28, 135, 0.2)',
     statBg: 'rgba(24, 16, 34, 0.3)',
     statLabel: '#64748B',
     statValue: '#ffffff',
-    statAccent: '#934cf0',
+    statAccent: '#bb9af7',
     diffBg: 'rgba(24, 16, 34, 0.5)',
     diffBorder: 'rgba(255, 255, 255, 0.05)',
     diffInactive: '#64748B',
@@ -317,23 +336,18 @@ const QuizDomainSelectionInner = () => {
     searchPlaceholder: '#94A3B8',
   };
 
-  const getAuthToken = () => localStorage.getItem("token") || localStorage.getItem("authToken");
-
   const makeAuthenticatedRequest = async (url, options = {}) => {
-    const token = getAuthToken();
-    if (!token) throw new Error("No authentication token found");
-
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 120000); // 2-minute limit
 
     const config = {
       ...options,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...options.headers },
+      headers: { "Content-Type": "application/json", ...options.headers },
       signal: controller.signal
     };
 
     try {
-      const response = await fetch(url, config);
+      const response = await authFetch(url, config);
       clearTimeout(timeoutId);
 
       if (response.status === 401) throw new Error("Authentication failed");
@@ -357,85 +371,6 @@ const QuizDomainSelectionInner = () => {
     if (topic) p.push(encodeURIComponent(topic));
     window.history.pushState({}, "", "/" + p.join("/"));
   };
-
-  const parseCurrentURL = () => {
-    if (typeof window === "undefined") return;
-    const parts = window.location.pathname.split("/").filter(Boolean);
-    if (parts.length >= 2 && parts[0] === "Quiz") {
-      const domain = decodeURIComponent(parts[1]);
-      const category = parts[2] ? decodeURIComponent(parts[2]) : null;
-      const subCategory = parts[3] ? decodeURIComponent(parts[3]) : null;
-      const topic = parts[4] ? decodeURIComponent(parts[4]) : null;
-      if (QUIZ_STRUCTURE[domain]) {
-        setSelectedDomain(domain);
-        if (category && QUIZ_STRUCTURE[domain].categories[category]) {
-          setSelectedCategory(category); setCurrentView("subCategories");
-          if (subCategory && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory]) {
-            setSelectedSubCategory(subCategory); setCurrentView("topics");
-            if (topic && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory].topics[topic]) {
-              setSelectedTopic(topic); setCurrentView("quiz"); fetchQuestion(domain, category, subCategory, topic);
-            }
-          }
-        } else if (category) setCurrentView("categories");
-      }
-    }
-  };
-
-  useEffect(() => {
-    parseCurrentURL();
-    setParticles([...Array(20)].map(() => ({ left: `${Math.random() * 100}%`, top: `${Math.random() * 100}%`, delay: `${Math.random() * 5}s` })));
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) setIsBrowserSupported(false);
-    // Check for existing session to resume
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const session = JSON.parse(saved);
-        if (session && session.quiz_id && session.quiz_id !== 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < SESSION_LENGTH) {
-          if (!hasRestoredRef.current) {
-            hasRestoredRef.current = true;
-            if (shouldResume) {
-              // Navigated from dashboard — resume immediately without the toast
-              restoreSession(session);
-            } else {
-              const pct = Math.round((session.current_index / SESSION_LENGTH) * 100);
-              toast(
-                `You have an incomplete quiz (${pct}% completed). Would you like to resume or start a new session?`,
-                {
-                  duration: 15000,
-                  action: {
-                    label: 'Resume',
-                    onClick: () => restoreSession(session),
-                  },
-                  cancel: {
-                    label: 'New Session',
-                    onClick: () => {
-                      localStorage.removeItem(STORAGE_KEY);
-                    },
-                  },
-                }
-              );
-            }
-          }
-        } else if (shouldResume && !hasRestoredRef.current) {
-          // No valid localStorage session but ?resume=true — try the DB
-          hasRestoredRef.current = true;
-          loadActiveSession();
-        }
-      } else if (shouldResume && !hasRestoredRef.current) {
-        // No localStorage session at all but ?resume=true — try the DB
-        hasRestoredRef.current = true;
-        loadActiveSession();
-      }
-    } catch (e) {
-      console.warn('Failed to check saved session:', e);
-      if (shouldResume && !hasRestoredRef.current) {
-        hasRestoredRef.current = true;
-        loadActiveSession();
-      }
-    }
-    return () => { if (recognitionRef.current) recognitionRef.current.abort(); };
-  }, []);
 
   // ── Session Persistence Helpers ────────────────────────────
   const getQuizId = () => [selectedDomain, selectedCategory, selectedSubCategory, selectedTopic].filter(Boolean).join(':');
@@ -466,84 +401,6 @@ const QuizDomainSelectionInner = () => {
       console.warn('Failed to save session:', e);
     }
   };
-
-  const clearSession = () => {
-    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Failed to clear session:', e); }
-  };
-
-  const restoreSession = (session) => {
-    isRestoringSessionRef.current = true;
-    sessionIdRef.current = session.session_id || crypto.randomUUID();
-    allQuestionsRef.current = session.questions;
-    const idx = session.current_index || 0;
-    const currentQ = session.questions[idx];
-
-    // Restore domain selection context
-    if (session.domain) setSelectedDomain(session.domain);
-    if (session.category) setSelectedCategory(session.category);
-    if (session.subCategory) setSelectedSubCategory(session.subCategory);
-    if (session.topic) setSelectedTopic(session.topic);
-    setCurrentView('quiz');
-
-    setSessionQCount(idx);
-    setSessionScore(session.session_score || 0);
-    setScore(session.score || 0);
-    setCorrectCount(session.correct_count || 0);
-    setQuestionsAnswered(session.questions_answered || idx);
-    setChatHistory(session.answers_map || []);
-    setSelectedDifficulty(session.difficulty || 'medium');
-
-    if (currentQ) {
-      setCurrentQuestion(currentQ.question);
-      setCorrectAnswer(currentQ.answer || "");
-      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
-    }
-    setIsLoading(false);
-    setTimer(30);
-    setTimerActive(false);
-    setTranscript('');
-    setFeedback('');
-    setShowResult(false);
-    setIsAnswering(false);
-    setError('');
-    questionStartTimeRef.current = Date.now();
-    isRestoringSessionRef.current = false;
-    // The page was closed after answering, before the next question arrived
-    if (!currentQ) fetchQuestion(session.domain, session.category, session.subCategory, session.topic, session.difficulty);
-    toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
-  };
-
-  useEffect(() => {
-    if (currentView === "quiz" && timerActive && timer > 0 && !showResult) {
-      const interval = setInterval(() => setTimer((prev) => Math.max(0, prev - 1)), 1000);
-      return () => clearInterval(interval);
-    }
-    if (currentView === "quiz" && timerActive && timer === 0 && !showResult) handleTimeout();
-  }, [currentView, timerActive, timer, showResult]);
-
-  useEffect(() => {
-    const loadVoices = () => { const v = window.speechSynthesis.getVoices(); if (v.length > 0) voicesRef.current = v; };
-    loadVoices();
-    if (window.speechSynthesis.onvoiceschanged !== undefined) window.speechSynthesis.onvoiceschanged = loadVoices;
-  }, []);
-
-  const resetToHome = async () => {
-    await deleteActiveSession();
-    isTransitioningRef.current = true;
-    stopListening(true);
-    setCurrentView("domains"); setSelectedDomain(null); setSelectedCategory(null);
-    setSelectedSubCategory(null); setSelectedTopic(null); setScore(0);
-    setQuestionsAnswered(0); setCurrentQuestion(""); setTranscript("");
-    setFeedback(""); setShowResult(false); setTimer(30); setTimerActive(false); setError(""); setIsTimeout(false);
-    sessionIdRef.current = null;
-    setSessionQCount(0); setSessionScore(0); setShowSessionEnd(false); setChatHistory([]);
-    updateURL(null, null, null, null);
-  };
-
-  const handleDomainSelect = (k) => { setSelectedDomain(k); setCurrentView("categories"); updateURL(k, null, null, null); };
-  const handleCategorySelect = (k) => { setSelectedCategory(k); setCurrentView("subCategories"); updateURL(selectedDomain, k, null, null); };
-  const handleSubCategorySelect = (k) => { setSelectedSubCategory(k); setCurrentView("topics"); updateURL(selectedDomain, selectedCategory, k, null); };
-  const handleTopicSelect = async (k) => { setSelectedTopic(k); setCurrentView("quiz"); updateURL(selectedDomain, selectedCategory, selectedSubCategory, k); await fetchQuestion(selectedDomain, selectedCategory, selectedSubCategory, k); };
 
   const fetchQuestion = async (domain, category, subCategory, topic, diffOverride = null) => {
     setIsLoading(true); setError("");
@@ -604,6 +461,331 @@ const QuizDomainSelectionInner = () => {
     }
     finally { setIsLoading(false); }
   };
+
+  const parseCurrentURL = () => {
+    if (typeof window === "undefined") return;
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts.length >= 2 && parts[0] === "Quiz") {
+      const domain = decodeURIComponent(parts[1]);
+      const category = parts[2] ? decodeURIComponent(parts[2]) : null;
+      const subCategory = parts[3] ? decodeURIComponent(parts[3]) : null;
+      const topic = parts[4] ? decodeURIComponent(parts[4]) : null;
+      if (QUIZ_STRUCTURE[domain]) {
+        setSelectedDomain(domain);
+        if (category && QUIZ_STRUCTURE[domain].categories[category]) {
+          setSelectedCategory(category); setCurrentView("subCategories");
+          if (subCategory && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory]) {
+            setSelectedSubCategory(subCategory); setCurrentView("topics");
+            if (topic && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory].topics[topic]) {
+              setSelectedTopic(topic); setCurrentView("quiz"); fetchQuestion(domain, category, subCategory, topic);
+            }
+          }
+        } else if (category) setCurrentView("categories");
+      }
+    }
+  };
+
+  const restoreSession = (session) => {
+    isRestoringSessionRef.current = true;
+    sessionIdRef.current = session.session_id || crypto.randomUUID();
+    allQuestionsRef.current = session.questions;
+    const idx = session.current_index || 0;
+    const currentQ = session.questions[idx];
+
+    // Restore domain selection context
+    if (session.domain) setSelectedDomain(session.domain);
+    if (session.category) setSelectedCategory(session.category);
+    if (session.subCategory) setSelectedSubCategory(session.subCategory);
+    if (session.topic) setSelectedTopic(session.topic);
+    setCurrentView('quiz');
+
+    setSessionQCount(idx);
+    setSessionScore(session.session_score || 0);
+    setScore(session.score || 0);
+    setCorrectCount(session.correct_count || 0);
+    setQuestionsAnswered(session.questions_answered || idx);
+    setChatHistory(session.answers_map || []);
+    setSelectedDifficulty(session.difficulty || 'medium');
+
+    if (currentQ) {
+      setCurrentQuestion(currentQ.question);
+      setCorrectAnswer(currentQ.answer || "");
+      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
+    }
+    setIsLoading(false);
+    setTimer(30);
+    setTimerActive(false);
+    setTranscript('');
+    setFeedback('');
+    setShowResult(false);
+    setIsAnswering(false);
+    setError('');
+    questionStartTimeRef.current = Date.now();
+    isRestoringSessionRef.current = false;
+    // The page was closed after answering, before the next question arrived
+    if (!currentQ) fetchQuestion(session.domain, session.category, session.subCategory, session.topic, session.difficulty);
+    toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
+  };
+
+  const loadActiveSession = async () => {
+    try {
+      if (!isAuthenticated()) return false;
+
+      const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
+      if (data?.session) {
+        const s = data.session;
+        const { domain, category, subCategory, topic } = s.config || {};
+        if (!domain) {
+          router.replace('/inquizzo/RandomQuiz?resume=true');
+          return true;
+        }
+        // The saved topic may no longer exist
+        if (!QUIZ_STRUCTURE[domain]?.categories[category]?.subCategories[subCategory]?.topics[topic]) return false;
+        sessionIdRef.current = s.sessionId;
+        setQuestionsAnswered(s.questionsAnswered);
+        setCorrectCount(s.correctCount);
+        setScore(s.totalScore);
+        setSessionScore(s.totalScore);
+        setSessionQCount(s.questionsAnswered);
+
+        // Restore Domain/Category structure
+        setSelectedDomain(s.config?.domain);
+        setSelectedCategory(s.config?.category);
+        setSelectedSubCategory(s.config?.subCategory);
+        setSelectedTopic(s.config?.topic);
+        setSelectedDifficulty(s.config?.difficulty || "medium");
+        setChatHistory(s.chatHistory || []);
+
+        if (s.questionsAnswered >= SESSION_LENGTH) {
+          setShowSessionEnd(true);
+          setCurrentView("quiz");
+          return true;
+        }
+
+        if (s.config?.topic) {
+          setCurrentView("quiz");
+          fetchQuestion(s.config.domain, s.config.category, s.config.subCategory, s.config.topic, s.config.difficulty);
+          return true;
+        }
+      }
+      return false;
+    } catch (err) {
+      console.error("Failed to load active session:", err);
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    parseCurrentURL();
+    setParticles([...Array(20)].map(() => ({ left: `${Math.random() * 100}%`, top: `${Math.random() * 100}%`, delay: `${Math.random() * 5}s` })));
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) setIsBrowserSupported(false);
+    // Check for existing session to resume
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const session = JSON.parse(saved);
+        if (session && session.quiz_id && session.quiz_id !== 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < SESSION_LENGTH) {
+          if (!hasRestoredRef.current) {
+            hasRestoredRef.current = true;
+            if (shouldResume) {
+              // Navigated from dashboard — resume immediately without the toast
+              restoreSession(session);
+            } else {
+              const pct = Math.round((session.current_index / SESSION_LENGTH) * 100);
+              toast(
+                `You have an incomplete quiz (${pct}% completed). Would you like to resume or start a new session?`,
+                {
+                  duration: 15000,
+                  action: {
+                    label: 'Resume',
+                    onClick: () => restoreSession(session),
+                  },
+                  cancel: {
+                    label: 'New Session',
+                    onClick: () => {
+                      localStorage.removeItem(STORAGE_KEY);
+                    },
+                  },
+                }
+              );
+            }
+          }
+        } else if (shouldResume && !hasRestoredRef.current) {
+          // No valid localStorage session but ?resume=true — try the DB
+          hasRestoredRef.current = true;
+          loadActiveSession();
+        }
+      } else if (shouldResume && !hasRestoredRef.current) {
+        // No localStorage session at all but ?resume=true — try the DB
+        hasRestoredRef.current = true;
+        loadActiveSession();
+      }
+    } catch (e) {
+      console.warn('Failed to check saved session:', e);
+      if (shouldResume && !hasRestoredRef.current) {
+        hasRestoredRef.current = true;
+        loadActiveSession();
+      }
+    }
+    return dropRecognition;
+  }, []);
+
+  const clearSession = () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Failed to clear session:', e); }
+  };
+
+  const stopListening = (useAbort = false) => {
+    isManualStopRef.current = true;
+    setTimerActive(false);
+    setIsListening(false);
+    setIsManualStop(true);
+    if (recognitionRef.current) {
+      if (recognitionRef.current._setIntentionalStop) recognitionRef.current._setIntentionalStop();
+      try {
+        if (useAbort) recognitionRef.current.abort();
+        else recognitionRef.current.stop();
+      } catch { }
+      recognitionRef.current = null;
+    }
+  };
+
+  // Grades on the server, which also saves the attempt and only then reveals the answer.
+  // Offline backup questions have no id and are practice only.
+  const gradeAnswer = async ({ userAnswer = "", outcome = "answer", timeTaken }) => {
+    const { id, question, answer } = currentQuestionRef.current;
+    if (!id && outcome !== "answer") {
+      return {
+        isCorrect: false, correctAnswer: answer, score: 0,
+        feedback: outcome === "timeout" ? `Time's up! The correct answer is: ${answer}` : "You chose to skip this question.",
+      };
+    }
+    const { result } = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
+      method: "POST",
+      body: JSON.stringify(id
+        ? { questionId: id, sessionId: sessionIdRef.current, userAnswer, outcome, timeTaken }
+        : { question, correctAnswer: answer, userAnswer }),
+    });
+    setCorrectAnswer(result.correctAnswer);
+    return result;
+  };
+
+  const deleteActiveSession = async () => {
+    try {
+      if (!isAuthenticated()) return;
+      await authFetch("/api/inquizzo/active-session", {
+        method: "DELETE",
+      });
+    } catch (err) {
+      console.error("Failed to delete active session:", err);
+    }
+  };
+
+  const saveActiveSession = async (overrideData = {}) => {
+    try {
+      if (!isAuthenticated() || !sessionIdRef.current || showSessionEnd) return;
+
+      const sessionData = {
+        sessionId: sessionIdRef.current,
+        gameType: 'voice',
+        config: {
+          domain: selectedDomain,
+          category: selectedCategory,
+          subCategory: selectedSubCategory,
+          topic: selectedTopic,
+          difficulty: selectedDifficulty
+        },
+        questionsAnswered,
+        correctCount,
+        totalScore: score,
+        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
+        ...overrideData
+      };
+
+      await authFetch("/api/inquizzo/active-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sessionData),
+      });
+    } catch (err) {
+      console.error("Failed to save active session:", err);
+    }
+  };
+
+  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
+  const syncActiveSession = (answered, result) =>
+    answered >= SESSION_LENGTH
+      ? deleteActiveSession()
+      : saveActiveSession({
+        questionsAnswered: answered,
+        correctCount: correctCount + (result.isCorrect ? 1 : 0),
+        totalScore: score + (result.score || 0),
+        chatHistory: [...chatHistory, result].slice(-5),
+      });
+
+  const handleTimeout = async () => {
+    stopListening(true); // Ensure mic is killed immediately
+    setTranscript("Time's up!");
+    setIsTimeout(true);
+    setLastIsCorrect(false);
+    setTimerActive(false);
+    setIsAnswering(true);
+    let result;
+    try {
+      result = await gradeAnswer({ outcome: "timeout", timeTaken: 30 });
+    } catch {
+      result = { correctAnswer: "", feedback: "Time's up! The answer could not be loaded." };
+    }
+    setFeedback(result.feedback);
+    setIsAnswering(false);
+    setShowResult(true);
+    const newCount = sessionQCount + 1;
+    setSessionQCount(newCount);
+    setQuestionsAnswered((p) => p + 1);
+    setIsManualStop(false);
+
+    // Auto-save session after timeout
+    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: result.correctAnswer, isCorrect: false, score: 0 };
+    setChatHistory((prev) => [...prev, timeoutResult]);
+    saveSession({
+      current_index: newCount,
+      answers_map: [...chatHistory, timeoutResult],
+      questions_answered: questionsAnswered + 1,
+    });
+
+    if (newCount >= SESSION_LENGTH) {
+      setShowSessionEnd(true);
+      clearSession();
+      stopListening(true); // CRITICAL: Stop mic on timeout session end
+    }
+    await syncActiveSession(newCount, timeoutResult);
+  };
+
+  useEffect(() => {
+    if (currentView === "quiz" && timerActive && timer > 0 && !showResult) {
+      const interval = setInterval(() => setTimer((prev) => Math.max(0, prev - 1)), 1000);
+      return () => clearInterval(interval);
+    }
+    if (currentView === "quiz" && timerActive && timer === 0 && !showResult) handleTimeout();
+  }, [currentView, timerActive, timer, showResult]);
+
+  const resetToHome = async () => {
+    await deleteActiveSession();
+    isTransitioningRef.current = true;
+    stopListening(true);
+    setCurrentView("domains"); setSelectedDomain(null); setSelectedCategory(null);
+    setSelectedSubCategory(null); setSelectedTopic(null); setScore(0);
+    setQuestionsAnswered(0); setCurrentQuestion(""); setTranscript("");
+    setFeedback(""); setShowResult(false); setTimer(30); setTimerActive(false); setError(""); setIsTimeout(false);
+    sessionIdRef.current = null;
+    setSessionQCount(0); setSessionScore(0); setShowSessionEnd(false); setChatHistory([]);
+    updateURL(null, null, null, null);
+  };
+
+  const handleDomainSelect = (k) => { setSelectedDomain(k); setCurrentView("categories"); updateURL(k, null, null, null); };
+  const handleCategorySelect = (k) => { setSelectedCategory(k); setCurrentView("subCategories"); updateURL(selectedDomain, k, null, null); };
+  const handleSubCategorySelect = (k) => { setSelectedSubCategory(k); setCurrentView("topics"); updateURL(selectedDomain, selectedCategory, k, null); };
+  const handleTopicSelect = async (k) => { setSelectedTopic(k); setCurrentView("quiz"); updateURL(selectedDomain, selectedCategory, selectedSubCategory, k); await fetchQuestion(selectedDomain, selectedCategory, selectedSubCategory, k); };
 
   const startListening = () => {
     if (typeof window === "undefined") return;
@@ -676,150 +858,10 @@ const QuizDomainSelectionInner = () => {
     }
   };
 
-  const stopListening = (useAbort = false) => {
-    isManualStopRef.current = true;
-    setTimerActive(false);
-    setIsListening(false);
-    setIsManualStop(true);
-    if (recognitionRef.current) {
-      if (recognitionRef.current._setIntentionalStop) recognitionRef.current._setIntentionalStop();
-      try {
-        if (useAbort) recognitionRef.current.abort();
-        else recognitionRef.current.stop();
-      } catch { }
-      recognitionRef.current = null;
-    }
-  };
-
-  // Grades on the server, which also saves the attempt and only then reveals the answer.
-  // Offline backup questions have no id and are practice only.
-  const gradeAnswer = async ({ userAnswer = "", outcome = "answer", timeTaken }) => {
-    const { id, question, answer } = currentQuestionRef.current;
-    if (!id && outcome !== "answer") {
-      return {
-        isCorrect: false, correctAnswer: answer, score: 0,
-        feedback: outcome === "timeout" ? `Time's up! The correct answer is: ${answer}` : "You chose to skip this question.",
-      };
-    }
-    const { result } = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
-      method: "POST",
-      body: JSON.stringify(id
-        ? { questionId: id, sessionId: sessionIdRef.current, userAnswer, outcome, timeTaken }
-        : { question, correctAnswer: answer, userAnswer }),
-    });
-    setCorrectAnswer(result.correctAnswer);
-    return result;
-  };
-
-  const saveActiveSession = async (overrideData = {}) => {
-    try {
-      const token = getAuthToken();
-      if (!token || !sessionIdRef.current || showSessionEnd) return;
-
-      const sessionData = {
-        sessionId: sessionIdRef.current,
-        gameType: 'voice',
-        config: {
-          domain: selectedDomain,
-          category: selectedCategory,
-          subCategory: selectedSubCategory,
-          topic: selectedTopic,
-          difficulty: selectedDifficulty
-        },
-        questionsAnswered,
-        correctCount,
-        totalScore: score,
-        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
-        ...overrideData
-      };
-
-      await fetch("/api/inquizzo/active-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(sessionData),
-      });
-    } catch (err) {
-      console.error("Failed to save active session:", err);
-    }
-  };
-
-  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
-  const syncActiveSession = (answered, result) =>
-    answered >= SESSION_LENGTH
-      ? deleteActiveSession()
-      : saveActiveSession({
-        questionsAnswered: answered,
-        correctCount: correctCount + (result.isCorrect ? 1 : 0),
-        totalScore: score + (result.score || 0),
-        chatHistory: [...chatHistory, result].slice(-5),
-      });
-
-  const loadActiveSession = async () => {
-    try {
-      const token = getAuthToken();
-      if (!token) return false;
-
-      const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
-      if (data?.session) {
-        const s = data.session;
-        const { domain, category, subCategory, topic } = s.config || {};
-        if (!domain) {
-          router.replace('/inquizzo/RandomQuiz?resume=true');
-          return true;
-        }
-        // The saved topic may no longer exist
-        if (!QUIZ_STRUCTURE[domain]?.categories[category]?.subCategories[subCategory]?.topics[topic]) return false;
-        sessionIdRef.current = s.sessionId;
-        setQuestionsAnswered(s.questionsAnswered);
-        setCorrectCount(s.correctCount);
-        setScore(s.totalScore);
-        setSessionScore(s.totalScore);
-        setSessionQCount(s.questionsAnswered);
-
-        // Restore Domain/Category structure
-        setSelectedDomain(s.config?.domain);
-        setSelectedCategory(s.config?.category);
-        setSelectedSubCategory(s.config?.subCategory);
-        setSelectedTopic(s.config?.topic);
-        setSelectedDifficulty(s.config?.difficulty || "medium");
-        setChatHistory(s.chatHistory || []);
-
-        if (s.questionsAnswered >= SESSION_LENGTH) {
-          setShowSessionEnd(true);
-          setCurrentView("quiz");
-          return true;
-        }
-
-        if (s.config?.topic) {
-          setCurrentView("quiz");
-          fetchQuestion(s.config.domain, s.config.category, s.config.subCategory, s.config.topic, s.config.difficulty);
-          return true;
-        }
-      }
-      return false;
-    } catch (err) {
-      console.error("Failed to load active session:", err);
-      return false;
-    }
-  };
-
-  const deleteActiveSession = async () => {
-    try {
-      const token = getAuthToken();
-      if (!token) return;
-      await fetch("/api/inquizzo/active-session", {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` }
-      });
-    } catch (err) {
-      console.error("Failed to delete active session:", err);
-    }
-  };
-
   const submitAnswer = async (textOverride = null, isTimeoutCall = false) => {
     const finalAnswer = textOverride || transcript;
     if (!finalAnswer.trim()) { setError("Please provide an answer."); return; }
-    const timeTaken = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
+    const timeTaken = secondsSince(questionStartTimeRef.current);
     setIsAnswering(true); setTimerActive(false); setIsManualStop(false);
     try {
       const result = await gradeAnswer({ userAnswer: finalAnswer, timeTaken });
@@ -855,43 +897,6 @@ const QuizDomainSelectionInner = () => {
     finally { setIsAnswering(false); }
   };
 
-  const handleTimeout = async () => {
-    stopListening(true); // Ensure mic is killed immediately
-    setTranscript("Time's up!");
-    setIsTimeout(true);
-    setLastIsCorrect(false);
-    setTimerActive(false);
-    setIsAnswering(true);
-    let result;
-    try {
-      result = await gradeAnswer({ outcome: "timeout", timeTaken: 30 });
-    } catch {
-      result = { correctAnswer: "", feedback: "Time's up! The answer could not be loaded." };
-    }
-    setFeedback(result.feedback);
-    setIsAnswering(false);
-    setShowResult(true);
-    const newCount = sessionQCount + 1;
-    setSessionQCount(newCount);
-    setQuestionsAnswered((p) => p + 1);
-    setIsManualStop(false);
-
-    // Auto-save session after timeout
-    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: result.correctAnswer, isCorrect: false, score: 0 };
-    setChatHistory((prev) => [...prev, timeoutResult]);
-    saveSession({
-      current_index: newCount,
-      answers_map: [...chatHistory, timeoutResult],
-      questions_answered: questionsAnswered + 1,
-    });
-
-    if (newCount >= SESSION_LENGTH) {
-      setShowSessionEnd(true);
-      clearSession();
-      stopListening(true); // CRITICAL: Stop mic on timeout session end
-    }
-    await syncActiveSession(newCount, timeoutResult);
-  };
   const nextQuestion = (diffOverride = null) => {
     isTransitioningRef.current = true;
     const v = ["easy", "medium", "hard"];
@@ -989,42 +994,20 @@ const QuizDomainSelectionInner = () => {
     document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(link.href);
   };
 
-  const speakQuestion = async () => {
-    if (!currentQuestion) return;
-    try {
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      const response = await authFetch("/api/inquizzo/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: currentQuestion })
-      });
-      if (!response.ok) throw new Error("TTS proxy failed");
-      const audioBlob = await response.blob();
-      const audioUrl = URL.createObjectURL(audioBlob);
-      const audio = new Audio(audioUrl);
-      audio.onended = () => URL.revokeObjectURL(audioUrl);
-      audio.play().catch(e => console.error("Audio play failed:", e));
-    } catch (err) {
-      console.warn("Proxy TTS failed, using browser fallback", err);
-      if ("speechSynthesis" in window) {
-        const utterance = new SpeechSynthesisUtterance(currentQuestion);
-        utterance.rate = 0.95;
-        const voices = voicesRef.current.length > 0 ? voicesRef.current : window.speechSynthesis.getVoices();
-        utterance.voice = voices.find((v) => v.lang.startsWith("en") && (v.name.includes("Natural") || v.name.includes("Neural"))) ||
-          voices.find((v) => v.lang.startsWith("en")) || voices[0];
-        window.speechSynthesis.speak(utterance);
-      }
-    }
-  };
+  const speakQuestion = () => speak(currentQuestion, { rate: 0.95 });
+
+  // The question is not read on after it has gone, or after the user has left
+  useEffect(() => stopSpeaking, [currentQuestion]);
 
   // ─── RENDER HELPERS ────────────────────────────────────────────────────────
   const isCorrectResult = feedback && (feedback.toLowerCase().includes("correct") || feedback.includes("✅"));
 
   const SelectionCard = ({ onClick, idx, height = "240px", borderColor = t.cardBorder, children }) => (
-    <motion.div
+    <motion.button
+      type="button"
       key={idx} initial={{ opacity: 0, y: 20 }} animate="initial" transition={{ delay: idx * 0.05 }}
       onClick={onClick} data-cursor="card" whileHover="hover" variants={CARD_HOVER_VARIANTS}
-      className="group relative rounded-3xl overflow-hidden"
+      className="group relative block w-full text-left rounded-3xl overflow-hidden"
       style={{
         minHeight: height,
         height: 'auto',
@@ -1035,7 +1018,7 @@ const QuizDomainSelectionInner = () => {
       <div className={cn("absolute top-0 inset-x-0 h-[2px] opacity-20 group-hover:opacity-70 transition-opacity duration-300 bg-gradient-to-r", isLight ? "from-[#9067C6] to-[#8D86C9]" : "from-[#934cf0] to-[#4338ca]")} />
       <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" style={{ background: `radial-gradient(500px at 50% 0%, ${isLight ? t.orb1 : t.micGlow}, transparent)` }} />
       {children}
-    </motion.div>
+    </motion.button>
   );
 
   const renderStaticBackButton = () => {
@@ -1078,11 +1061,11 @@ const QuizDomainSelectionInner = () => {
             <AnimeIcon Icon={Zap} className="w-3 h-3" style={{ color: t.primary }} animation="jump" selfHover={true} />
             <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: isLight ? t.textSecondary : 'white' }}>Discovery</span>
           </motion.div>
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>Choose Your <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Domain</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>Choose Your <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Domain</span></h1>
         </div>
         <div className="flex items-center gap-3 p-2 rounded-full" style={{ background: t.searchBg, border: `1px solid ${t.glassBorder}`, }}>
           <Search className="w-4 h-4 ml-2" style={{ color: t.searchPlaceholder }} />
-          <input className="bg-transparent border-none outline-none text-sm w-40" style={{ color: t.searchText }} placeholder="Search domains..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+          <input className="bg-transparent border-none outline-none text-sm w-40" style={{ color: t.searchText }} placeholder="Search domains..." aria-label="Search domains" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-8 text-left">
@@ -1119,7 +1102,7 @@ const QuizDomainSelectionInner = () => {
     return (
       <div className="w-full max-w-7xl mx-auto px-4 md:px-6 animate-fadeIn mt-4 md:mt-8 text-left">
         <div className="mb-12">
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{domain.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Pathways</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{domain.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Pathways</span></h1>
           <p className="text-lg max-w-2xl mt-2" style={{ color: t.textMuted }}>Select a specialty to begin your neural synchronization.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-8">
@@ -1156,7 +1139,7 @@ const QuizDomainSelectionInner = () => {
     return (
       <div className="w-full max-w-7xl mx-auto px-4 md:px-6 animate-fadeIn mt-4 md:mt-8 text-left">
         <div className="mb-12">
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{category.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Collections</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{category.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Collections</span></h1>
           <p className="text-lg mt-2" style={{ color: t.textMuted }}>Select a specific knowledge track.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 pb-8">
@@ -1184,7 +1167,7 @@ const QuizDomainSelectionInner = () => {
     return (
       <div className="w-full max-w-7xl mx-auto px-4 md:px-6 animate-fadeIn mt-4 md:mt-8 text-left">
         <div className="mb-12">
-          <h2 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{subCat.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Topics</span></h2>
+          <h1 className="font-syne text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight" style={{ color: t.textPrimary }}>{subCat.name} <span className="iq-gradient-text" style={{ backgroundImage: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }}>Topics</span></h1>
           <p className="text-lg mt-2" style={{ color: t.textMuted }}>Ready to begin your mastery challenge.</p>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 pb-8">
@@ -1229,7 +1212,7 @@ const QuizDomainSelectionInner = () => {
         </div>
 
         {/* ── Main Content: 12-col grid ─────────────── */}
-        <main className="relative z-10 flex-grow flex flex-col items-center py-1 md:py-2">
+        <div className="relative z-10 flex-grow flex flex-col items-center py-1 md:py-2">
           <div className="max-w-7xl w-full grid grid-cols-1 xl:grid-cols-12 gap-4 md:gap-6 items-start">
 
             {/* ════ LEFT: Question Area (8 cols) ════ */}
@@ -1249,9 +1232,9 @@ const QuizDomainSelectionInner = () => {
                   </span>
                 </div>
 
-                {!isLoading && currentQuestion && (
+                {speechSupported && !isLoading && currentQuestion && (
                   <button
-                    data-cursor="button" onClick={speakQuestion}
+                    data-cursor="button" onClick={speakQuestion} aria-label="Listen to question"
                     className="absolute top-4 right-4 md:top-6 md:right-6 w-10 h-10 rounded-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all group/btn"
                     style={{ background: t.cardInnerBg, border: `1px solid ${t.glassBorder}` }}
                   >
@@ -1281,9 +1264,10 @@ const QuizDomainSelectionInner = () => {
                   </h2>
 
                   {error && (
-                    <div className="mt-8 mb-8 p-6 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 flex flex-col items-center gap-4">
+                    <div className="mt-8 mb-8 p-6 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 flex flex-col items-center gap-4">
                       <XCircle className="w-10 h-10 mb-2" />
                       <p className="font-medium text-sm">{error}</p>
+                      {/* eslint-disable-next-line react-hooks/refs -- runs on click only; the rule can't tell inside a render helper */}
                       <button onClick={() => fetchQuestion(selectedDomain, selectedCategory, selectedSubCategory, selectedTopic)} className="px-4 py-1.5 rounded-full border border-red-500/30 text-xs font-bold uppercase hover:bg-red-500/10 transition-all">Retry</button>
                     </div>
                   )}
@@ -1308,10 +1292,11 @@ const QuizDomainSelectionInner = () => {
                       <button
                         data-cursor="button"
                         onClick={isListening ? stopListening : startListening}
+                    aria-label={isListening ? "Stop listening" : "Start listening"}
                         disabled={isAnswering || isLoading || !currentQuestion}
                         className="relative z-10 w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-xl hover:scale-105 active:scale-90 transition-transform duration-300 group"
                         style={isListening
-                          ? { backgroundColor: '#EF4444', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
+                          ? { backgroundColor: '#dc2626', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
                           : { background: `linear-gradient(135deg, ${t.micGradientFrom}, ${t.micGradientTo})`, boxShadow: `0 0 30px ${t.micShadow}` }
                         }
                       >
@@ -1339,6 +1324,7 @@ const QuizDomainSelectionInner = () => {
                           </button>
                           <button
                             data-cursor="button"
+                            // eslint-disable-next-line react-hooks/refs -- runs on click only; the rule can't tell inside a render helper
                             onClick={() => submitAnswer(transcript)}
                             className="px-6 py-2 rounded-full bg-purple-600 text-sm font-bold uppercase hover:bg-purple-700 transition-all text-white shadow-lg shadow-purple-900/20"
                           >
@@ -1384,7 +1370,7 @@ const QuizDomainSelectionInner = () => {
                   }}
                   className="flex-[2] py-3 md:py-4 rounded-xl font-bold text-white shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] text-sm md:text-base whitespace-nowrap"
                   style={{
-                    backgroundColor: isListening ? '#EF4444' : (!isListening && transcript.trim() && isManualStop) ? '#10B981' : t.btnPrimaryBg,
+                    backgroundColor: isListening ? '#dc2626' : (!isListening && transcript.trim() && isManualStop) ? '#047857' : t.btnPrimaryBg,
                     boxShadow: isListening ? '0 10px 25px rgba(239, 68, 68, 0.3)' : `0 10px 25px ${t.micShadow}`
                   }}
                 >
@@ -1412,12 +1398,12 @@ const QuizDomainSelectionInner = () => {
                         </div>
                         <div>
                           <p className="text-xs font-bold uppercase tracking-wider" style={{ color: t.textMuted }}>Answer</p>
-                          <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-500" : lastIsCorrect ? "text-green-500" : "text-red-500")}>
-                            {isTimeout ? "Time's Up!" : lastIsCorrect ? "Right" : "Wrong"}
+                          <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-800 dark:text-amber-400" : lastIsCorrect ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400")}>
+                            {isTimeout ? "Time's Up!" : lastIsCorrect ? "That's right" : "Not quite yet"}
                           </h4>
                         </div>
                       </div>
-                      {lastGainedScore > 0 && <Badge className="text-white px-4 py-1.5 rounded-full font-bold shadow-lg text-sm" style={{ backgroundColor: t.primary, border: 'none' }}>+{lastGainedScore} XP</Badge>}
+                      {lastGainedScore > 0 && <Badge className="text-white px-4 py-1.5 rounded-full font-bold shadow-lg text-sm" style={{ backgroundColor: t.btnPrimaryBg, border: 'none' }}>+{lastGainedScore} XP</Badge>}
                     </div>
                     {/* Real Answer (if wrong) */}
                     {!lastIsCorrect && (
@@ -1450,7 +1436,7 @@ const QuizDomainSelectionInner = () => {
                       <label className="text-[10px] md:text-xs font-bold uppercase tracking-wider mb-1.5 block" style={{ color: t.textMuted }}>Difficulty</label>
                       <div className="flex p-1 rounded-lg" style={{ background: t.diffBg, border: `1px solid ${t.diffBorder}` }}>
                         {["easy", "medium", "hard"].map((level) => (
-                          <button key={level} data-cursor="button" onClick={() => { setSelectedDifficulty(level); if (!isLoading) nextQuestion(level); }} className="flex-1 py-1.5 text-[10px] md:text-xs font-bold transition-all rounded-md capitalize" style={selectedDifficulty === level ? { backgroundColor: t.primary, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' } : { color: t.diffInactive }}>{level}</button>
+                          <button key={level} data-cursor="button" onClick={() => { setSelectedDifficulty(level); if (!isLoading) nextQuestion(level); }} className="flex-1 py-1.5 text-[10px] md:text-xs font-bold transition-all rounded-md capitalize" style={selectedDifficulty === level ? { backgroundColor: t.btnPrimaryBg, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' } : { color: t.diffInactive }}>{level}</button>
                         ))}
                       </div>
                     </div>
@@ -1498,7 +1484,7 @@ const QuizDomainSelectionInner = () => {
               </div>
             </aside>
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -1537,19 +1523,19 @@ const QuizDomainSelectionInner = () => {
       {(selectedDomain || selectedCategory || selectedSubCategory || selectedTopic) && currentView !== "quiz" && (
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 md:px-6 pt-10 md:pt-16">
           <div className="flex items-center flex-wrap gap-2 text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: t.textMuted }}>
-            <span data-cursor="button" className="transition-colors hover:text-pink-500" onClick={resetToHome}>InQuizzo</span>
+            <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" onClick={resetToHome}>InQuizzo</button>
             <ChevronRight className="w-3 h-3 opacity-30" />
             {selectedDomain && (
               <>
-                <span data-cursor="button" className="transition-colors hover:text-pink-500" style={{ color: !selectedCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("categories"); setSelectedCategory(null); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, null, null, null); }}>{selectedDomain}</span>
+                <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" style={{ color: !selectedCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("categories"); setSelectedCategory(null); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, null, null, null); }}>{selectedDomain}</button>
                 {selectedCategory && (
                   <>
                     <ChevronRight className="w-3 h-3 opacity-30" />
-                    <span data-cursor="button" className="transition-colors hover:text-pink-500" style={{ color: !selectedSubCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("subCategories"); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, null, null); }}>{selectedCategory}</span>
+                    <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" style={{ color: !selectedSubCategory ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("subCategories"); setSelectedSubCategory(null); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, null, null); }}>{selectedCategory}</button>
                     {selectedSubCategory && (
                       <>
                         <ChevronRight className="w-3 h-3 opacity-30" />
-                        <span data-cursor="button" className="transition-colors hover:text-pink-500" style={{ color: !selectedTopic ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("topics"); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, selectedSubCategory, null); }}>{selectedSubCategory}</span>
+                        <button type="button" data-cursor="button" className="uppercase transition-colors hover:text-pink-500" style={{ color: !selectedTopic ? t.textPrimary : t.textMuted }} onClick={() => { setCurrentView("topics"); setSelectedTopic(null); updateURL(selectedDomain, selectedCategory, selectedSubCategory, null); }}>{selectedSubCategory}</button>
                         {selectedTopic && (
                           <>
                             <ChevronRight className="w-3 h-3 opacity-30" />
@@ -1566,7 +1552,7 @@ const QuizDomainSelectionInner = () => {
         </div>
       )}
 
-      <main className="relative z-10 flex flex-col items-center px-4 py-4 md:py-8 grow">
+      <div className="relative z-10 flex flex-col items-center px-4 py-4 md:py-8 grow">
         {renderStaticBackButton()}
         {currentView === "domains" && renderDomainSelection()}
         {currentView === "categories" && renderCategorySelection()}
@@ -1581,13 +1567,13 @@ const QuizDomainSelectionInner = () => {
             </div>
           </div>
         )}
-      </main>
+      </div>
 
       {/* Session End Overlay */}
       {showSessionEnd && (
-        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex items-center justify-center p-4 overflow-hidden" style={{ background: t.overlayBg }}>
+        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex p-4 overflow-y-auto" style={{ background: t.overlayBg }}>
           <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] blur-[120px] opacity-20 rounded-full" style={{ background: `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` }} />
-          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative">
+          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative m-auto">
             <div className="relative glass-card rounded-[40px] p-5 md:p-8 overflow-hidden text-center shadow-2xl" style={{ background: t.overlayCardBg, border: `1px solid ${t.overlayBorder}`, }}>
               <div className="absolute top-0 inset-x-0 h-1.5" style={{ background: isLight ? `linear-gradient(to right, ${t.primary}, ${t.primaryLight})` : `linear-gradient(to right, #934cf0, #4338ca)` }} />
               <div className="w-24 h-24 md:w-32 md:h-32 rounded-full flex items-center justify-center mx-auto mb-4 md:mb-6 overflow-hidden" style={{ boxShadow: '0 0 30px rgba(255, 193, 7, 0.7), 0 0 60px rgba(255, 193, 7, 0.5), 0 0 100px rgba(255, 193, 7, 0.35), 0 0 150px rgba(255, 193, 7, 0.2), 0 0 200px rgba(147, 76, 240, 0.25)' }}>
@@ -1601,12 +1587,13 @@ const QuizDomainSelectionInner = () => {
                   <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.textPrimary }}>{sessionScore}</p>
                 </div>
                 <div className="p-3 md:p-5 rounded-xl md:rounded-2xl border" style={{ background: t.overlayStatBg, borderColor: t.overlayBorder }}>
-                  <p className="text-[10px] font-black uppercase tracking-[0.2em] mb-1" style={{ color: t.statLabel }}>Total XP</p>
-                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{score}</p>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] mb-1" style={{ color: t.statLabel }}>Correct</p>
+                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{chatHistory.filter((entry) => entry.isCorrect).length}/{chatHistory.length}</p>
                 </div>
               </div>
+              <SessionRewards className="mb-4" />
               <div className="flex flex-col gap-3 md:gap-4">
-                <button onClick={startNewSession} className="h-11 md:h-14 rounded-xl md:rounded-2xl text-white font-bold text-sm md:text-base shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all" style={{ backgroundColor: t.primary, boxShadow: `0 10px 30px ${t.micShadow}`, border: 'none' }}>START NEW SESSION</button>
+                <button onClick={startNewSession} className="h-11 md:h-14 rounded-xl md:rounded-2xl text-white font-bold text-sm md:text-base shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all" style={{ backgroundColor: t.btnPrimaryBg, boxShadow: `0 10px 30px ${t.micShadow}`, border: 'none' }}>START NEW SESSION</button>
                 <button onClick={() => { setCurrentView("topics"); setShowSessionEnd(false); setFeedback(""); }} className="h-11 md:h-14 rounded-xl md:rounded-2xl border font-bold text-sm md:text-base transition-all" style={{ background: t.btnSecondaryBg, borderColor: t.btnSecondaryBorder, color: t.btnSecondaryText }}>BACK TO DASHBOARD</button>
               </div>
             </div>

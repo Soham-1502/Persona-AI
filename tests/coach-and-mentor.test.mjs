@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aiRequests, api, fetchReplies, load, newUser, setAiReply, User } from "./helpers/app.mjs";
+import { aiRequests, api, load, model, newUser, setAiReply, together, User } from "./helpers/app.mjs";
+
+const ChatSession = await model("chatSession.model"); // one test needs its unique index
 
 const { paceOf, isLookingAtCamera, dominantExpression } = await load("lib/speech-metrics.js");
 let count = 0;
@@ -93,7 +95,8 @@ test("a conversation counts once, stays private, and keeps its newest messages",
     });
   await save(user, 1);
   await save(user, 2);
-  const { data } = await save(user, 1200);
+  await save(user, 1200);
+  const { data } = await api("GET", "mentor/history", { token: user.token, query: "?sessionId=chat" });
   assert.equal(data.messages.length, 1000);
   assert.equal(data.messages.at(-1).text, "m1199");
   assert.equal((await User.findById(user.id)).mentorStats.sessionsAttended, 1);
@@ -117,13 +120,55 @@ test("a reply is complete wherever the network cuts it", async () => {
   }
 });
 
-test("text for the speech service is escaped", async () => {
+test("archiving and deleting a chat don't change its date", async () => {
   const { token } = await newUser();
-  let sent;
-  fetchReplies.set("speech.platform.bing.com", ({ body }) => {
-    sent = body;
-    return new Response("mp3");
+  const messages = [{ role: "user", text: "hello" }];
+  await api("POST", "mentor/history", { token, body: { sessionId: "dated", messages } });
+  const updatedAt = new Date("2026-01-05T10:00:00Z");
+  await ChatSession.updateOne({ sessionId: "dated" }, { updatedAt }, { timestamps: false });
+  const date = async () => (await ChatSession.findOne({ sessionId: "dated" })).updatedAt.toISOString();
+
+  for (const isArchived of [true, false]) {
+    const body = { sessionId: "dated", isArchived };
+    assert.equal((await api("PATCH", "mentor/history/archive", { token, body })).status, 200);
+    assert.equal(await date(), updatedAt.toISOString());
+  }
+  assert.equal((await api("DELETE", "mentor/history", { token, query: "?sessionId=dated" })).status, 200);
+  assert.equal(await date(), updatedAt.toISOString());
+});
+
+const raw = async (sessionId) => JSON.stringify(await ChatSession.collection.findOne({ sessionId }));
+const saveChat = ({ token }, sessionId, text = "zebrafinch secret") =>
+  api("POST", "mentor/history", {
+    token,
+    body: { sessionId, title: "quokka title", messages: [{ id: "m1", role: "user", text }, { id: "m2", role: "ai", text: `re: ${text}` }] },
   });
-  await api("POST", "inquizzo/tts", { token, body: { text: "a</prosody>&" } });
-  assert.ok(sent.includes("a&lt;/prosody&gt;&amp;"));
+const deleteChat = ({ token }, sessionId) => api("DELETE", "mentor/history", { token, query: `?sessionId=${sessionId}` });
+
+test("deleting a chat erases its words, and it can't come back", async () => {
+  const user = await newUser();
+  const other = await newUser();
+  await saveChat(user, "erase-me");
+  assert.equal((await deleteChat(other, "erase-me")).status, 404);
+  assert.match(await raw("erase-me"), /zebrafinch/);
+
+  assert.equal((await deleteChat(user, "erase-me")).status, 200);
+  assert.doesNotMatch(await raw("erase-me"), /zebrafinch|quokka|m1/);
+  const stored = await ChatSession.collection.findOne({ sessionId: "erase-me" });
+  assert.equal(stored.isDeleted, true);
+  assert.deepEqual(Object.keys(stored.messages[0]).sort(), ["role", "timestamp"]);
+
+  assert.equal((await saveChat(user, "erase-me")).status, 410);
+  assert.doesNotMatch(await raw("erase-me"), /zebrafinch|quokka/);
+  assert.equal((await saveChat(other, "erase-me")).status, 409);
+  const body = { sessionId: "erase-me", isArchived: true };
+  assert.equal((await api("PATCH", "mentor/history/archive", { token: user.token, body })).status, 404);
+  assert.equal((await api("GET", "mentor/history", { token: user.token })).data.length, 0);
+});
+
+test("saves arriving while a chat is deleted leave no text behind", async () => {
+  const user = await newUser();
+  await saveChat(user, "busy-chat");
+  await together(20, (i) => (i === 7 ? deleteChat(user, "busy-chat") : saveChat(user, "busy-chat")));
+  assert.doesNotMatch(await raw("busy-chat"), /zebrafinch|quokka/);
 });

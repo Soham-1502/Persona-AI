@@ -1,6 +1,6 @@
 import LegalPage from '@/app/components/landing/LegalPage';
 
-export const metadata = { title: 'Terms of Use | PersonaAI' };
+export const metadata = { title: 'Terms of Use' };
 
 const sections = [
   {

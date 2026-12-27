@@ -83,7 +83,7 @@ export default function SignInPage() {
 
           <div className="relative z-10 max-w-xs">
             <h2 className="font-bold text-4xl mb-6">PersonaAI</h2>
-            <p className="text-white/80 mb-10 text-lg leading-relaxed font-light">
+            <p className="text-white/95 mb-10 text-lg leading-relaxed font-light">
               Your AI-powered companion for personal growth and social mastery.
             </p>
 
@@ -101,8 +101,8 @@ export default function SignInPage() {
             </div>
 
             <div className="space-y-4">
-              <p className="text-sm text-white/60">New to the platform?</p>
-              <Link href="/signup" className="group inline-flex items-center gap-2 bg-white text-primary hover:bg-white/90 transition-all py-3.5 px-10 font-bold text-sm rounded-full shadow-2xl hover:shadow-primary/40 hover:-translate-y-0.5 active:translate-y-0">
+              <p className="text-sm text-white/90">New to the platform?</p>
+              <Link href="/signup" className="group inline-flex items-center gap-2 bg-white text-primary-strong hover:bg-white/90 transition-all py-3.5 px-10 font-bold text-sm rounded-full shadow-2xl hover:shadow-primary/40 hover:-translate-y-0.5 active:translate-y-0">
                 Create Account
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
@@ -114,7 +114,7 @@ export default function SignInPage() {
       {/* Mobile Footer */}
       <div className="lg:hidden fixed bottom-8 w-full text-center px-6">
         <p className="text-muted-foreground text-sm flex items-center justify-center gap-2">
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link href="/signup" className="text-primary font-bold hover:underline">
             Sign Up
           </Link>

@@ -122,7 +122,7 @@ export default function ModuleProgressRow({ submodule, parentModule }) {
 
       {/* CENTER: PROGRESS + % */}
       <div className="flex flex-row items-center gap-2 md:w-[200px]">
-        <Progress value={submodule.progress} className="h-2 rounded-full flex-1" />
+        <Progress value={submodule.progress} aria-label={`${submodule.name} progress`} className="h-2 rounded-full flex-1" />
         <span className="text-xs text-muted-foreground shrink-0">
           {submodule.displayLabel || `${submodule.progress}%`}
         </span>
@@ -139,7 +139,11 @@ export default function ModuleProgressRow({ submodule, parentModule }) {
           </Badge>
         </div>
         <div className="flex justify-end md:w-[120px]">
+          {/* The row can be clicked with a mouse; this is its button for the keyboard */}
           <Button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); handleAction(); }}
+            aria-label={`${actionText}: ${submodule.name}`}
             variant={isCompleted ? "outline" : "default"}
             className="w-full md:w-auto"
           >

@@ -14,7 +14,7 @@ import {
 import { Trash2, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
 
 export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
     const [loading, setLoading] = useState(false);
@@ -26,12 +26,8 @@ export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
         setLoading(true);
 
         try {
-            const token = getAuthToken();
-            const response = await fetch(`/api/mentor/history?sessionId=${session.sessionId}`, {
+            const response = await authFetch(`/api/mentor/history?sessionId=${session.sessionId}`, {
                 method: "DELETE",
-                headers: {
-                    "Authorization": `Bearer ${token}`,
-                },
             });
 
             const result = await response.json();
@@ -39,8 +35,6 @@ export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
             if (!response.ok) {
                 throw new Error(result.error || "Failed to delete session");
             }
-
-            console.log("Session deleted:", result);
 
             // Close the dialog
             setOpen(false);
@@ -64,13 +58,14 @@ export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
                 {children}
             </AlertDialogTrigger>
 
-            <AlertDialogContent className="bg-card border-border">
+            {/* The dialog sits inside the chat's row, which would open the chat on any click in here */}
+            <AlertDialogContent className="bg-card border-border" onClick={(e) => e.stopPropagation()}>
                 <AlertDialogHeader>
                     <AlertDialogTitle>Delete this history?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        This will remove this conversation from your history:
+                        This erases the conversation. It can&apos;t be brought back:
                         <span className="font-semibold text-foreground block mt-1 italic">
-                            "{session.title || "Untitled Session"}"
+                            &quot;{session.title || "Untitled Session"}&quot;
                         </span>
                     </AlertDialogDescription>
                 </AlertDialogHeader>

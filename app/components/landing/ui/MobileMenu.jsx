@@ -102,6 +102,7 @@ export function MobileMenu() {
                                     Navigation
                                 </span>
                                 <button
+                                    aria-label="Close menu"
                                     onClick={() => setIsOpen(false)}
                                     className="p-2 text-muted-foreground hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-colors"
                                 >
@@ -148,6 +149,13 @@ export function MobileMenu() {
                                             ))}
                                         </div>
                                     </div>
+
+                                    <button
+                                        onClick={() => handleScrollToSection('pricing')}
+                                        className="text-left text-lg font-medium text-foreground/80 hover:text-foreground transition-colors"
+                                    >
+                                        Pricing
+                                    </button>
 
                                     <button
                                         onClick={() => handleScrollToSection('about')}

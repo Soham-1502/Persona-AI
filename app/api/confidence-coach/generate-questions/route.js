@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { withGeminiFallback } from '@/lib/gemini-keys';
+import { GROQ_THINKING } from '@/lib/ai-models';
 import { ApiError, readJson, requireUser, route, text } from '@/lib/api';
 import { Question } from '@/models/Question';
+import { safeError } from "@/lib/safe-error";
 
 // Same list as in ConfidenceCoachUI.jsx
 const SCENARIOS = [
@@ -86,6 +88,7 @@ export const POST = route(async (req) => {
                     messages: [{ role: "user", content: prompt }],
                     model: modelName,
                     temperature: 0.7,
+                    ...GROQ_THINKING,
                 });
                 return completion.choices[0]?.message?.content || "";
             }
@@ -102,7 +105,7 @@ export const POST = route(async (req) => {
                 try {
                     questionsArray = JSON.parse(match[0]);
                 } catch (innerE) {
-                    console.error("Failed to parse JSON array from regex match:", innerE);
+                    console.error("Failed to parse JSON array from regex match:", safeError(innerE));
                 }
             }
         }

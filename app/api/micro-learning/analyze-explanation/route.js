@@ -6,6 +6,7 @@ import User from "@/models/User";
 import UserAttempt from "@/models/UserAttempt";
 import VideoQuiz from "@/models/VideoQuiz";
 import { withGroqFallback } from '@/lib/groq-keys';
+import { GROQ_MODELS, GROQ_THINKING } from '@/lib/ai-models';
 
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -83,7 +84,7 @@ export const POST = route(async (req) => {
 
     while (attempts < maxAttempts) {
       try {
-        completion = await withGroqFallback((groqClient) => 
+        completion = await withGroqFallback((groqClient, model) => 
           groqClient.chat.completions.create({
             messages: [
               { role: "system", content: systemPrompt },
@@ -92,10 +93,12 @@ export const POST = route(async (req) => {
                 content: `SOURCE: ${transcript}\n\nUSER EXPLANATION: ${userExplanation}`,
               },
             ],
-            model: "llama-3.3-70b-versatile",
+            model,
+            ...GROQ_THINKING,
             response_format: { type: "json_object" },
             temperature: 0.7,
-          })
+          }),
+          { models: GROQ_MODELS }
         );
         break;
       } catch (err) {

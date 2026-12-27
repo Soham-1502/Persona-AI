@@ -37,7 +37,7 @@ const BackButton = ({ target, style = {} }) => {
 
   return (
     <button
-      onClick={handleClick}
+      onClick={handleClick} aria-label="Go back"
       className="back-button-glass"
       style={{
         position: 'fixed',

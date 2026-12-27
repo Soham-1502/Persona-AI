@@ -5,19 +5,28 @@ import { Input } from '@/components/ui/input';
 import { Eye, EyeOff } from 'lucide-react';
 import { authValidation } from '@/lib/zod/auth.schema';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { useRouter } from 'next/navigation';
+import CodeStep from './code-step';
+
+// The sign-up waiting for its code. Kept for this tab, so a refresh doesn't lose it.
+const PENDING = 'pendingSignup';
+const subscribe = (onChange) => {
+    window.addEventListener(PENDING, onChange);
+    return () => window.removeEventListener(PENDING, onChange);
+};
+function setPending(value) {
+    if (value) sessionStorage.setItem(PENDING, JSON.stringify(value));
+    else sessionStorage.removeItem(PENDING);
+    window.dispatchEvent(new Event(PENDING));
+}
 
 export default function SignUpForm() {
-    const router = useRouter();
     const form = useForm({
         resolver: zodResolver(authValidation.register),
         defaultValues: {
-            username: '',
             firstName: '',
-            lastName: '',
             email: '',
             password: '',
         },
@@ -27,6 +36,7 @@ export default function SignUpForm() {
     const [isShowPassword, setIsShowPassword] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState('');
+    const stored = useSyncExternalStore(subscribe, () => sessionStorage.getItem(PENDING), () => null);
 
     const handleShowPassword = () => {
         setIsShowPassword(!isShowPassword);
@@ -47,9 +57,7 @@ export default function SignUpForm() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    username: data.username,
-                    firstName: data.firstName,
-                    lastName: data.lastName,
+                    firstName: data.firstName.trim(),
                     email: data.email,
                     password: data.password,
                 }),
@@ -63,14 +71,7 @@ export default function SignUpForm() {
                 return;
             }
 
-            // Store token and user data
-            localStorage.setItem('token', responseData.token || responseData.data);
-            if (responseData.user) {
-                localStorage.setItem('user', JSON.stringify(responseData.user));
-            }
-
-            toast.success('Account created successfully!');
-            router.push('/dashboard');
+            setPending({ signupId: responseData.signupId, email: data.email });
         } catch (error) {
             console.error('Registration error:', error);
             setError('Cannot reach server. Please try again.');
@@ -80,34 +81,27 @@ export default function SignUpForm() {
         }
     }
 
+    if (stored) {
+        return (
+            <CodeStep
+                pending={JSON.parse(stored)}
+                // Forgotten without redrawing, so the form doesn't flash up before the dashboard opens
+                onCreated={() => sessionStorage.removeItem(PENDING)}
+                onDone={() => setPending(null)}
+            />
+        );
+    }
+
     return (
         <form onSubmit={form.handleSubmit(onSubmit)} className="w-full max-w-92.5">
             <div className="space-y-4">
-                {/* Username Input */}
-                <div>
-                    <Input
-                        type="text"
-                        placeholder="Username"
-                        disabled={isLoading}
-                        suppressHydrationWarning
-                        className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
-                        {...form.register('username')}
-                    />
-                    {form.formState.errors.username && (
-                        <p className="text-destructive text-sm mt-1">
-                            {form.formState.errors.username.message}
-                        </p>
-                    )}
-                    <p className="text-muted-foreground text-xs mt-1">
-                        Letters, numbers, and underscores only
-                    </p>
-                </div>
-
                 {/* First Name Input */}
                 <div>
                     <Input
                         type="text"
-                        placeholder="First Name"
+                        placeholder="First name (optional)"
+                        aria-label="First name"
+                        autoComplete="given-name"
                         disabled={isLoading}
                         suppressHydrationWarning
                         className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
@@ -120,28 +114,12 @@ export default function SignUpForm() {
                     )}
                 </div>
 
-                {/* Last Name Input */}
-                <div>
-                    <Input
-                        type="text"
-                        placeholder="Last Name"
-                        disabled={isLoading}
-                        suppressHydrationWarning
-                        className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
-                        {...form.register('lastName')}
-                    />
-                    {form.formState.errors.lastName && (
-                        <p className="text-destructive text-sm mt-1">
-                            {form.formState.errors.lastName.message}
-                        </p>
-                    )}
-                </div>
-
                 {/* Email Input */}
                 <div>
                     <Input
                         type="email"
                         placeholder="Email"
+                        aria-label="Email"
                         disabled={isLoading}
                         suppressHydrationWarning
                         className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
@@ -159,7 +137,8 @@ export default function SignUpForm() {
                     <div className="relative">
                         <Input
                             type={isShowPassword ? 'text' : 'password'}
-                            placeholder="Password (min. 6 characters)"
+                            placeholder="Password (min. 8 characters)"
+                            aria-label="Password"
                             disabled={isLoading}
                             suppressHydrationWarning
                             className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground pr-12"
@@ -218,9 +197,9 @@ export default function SignUpForm() {
                     type="submit"
                     disabled={isLoading || !agreeTerms}
                     suppressHydrationWarning
-                    className="w-full bg-primary hover:bg-primary/90 transition-colors duration-200 py-3.5 px-6 font-semibold text-primary-foreground text-sm rounded-full shadow-persona-purple hover:shadow-persona-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full bg-primary-strong hover:bg-primary-strong/90 transition-colors duration-200 py-3.5 px-6 font-semibold text-primary-foreground text-sm rounded-full shadow-persona-purple hover:shadow-persona-hover disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                    {isLoading ? 'Creating Account...' : 'Sign Up'}
+                    {isLoading ? 'Sending code...' : 'Sign Up'}
                 </button>
             </div>
         </form>

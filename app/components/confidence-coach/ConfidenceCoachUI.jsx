@@ -5,12 +5,18 @@ import { Mic, Video, Square, Play, CheckCircle, Loader2, Eye, Activity, Zap, Tre
 // Porcupine removed to use native SpeechRecognition commands
 import { startMediaPipeStream } from "./MediaPipeAnalyzer";
 import { AudioAnalyzer } from "./AudioAnalyzer";
-import { authFetch, getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
 import { dominantExpression, paceOf } from "@/lib/speech-metrics";
+import { createTranscript } from "@/lib/speech-transcript";
+import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CATEGORY_MAP } from "@/lib/data";
+import SessionRewards from "@/app/components/pip/SessionRewards";
+import Pip from "@/app/components/pip/Pip";
+import { pipSay } from "@/lib/pip";
+import { COACH_SCENARIOS } from "@/lib/personalize";
 
 const METRIC_TO_CATEGORY = {
     eyeContact: 'posture',
@@ -26,6 +32,20 @@ const METRIC_DISPLAY_NAMES = {
     vocalStability: 'Voice Stability',
     pacing: 'Speaking Pace'
 };
+
+// Why the camera could not be turned on, by the name of the browser's error
+function cameraProblemText(name) {
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+        return 'Access was refused. Allow the camera and microphone for this site in your browser, then try again.';
+    }
+    if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+        return 'No camera or microphone was found. Connect one and try again.';
+    }
+    if (name === 'NotReadableError' || name === 'AbortError') {
+        return 'The camera or microphone is in use by another app. Close it and try again.';
+    }
+    return 'The camera could not be turned on. Please try again.';
+}
 
 const SCENARIO_WEIGHTS = {
     "Job Interview": { eyeContact: 4.0, posture: 3.0, emotion: 1.5, vocal: 0.8, pacing: 0.7 },
@@ -44,6 +64,12 @@ export function ConfidenceCoachUI() {
     const [stream, setStream] = useState(null);
     const leftPageRef = useRef(false);
     const streamRef = useRef(null); // Ref to always hold the live stream — avoids stale closure on cleanup
+    const askingRef = useRef(false);
+    const [isAskingCamera, setIsAskingCamera] = useState(false); // the browser is asking for permission
+    const [cameraProblem, setCameraProblem] = useState("");
+    // The voice commands call these through refs, so they see the screen as it is now
+    const startSessionRef = useRef(null);
+    const endSessionRef = useRef(null);
 
     // Session state
     const [sessionStatus, setSessionStatus] = useState("idle"); // idle, analyzing, ended
@@ -60,6 +86,7 @@ export function ConfidenceCoachUI() {
     const [interimAnswer, setInterimAnswer] = useState("");
     const [recognitionLang, setRecognitionLang] = useState("en-IN"); // Changed to en-IN for better Indian accent detection
     const recognitionRef = useRef(null);
+    const transcriptRef = useRef(null); // everything said so far, also across restarts of the recognition
 
     // ML Analyzers
     const audioAnalyzerRef = useRef(null);
@@ -93,6 +120,7 @@ export function ConfidenceCoachUI() {
     // Final Payload
     const [finalScore, setFinalScore] = useState(null);
     const [finalDataPayload, setFinalDataPayload] = useState(null);
+    const [savedSessionId, setSavedSessionId] = useState(null); // set once a new session is stored
     const [aiFeedback, setAiFeedback] = useState([]);
     const [isGeneratingFeedback, setIsGeneratingFeedback] = useState(false);
     const [aiFeedbackError, setAiFeedbackError] = useState(false);
@@ -115,515 +143,17 @@ export function ConfidenceCoachUI() {
 
     const scenarios = ["Job Interview", "Presentation", "Networking", "Negotiation", "Crisis Management", "Impromptu Pitch", "Hostile Q&A", "Salary Discussion"];
 
-    // Fetch historical session if navigated via Review button
     useEffect(() => {
-        if (!urlSessionId) return;
-
-        const fetchHistoricalSession = async () => {
-            setSessionStatus("analyzing");
-            setIsLoadingTraining(true);
-            try {
-                const token = getAuthToken();
-                const res = await fetch(`/api/confidence-coach/session?sessionId=${urlSessionId}`, {
-                    headers: { Authorization: `Bearer ${token}` }
-                });
-                if (res.ok) {
-                    const json = await res.json();
-                    const s = json.session;
-                    
-                    setSessionId(s.sessionId);
-                    setQuestion(s.question);
-                    setUserAnswer(s.userAnswer);
-                    setFinalScore(s.score);
-                    
-                    // Re-construct the metrics object exactly as expected by the results UI
-                    const mappedMetrics = {
-                        eyeContact: s.metrics?.eyeContact || 0,
-                        posture: s.metrics?.posture || 0,
-                        emotion: s.metrics?.emotion || "Neutral",
-                        vocalStability: s.metrics?.vocalStability || 0,
-                        pacing: s.metrics?.pacing || 0,
-                        wpm: s.metrics?.wpm || 0,
-                        fillers: s.metrics?.fillers || 0
-                    };
-                    
-                    setFinalDataPayload({
-                        finalCalculatedScore: s.score,
-                        metrics: mappedMetrics,
-                        timeTaken: s.timeTaken,
-                        meta: {
-                            wpm: s.metrics?.wpm || 0,
-                            fillers: s.metrics?.fillers || 0,
-                            wordCount: s.meta?.wordCount || 0,
-                            pitchStability: s.metrics?.vocalStability || 0,
-                            energyTrend: s.meta?.energyTrend || 'Stable'
-                        }
-                    });
-                    
-                    // Pre-fill fallback stats so UI components don't crash when measuring averages
-                    setMlStats(prev => ({ ...prev, currentPostureRatio: (s.metrics?.posture || 0) / 100 }));
-                    setAudioStats({ pitchStability: s.metrics?.vocalStability || 0, energyTrend: s.meta?.energyTrend || 'Stable' });
-                    
-                    setSessionStatus("ended");
-
-                    // Trigger AI Feedback synchronously so the UI loads it automatically
-                    if (s.scenario) setScenarioCategory(s.scenario);
-                    if (s.difficulty) setDifficulty(s.difficulty);
-                    fetchAiFeedback(mappedMetrics, s.userAnswer, s.question, s.scenario, s.difficulty);
-                    fetchRecommendedTraining(mappedMetrics);
-                    fetchIdealAnswer(s.question, s.userAnswer, s.scenario, s.difficulty);
-                    
-                    setIsLoadingTraining(false);
-                } else {
-                    console.error("Failed to load past session");
-                    setSessionStatus("idle");
-                    setIsLoadingTraining(false);
-                }
-            } catch (err) {
-                console.error("Error loading session:", err);
-                setSessionStatus("idle");
-                setIsLoadingTraining(false);
-            }
-        };
-
-        fetchHistoricalSession();
-    }, [urlSessionId]);
-
-    // Like getUserMedia, but turns the camera off again if the user left while the browser was asking,
-    // or if another camera stream is already in use
-    const openCamera = async (constraints) => {
-        const media = await navigator.mediaDevices.getUserMedia(constraints);
-        if (leftPageRef.current || streamRef.current) {
-            media.getTracks().forEach(track => track.stop());
-            throw new DOMException("The camera is not needed any more", "AbortError");
-        }
-        return media;
-    };
-
-    useEffect(() => {
-        // Initialize camera for preview when idle
-        const initCamera = async () => {
-            if (streamRef.current || urlSessionId) return;
-
-            console.log("🎥 Requesting Camera/Mic Access...");
-            try {
-                // First get basic stream to trigger permission prompt so labels become visible
-                const tempStream = await openCamera({ video: true, audio: true });
-
-                const devices = await navigator.mediaDevices.enumerateDevices();
-                const videoInputs = devices.filter(d => d.kind === 'videoinput');
-
-                // Stop the temporary stream to free up the hardware
-                tempStream.getTracks().forEach(track => track.stop());
-
-                // Find the requested built-in camera or fall back
-                const targetCamera = videoInputs.find(d =>
-                    d.label.toLowerCase().includes('usb2.0') ||
-                    d.label.toLowerCase().includes('uvc webcam')
-                );
-
-                console.log("📸 Available cameras:", videoInputs.map(d => d.label));
-
-                const videoConstraints = targetCamera ? {
-                    deviceId: { exact: targetCamera.deviceId },
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                } : {
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 }
-                };
-
-                if (targetCamera) {
-                    console.log(`🎯 Using specific camera: ${targetCamera.label}`);
-                } else {
-                    console.log(`⚠️ Specific camera not found, using generic constraints.`);
-                }
-
-                const mediaStream = await openCamera({
-                    video: videoConstraints,
-                    audio: true
-                });
-
-                console.log("✅ Camera/Mic Access Granted:", mediaStream.id);
-                streamRef.current = mediaStream;
-                setStream(mediaStream);
-
-                if (videoRef.current) {
-                    videoRef.current.srcObject = mediaStream;
-                }
-            } catch (err) {
-                if (leftPageRef.current || streamRef.current) return;
-                console.error("❌ Failed to access camera/mic:", err);
-                try {
-                    console.log("🔄 Retrying with absolute basic constraints...");
-                    const basicStream = await openCamera({ video: true, audio: true });
-                    streamRef.current = basicStream;
-                    setStream(basicStream);
-                } catch (fallbackErr) {
-                    if (leftPageRef.current) return;
-                    if (err.name === 'NotAllowedError') {
-                        alert("Camera/Mic access was denied. Please enable permissions in your browser settings and refresh.");
-                    } else if (err.name === 'NotFoundError') {
-                        alert("No camera or microphone found. Please connect your hardware.");
-                    }
-                }
-            }
-        };
-
-        if (sessionStatus === "idle") {
-            initCamera();
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sessionStatus]);
-
-    // Stop camera/analyzers immediately — shared between navigation intercept and unmount
-    const immediateCleanup = () => {
-        if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
-        }
-        if (videoRef.current) {
-            videoRef.current.srcObject = null;
-        }
-        if (mediaPipeCleanupRef.current) {
-            mediaPipeCleanupRef.current();
-            mediaPipeCleanupRef.current = null;
-        }
-        if (audioAnalyzerRef.current) {
-            audioAnalyzerRef.current.stop();
-            audioAnalyzerRef.current = null;
-        }
-    };
-
-    // Intercept history.pushState / replaceState so camera stops the INSTANT
-    // the user clicks a sidebar link — before React unmounts the component.
-    useEffect(() => {
-        leftPageRef.current = false;
-        const { pushState, replaceState } = history;
-        const stopFirst = (original) => function (...args) {
-            immediateCleanup();
-            return original.apply(this, args);
-        };
-        const ownPush = stopFirst(pushState);
-        const ownReplace = stopFirst(replaceState);
-        history.pushState = ownPush;
-        history.replaceState = ownReplace;
-
-        return () => {
-            leftPageRef.current = true;
-            immediateCleanup();
-            if (history.pushState === ownPush) history.pushState = pushState;
-            if (history.replaceState === ownReplace) history.replaceState = replaceState;
-        };
+        authFetch("/api/preferences")
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                const scenario = COACH_SCENARIOS[data?.preferences.goal];
+                if (scenario) setScenarioCategory(scenario);
+            })
+            .catch(() => {});
     }, []);
 
-    // Sync stream with video element
-    useEffect(() => {
-        if (stream && videoRef.current) {
-            console.log("📺 Attaching stream to video element");
-            videoRef.current.srcObject = stream;
-            
-            // Listen for track ending (e.g. unplugged or system override)
-            const videoTrack = stream.getVideoTracks()[0];
-            if (videoTrack) {
-                const handleEnd = () => {
-                    console.log("📹 Camera track ended unexpectedly");
-                    setStream(null);
-                    streamRef.current = null;
-                };
-                videoTrack.addEventListener('ended', handleEnd);
-                return () => videoTrack.removeEventListener('ended', handleEnd);
-            }
-
-            videoRef.current.onloadedmetadata = () => {
-                videoRef.current.play().catch(e => console.error("Video play failed:", e));
-            };
-        }
-    }, [stream]);
-
-    // Derived state for actual video track active status
-    const isCameraEnabled = stream && stream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled);
-
-    // Live Metrics Update Loop
-    useEffect(() => {
-        let interval;
-        if (sessionStatus === "analyzing" && startTime) {
-            console.log("📈 Starting Live Metrics Loop");
-            interval = setInterval(() => {
-                const now = Date.now();
-                const durationMinutes = (now - startTime) / 60000;
-
-                // Calculate WPM from ref
-                const words = userAnswerRef.current.trim().split(/\s+/).filter(w => w.length > 0).length;
-                const wpm = durationMinutes > 0 ? Math.round(words / durationMinutes) : 0;
-
-                // Sync with audio analyzer
-                let pitch = 0;
-                let energy = 0;
-                if (audioAnalyzerRef.current) {
-                    const metrics = audioAnalyzerRef.current.getMetrics();
-                    pitch = Math.min(100, (metrics.currentPitch / 300) * 100);
-                    energy = metrics.currentEnergy;
-                }
-
-                const currentMl = mlStatsRef.current;
-
-                // Real-time instantaneous metrics (last 10-30 frames ~ 1 second)
-                const recentLooks = currentMl.recentLooks || [];
-                const lookRatio = recentLooks.length > 0 ? (recentLooks.filter(Boolean).length / recentLooks.length) : 0;
-
-                const recentPostures = currentMl.postures.slice(-20); // numeric scores, last 20 frames
-                let livePosture = 0;
-                if (recentPostures.length > 0) {
-                    // -1 means no one detected = 0 points
-                    const total = recentPostures.reduce((s, v) => s + Math.max(0, v), 0);
-                    livePosture = Math.round(total / recentPostures.length);
-                }
-
-                setLiveMetrics(prev => ({
-                    ...prev,
-                    eyeContact: Math.round(lookRatio * 100),
-                    posture: livePosture,
-                    pitch: Math.round(pitch),
-                    energy: Math.min(100, Math.round(energy * 1.5)), // Added sensitivity boost for live bar
-                    wpm: wpm,
-                    pace: Math.round(paceOf(wpm).score * 100),
-                    isSpeaking: interimAnswerRef.current.length > 0 || (Date.now() - prev.lastSpeechTime < 2000),
-                    lastSpeechTime: interimAnswerRef.current.length > 0 ? Date.now() : (prev.lastSpeechTime || 0)
-                }));
-            }, 500);
-        }
-        return () => {
-            if (interval) {
-                console.log("📉 Clearing Live Metrics Loop");
-                clearInterval(interval);
-            }
-        };
-    }, [sessionStatus, startTime]); // Removed userAnswer, interimAnswer, mlStats dependencies
-
-    // Voice Command Detection via SpeechRecognition
-    // (Porcupine removed to avoid external API key dependency)
-
-    useEffect(() => {
-        // Run listener in idle and analyzing states
-        if (sessionStatus === "ended" || isGeneratingQuestion) {
-            if (recognitionRef.current) {
-                try { recognitionRef.current.stop(); } catch (e) { }
-            }
-            return;
-        }
-
-        let active = true;
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) {
-            console.warn("Speech recognition not supported in this browser.");
-            return;
-        }
-
-        let recognition = recognitionRef.current;
-        if (!recognition) {
-            console.log("🎤 Initializing Speech Recognition for Active Session");
-            recognition = new SpeechRecognition();
-            recognition.continuous = true;
-            recognition.interimResults = true;
-            recognition.maxAlternatives = 3; // Allow more context for phonetic matching
-            recognition.lang = recognitionLang;
-            recognitionRef.current = recognition;
-        } else {
-            // Update language if it changed
-            recognition.lang = recognitionLang;
-        }
-
-        recognition.onresult = (event) => {
-            if (!active) return;
-            let interimTranscript = '';
-            let finalTranscriptParts = [];
-
-            for (let i = 0; i < event.results.length; ++i) {
-                const result = event.results[i];
-                const rawText = result[0].transcript.toLowerCase().trim();
-
-                // --- COMMAND SCANNER ---
-                if (sessionStatus === "idle" && (rawText === "start" || rawText === "begin" || rawText.includes("begin session"))) {
-                    console.log("🗣️ Voice Command detected: START");
-                    startSession();
-                    return;
-                }
-
-                if (sessionStatus === "analyzing" && (rawText.includes("end this speech") || rawText === "finish" || rawText === "stop session")) {
-                    console.log("🗣️ Voice Command detected: END");
-                    endSession();
-                    return;
-                }
-
-                if (sessionStatus === "analyzing") {
-                    if (result.isFinal) {
-                        const cleaned = result[0].transcript;
-                        if (result[0].confidence > 0.05 || cleaned.length > 5) {
-                            finalTranscriptParts.push(cleaned.trim());
-                        }
-                    } else {
-                        interimTranscript += result[0].transcript;
-                    }
-                }
-            }
-
-            if (sessionStatus === "analyzing") {
-                const currentFinal = finalTranscriptParts.join(" ");
-                if (currentFinal.trim() !== userAnswerRef.current.trim()) {
-                    setUserAnswer(currentFinal);
-                    userAnswerRef.current = currentFinal;
-                }
-                setInterimAnswer(interimTranscript);
-                interimAnswerRef.current = interimTranscript;
-            }
-        };
-
-        recognition.onerror = (event) => {
-            console.warn("Speech Recognition Error:", event.error);
-            if (event.error === 'not-allowed') {
-                console.error("🎤 Speech Recognition blocked by user/browser.");
-            } else if (event.error === 'language-not-supported') {
-                console.warn(`🎤 Language ${recognitionLang} not supported, falling back to en-US`);
-                setRecognitionLang("en-US");
-            }
-        };
-
-        recognition.onend = () => {
-            if (active && (sessionStatus === "idle" || sessionStatus === "analyzing")) {
-                setTimeout(() => { if (active) try { recognition.start(); } catch (e) { } }, 300);
-            }
-        };
-
-        if (stream && (sessionStatus === "idle" || sessionStatus === "analyzing")) {
-            try { recognition.start(); } catch (e) { }
-        }
-
-        return () => {
-            active = false;
-            if (recognitionRef.current) {
-                try {
-                    recognitionRef.current.onresult = null;
-                    recognitionRef.current.onend = null;
-                    recognitionRef.current.onerror = null;
-                    recognitionRef.current.stop();
-                } catch (e) { }
-            }
-        };
-    }, [sessionStatus, recognitionLang]);
-
-    // AI Question Generation
-    useEffect(() => {
-        let active = true;
-        const fetchQuestion = async () => {
-            if (sessionStatus !== "idle") return;
-            setIsGeneratingQuestion(true);
-            try {
-                const res = await authFetch('/api/confidence-coach/generate-questions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ scenarioType: scenarioCategory, difficulty: difficulty, previousQuestions: previousQuestions })
-                });
-                const data = await res.json();
-                if (active) {
-                    setQuestion(data.success && data.question ? data.question : `Please provide your best response for a typical ${scenarioCategory} scenario.`);
-                    if (data.success && data.question) setPreviousQuestions(prev => [...prev, data.question]);
-                }
-            } catch (err) {
-                if (active) setQuestion(`Please provide your best response for a typical ${scenarioCategory} scenario.`);
-            } finally {
-                if (active) setIsGeneratingQuestion(false);
-            }
-        };
-        fetchQuestion();
-        return () => { active = false; };
-    }, [scenarioCategory, difficulty, sessionStatus]);
-
-    // Live Timer
-    const [timeElapsed, setTimeElapsed] = useState(0);
-    useEffect(() => {
-        let interval;
-        if (sessionStatus === "analyzing" && startTime) {
-            interval = setInterval(() => {
-                setTimeElapsed(Math.floor((Date.now() - startTime) / 1000));
-            }, 1000);
-        } else {
-            setTimeElapsed(0);
-        }
-        return () => clearInterval(interval);
-    }, [sessionStatus, startTime]);
-
-    const startSession = async () => {
-        if (sessionStatus !== "idle") return;
-        setSessionId(crypto.randomUUID());
-        setStartTime(Date.now());
-        setUserAnswer("");
-        setInterimAnswer("");
-        setFinalScore(null);
-        setFinalDataPayload(null);
-        setAudioStats(null);
-        setMlStats({
-            faceFrames: 0,
-            lookingFrames: 0,
-            postures: [],
-            postureTotal: 0,
-            postureFrames: 0,
-            positiveFrames: 0,
-            tenseFrames: 0,
-            emotionMeasuredFrames: 0,
-            currentPostureRatio: 0,
-            handFrames: 0,
-            visibleHandFrames: 0
-        });
-        setAiFeedback([]);
-        setAiFeedbackError(false);
-        setLiveMetrics({ eyeContact: 0, posture: 0, pitch: 0, energy: 0, pace: 0, wpm: 0, isSpeaking: false });
-
-        console.log("🚀 Initializing session analysis components...");
-        setSessionStatus("analyzing");
-
-        const audioAnalyzer = new AudioAnalyzer();
-        audioAnalyzerRef.current = audioAnalyzer;
-        try {
-            console.log("🎤 Starting Audio Analyzer with shared stream");
-            await audioAnalyzer.start(stream);
-        } catch (e) {
-            console.error("Audio Analyzer Start Error:", e);
-        }
-
-        if (videoRef.current) {
-            console.log("🎥 Starting MediaPipe stream analysis. Video readyState:", videoRef.current.readyState);
-            mediaPipeCleanupRef.current = startMediaPipeStream(videoRef.current, (results) => {
-                // DEBUG: enable this line to spam logs if needed
-                // console.log("🧠 MediaPipe Frame processed:", results.focus, results.emotion);
-
-                setMlStats(prev => {
-                    // -1 means nobody was seen, which counts as 0
-                    const postureTotal = prev.postureTotal + Math.max(0, results.postureScore);
-                    const postureFrames = prev.postureFrames + 1;
-                    const recentLooks = [...(prev.recentLooks || []), results.looking].slice(-30);
-
-                    return {
-                        ...prev,
-                        recentLooks,
-                        faceFrames: prev.faceFrames + 1,
-                        lookingFrames: prev.lookingFrames + (results.looking ? 1 : 0),
-                        postures: [...prev.postures, results.postureScore].slice(-20), // only for the live bar
-                        postureTotal,
-                        postureFrames,
-                        positiveFrames: prev.positiveFrames + (results.emotion === "positive" ? 1 : 0),
-                        tenseFrames: prev.tenseFrames + (results.emotion === "tense" ? 1 : 0),
-                        emotionMeasuredFrames: prev.emotionMeasuredFrames + (results.emotion !== "neutral" ? 1 : 0),
-                        currentPostureRatio: postureTotal / (postureFrames * 100), // the whole session
-                        handFrames: prev.handFrames + 1,
-                        visibleHandFrames: prev.visibleHandFrames + (results.handsVisible ? 1 : 0)
-                    };
-                });
-            });
-        }
-    };
-
-    const fetchAiFeedback = async (metrics, transcript, questionText, scenario = scenarioCategory, level = difficulty) => {
+    const fetchAiFeedback = async (metrics, transcript, questionText, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
         if (!metrics) return;
         setIsGeneratingFeedback(true);
         setAiFeedbackError(false);
@@ -633,6 +163,7 @@ export function ConfidenceCoachUI() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    sessionId: forSession,
                     metrics,
                     scenarioType: scenario,
                     difficulty: level,
@@ -696,6 +227,538 @@ export function ConfidenceCoachUI() {
         }
     };
 
+    const fetchIdealAnswer = async (questionText, transcript, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
+        if (!questionText) return;
+        setIsGeneratingIdeal(true);
+        setIdealAnswer(null);
+        try {
+            const res = await authFetch('/api/confidence-coach/ideal-answer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId: forSession,
+                    question: questionText,
+                    userTranscript: transcript || '',
+                    scenarioType: scenario,
+                    difficulty: level
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                setIdealAnswer({ idealAnswer: data.idealAnswer, annotation: data.annotation });
+            }
+        } catch (err) {
+            console.error('❌ Failed to generate ideal answer:', err);
+        } finally {
+            setIsGeneratingIdeal(false);
+        }
+    };
+
+    // Fetch historical session if navigated via Review button
+    useEffect(() => {
+        if (!urlSessionId) return;
+
+        const fetchHistoricalSession = async () => {
+            setSessionStatus("analyzing");
+            setIsLoadingTraining(true);
+            try {
+                const res = await authFetch(`/api/confidence-coach/session?sessionId=${urlSessionId}`);
+                if (res.ok) {
+                    const json = await res.json();
+                    const s = json.session;
+                    
+                    setSessionId(s.sessionId);
+                    setQuestion(s.question);
+                    setUserAnswer(s.userAnswer);
+                    setFinalScore(s.score);
+                    
+                    // Re-construct the metrics object exactly as expected by the results UI
+                    const mappedMetrics = {
+                        eyeContact: s.metrics?.eyeContact || 0,
+                        posture: s.metrics?.posture || 0,
+                        emotion: s.metrics?.emotion || "Neutral",
+                        vocalStability: s.metrics?.vocalStability || 0,
+                        pacing: s.metrics?.pacing || 0,
+                        wpm: s.metrics?.wpm || 0,
+                        fillers: s.metrics?.fillers || 0
+                    };
+                    
+                    setFinalDataPayload({
+                        finalCalculatedScore: s.score,
+                        metrics: mappedMetrics,
+                        timeTaken: s.timeTaken,
+                        meta: {
+                            wpm: s.metrics?.wpm || 0,
+                            fillers: s.metrics?.fillers || 0,
+                            wordCount: s.meta?.wordCount || 0,
+                            pitchStability: s.metrics?.vocalStability || 0,
+                            energyTrend: s.meta?.energyTrend || 'Stable'
+                        }
+                    });
+                    
+                    // Pre-fill fallback stats so UI components don't crash when measuring averages
+                    setMlStats(prev => ({ ...prev, currentPostureRatio: (s.metrics?.posture || 0) / 100 }));
+                    setAudioStats({ pitchStability: s.metrics?.vocalStability || 0, energyTrend: s.meta?.energyTrend || 'Stable' });
+                    
+                    setSessionStatus("ended");
+
+                    if (s.scenario) setScenarioCategory(s.scenario);
+                    if (s.difficulty) setDifficulty(s.difficulty);
+                    // Sessions from before the feedback was saved get it now, once
+                    if (s.aiFeedback?.length) setAiFeedback(s.aiFeedback);
+                    else fetchAiFeedback(mappedMetrics, s.userAnswer, s.question, s.scenario, s.difficulty, s.sessionId);
+                    fetchRecommendedTraining(mappedMetrics);
+                    if (s.idealAnswer?.idealAnswer) setIdealAnswer(s.idealAnswer);
+                    else fetchIdealAnswer(s.question, s.userAnswer, s.scenario, s.difficulty, s.sessionId);
+                    
+                    setIsLoadingTraining(false);
+                } else {
+                    console.error("Failed to load past session");
+                    setSessionStatus("idle");
+                    setIsLoadingTraining(false);
+                }
+            } catch (err) {
+                console.error("Error loading session:", err);
+                setSessionStatus("idle");
+                setIsLoadingTraining(false);
+            }
+        };
+
+        fetchHistoricalSession();
+    }, [urlSessionId]);
+
+    // Like getUserMedia, but turns the camera off again if the user left while the browser was asking,
+    // or if another camera stream is already in use
+    const openCamera = async (constraints) => {
+        const media = await navigator.mediaDevices.getUserMedia(constraints);
+        if (leftPageRef.current || streamRef.current) {
+            media.getTracks().forEach(track => track.stop());
+            throw new DOMException("The camera is not needed any more", "AbortError");
+        }
+        return media;
+    };
+
+    // Only a click on "Turn on camera" asks for the camera and microphone
+    const turnOnCamera = async () => {
+        if (streamRef.current || askingRef.current) return;
+        askingRef.current = true;
+        setIsAskingCamera(true);
+        setCameraProblem("");
+        try {
+            // First get basic stream to trigger permission prompt so labels become visible
+            const tempStream = await openCamera({ video: true, audio: true });
+
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const videoInputs = devices.filter(d => d.kind === 'videoinput');
+
+            // Stop the temporary stream to free up the hardware
+            tempStream.getTracks().forEach(track => track.stop());
+
+            // Find the requested built-in camera or fall back
+            const targetCamera = videoInputs.find(d =>
+                d.label.toLowerCase().includes('usb2.0') ||
+                d.label.toLowerCase().includes('uvc webcam')
+            );
+
+            const videoConstraints = targetCamera ? {
+                deviceId: { exact: targetCamera.deviceId },
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            } : {
+                width: { ideal: 1280 },
+                height: { ideal: 720 }
+            };
+
+            const mediaStream = await openCamera({
+                video: videoConstraints,
+                audio: true
+            });
+
+            streamRef.current = mediaStream;
+            setStream(mediaStream);
+
+            if (videoRef.current) {
+                videoRef.current.srcObject = mediaStream;
+            }
+        } catch (err) {
+            if (leftPageRef.current || streamRef.current) return;
+            console.error("Failed to access camera/mic:", err);
+            try {
+                const basicStream = await openCamera({ video: true, audio: true });
+                streamRef.current = basicStream;
+                setStream(basicStream);
+            } catch {
+                if (!leftPageRef.current) setCameraProblem(cameraProblemText(err.name));
+            }
+        } finally {
+            askingRef.current = false;
+            setIsAskingCamera(false);
+        }
+    };
+
+    // Stops every track; the speech recognition stops with the stream
+    const turnOffCamera = () => {
+        immediateCleanup();
+        setStream(null);
+    };
+
+    // Stop camera/analyzers immediately — shared between navigation intercept and unmount
+    const immediateCleanup = () => {
+        if (streamRef.current) {
+            streamRef.current.getTracks().forEach(track => track.stop());
+            streamRef.current = null;
+            // Later, because Next.js changes the history at a moment when state can't be set
+            queueMicrotask(() => { if (!streamRef.current) setStream(null); });
+        }
+        if (videoRef.current) {
+            videoRef.current.srcObject = null;
+        }
+        if (mediaPipeCleanupRef.current) {
+            mediaPipeCleanupRef.current();
+            mediaPipeCleanupRef.current = null;
+        }
+        if (audioAnalyzerRef.current) {
+            audioAnalyzerRef.current.stop();
+            audioAnalyzerRef.current = null;
+        }
+    };
+
+    // Intercept history.pushState / replaceState so camera stops the INSTANT
+    // the user clicks a sidebar link — before React unmounts the component.
+    useEffect(() => {
+        leftPageRef.current = false;
+        const { pushState, replaceState } = history;
+        const stopFirst = (original) => function (...args) {
+            immediateCleanup();
+            return original.apply(this, args);
+        };
+        const ownPush = stopFirst(pushState);
+        const ownReplace = stopFirst(replaceState);
+        history.pushState = ownPush;
+        history.replaceState = ownReplace;
+
+        return () => {
+            leftPageRef.current = true;
+            immediateCleanup();
+            if (history.pushState === ownPush) history.pushState = pushState;
+            if (history.replaceState === ownReplace) history.replaceState = replaceState;
+        };
+    }, []);
+
+    // Sync stream with video element
+    useEffect(() => {
+        if (stream && videoRef.current) {
+            videoRef.current.srcObject = stream;
+            
+            // A camera or microphone that stops by itself (unplugged, or taken away) turns both off
+            const handleEnd = () => {
+                stream.getTracks().forEach(track => track.stop());
+                streamRef.current = null;
+                setStream(null);
+                setCameraProblem("The camera or microphone stopped.");
+            };
+            const tracks = stream.getTracks();
+            tracks.forEach(track => track.addEventListener('ended', handleEnd));
+            return () => tracks.forEach(track => track.removeEventListener('ended', handleEnd));
+        }
+    }, [stream]);
+
+    // Derived state for actual video track active status
+    const isCameraEnabled = stream && stream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled);
+
+    // Live Metrics Update Loop
+    useEffect(() => {
+        let interval;
+        if (sessionStatus === "analyzing" && startTime) {
+            interval = setInterval(() => {
+                const now = Date.now();
+                const durationMinutes = (now - startTime) / 60000;
+
+                // Calculate WPM from ref
+                const words = userAnswerRef.current.trim().split(/\s+/).filter(w => w.length > 0).length;
+                const wpm = durationMinutes > 0 ? Math.round(words / durationMinutes) : 0;
+
+                // Sync with audio analyzer
+                let pitch = 0;
+                let energy = 0;
+                if (audioAnalyzerRef.current) {
+                    const metrics = audioAnalyzerRef.current.getMetrics();
+                    pitch = Math.min(100, (metrics.currentPitch / 300) * 100);
+                    energy = metrics.currentEnergy;
+                }
+
+                const currentMl = mlStatsRef.current;
+
+                // Real-time instantaneous metrics (last 10-30 frames ~ 1 second)
+                const recentLooks = currentMl.recentLooks || [];
+                const lookRatio = recentLooks.length > 0 ? (recentLooks.filter(Boolean).length / recentLooks.length) : 0;
+
+                const recentPostures = currentMl.postures.slice(-20); // numeric scores, last 20 frames
+                let livePosture = 0;
+                if (recentPostures.length > 0) {
+                    // -1 means no one detected = 0 points
+                    const total = recentPostures.reduce((s, v) => s + Math.max(0, v), 0);
+                    livePosture = Math.round(total / recentPostures.length);
+                }
+
+                setLiveMetrics(prev => ({
+                    ...prev,
+                    eyeContact: Math.round(lookRatio * 100),
+                    posture: livePosture,
+                    pitch: Math.round(pitch),
+                    energy: Math.min(100, Math.round(energy * 1.5)), // Added sensitivity boost for live bar
+                    wpm: wpm,
+                    pace: Math.round(paceOf(wpm).score * 100),
+                    isSpeaking: interimAnswerRef.current.length > 0 || (Date.now() - prev.lastSpeechTime < 2000),
+                    lastSpeechTime: interimAnswerRef.current.length > 0 ? Date.now() : (prev.lastSpeechTime || 0)
+                }));
+            }, 500);
+        }
+        return () => {
+            if (interval) {
+                clearInterval(interval);
+            }
+        };
+    }, [sessionStatus, startTime]); // Removed userAnswer, interimAnswer, mlStats dependencies
+
+    // Voice Command Detection via SpeechRecognition
+    // (Porcupine removed to avoid external API key dependency)
+
+    const isStreamOn = Boolean(stream);
+
+    useEffect(() => {
+        // Listens while the camera and microphone are on, before and during a session
+        if (sessionStatus === "ended" || !isStreamOn) {
+            if (recognitionRef.current) {
+                try { recognitionRef.current.abort(); } catch (e) { }
+            }
+            return;
+        }
+
+        let active = true;
+        let running = false; // false until our own run starts, so words from before it are left out
+        transcriptRef.current ??= createTranscript();
+        const spoken = transcriptRef.current;
+        const showTranscript = () => {
+            setUserAnswer(spoken.text);
+            userAnswerRef.current = spoken.text;
+            setInterimAnswer(spoken.interim);
+            interimAnswerRef.current = spoken.interim;
+        };
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            console.warn("Speech recognition not supported in this browser.");
+            return;
+        }
+
+        let recognition = recognitionRef.current;
+        if (!recognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.maxAlternatives = 3; // Allow more context for phonetic matching
+            recognition.lang = recognitionLang;
+            recognitionRef.current = recognition;
+        } else {
+            // Update language if it changed
+            recognition.lang = recognitionLang;
+        }
+
+        recognition.onstart = () => { running = true; };
+
+        recognition.onresult = (event) => {
+            if (!active || !running) return;
+
+            for (let i = 0; i < event.results.length; ++i) {
+                const result = event.results[i];
+                const rawText = result[0].transcript.toLowerCase().trim();
+
+                // --- COMMAND SCANNER ---
+                if (sessionStatus === "idle" && (rawText === "start" || rawText === "begin" || rawText.includes("begin session"))) {
+                    startSessionRef.current();
+                    return;
+                }
+
+                if (sessionStatus === "analyzing" && (rawText.includes("end this speech") || rawText === "finish" || rawText === "stop session")) {
+                    endSessionRef.current();
+                    return;
+                }
+            }
+
+            if (sessionStatus === "analyzing") {
+                spoken.update(event.results);
+                showTranscript();
+            }
+        };
+
+        recognition.onerror = (event) => {
+            console.warn("Speech Recognition Error:", event.error);
+            if (event.error === 'not-allowed') {
+                console.error("🎤 Speech Recognition blocked by user/browser.");
+            } else if (event.error === 'language-not-supported') {
+                console.warn(`🎤 Language ${recognitionLang} not supported, falling back to en-US`);
+                setRecognitionLang("en-US");
+            }
+        };
+
+        recognition.onend = () => {
+            // The next run starts with an empty result list, so keep what was said until now
+            if (active && running && sessionStatus === "analyzing") {
+                spoken.endRun();
+                showTranscript();
+            }
+            running = false;
+            if (active && (sessionStatus === "idle" || sessionStatus === "analyzing")) {
+                setTimeout(() => { if (active) try { recognition.start(); } catch (e) { } }, 300);
+            }
+        };
+
+        try { recognition.start(); } catch (e) { }
+
+        return () => {
+            active = false;
+            if (sessionStatus === "analyzing") spoken.endRun(); // for example when the language changes
+            if (recognitionRef.current) {
+                try {
+                    recognitionRef.current.onstart = null;
+                    recognitionRef.current.onresult = null;
+                    recognitionRef.current.onend = null;
+                    recognitionRef.current.onerror = null;
+                    recognitionRef.current.abort();
+                } catch (e) { }
+            }
+        };
+    }, [sessionStatus, recognitionLang, isStreamOn]);
+
+    // AI Question Generation
+    useEffect(() => {
+        let active = true;
+        const fetchQuestion = async () => {
+            if (sessionStatus !== "idle") return;
+            setIsGeneratingQuestion(true);
+            try {
+                const res = await authFetch('/api/confidence-coach/generate-questions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ scenarioType: scenarioCategory, difficulty: difficulty, previousQuestions: previousQuestions })
+                });
+                const data = await res.json();
+                if (active) {
+                    setQuestion(data.success && data.question ? data.question : `Please provide your best response for a typical ${scenarioCategory} scenario.`);
+                    if (data.success && data.question) setPreviousQuestions(prev => [...prev, data.question]);
+                }
+            } catch (err) {
+                if (active) setQuestion(`Please provide your best response for a typical ${scenarioCategory} scenario.`);
+            } finally {
+                if (active) setIsGeneratingQuestion(false);
+            }
+        };
+        fetchQuestion();
+        return () => { active = false; };
+    }, [scenarioCategory, difficulty, sessionStatus]);
+
+    // Live Timer
+    const [timeElapsed, setTimeElapsed] = useState(0);
+    useEffect(() => {
+        let interval;
+        if (sessionStatus === "analyzing" && startTime) {
+            interval = setInterval(() => {
+                setTimeElapsed(Math.floor((Date.now() - startTime) / 1000));
+            }, 1000);
+        } else {
+            setTimeElapsed(0);
+        }
+        return () => clearInterval(interval);
+    }, [sessionStatus, startTime]);
+
+    const startSession = async () => {
+        // Also checked here, because a voice command can call this while the button is disabled
+        if (sessionStatus !== "idle" || !streamRef.current || isGeneratingQuestion || !question) return;
+        setSessionId(crypto.randomUUID());
+        setStartTime(Date.now());
+        transcriptRef.current?.reset();
+        setUserAnswer("");
+        userAnswerRef.current = "";
+        setInterimAnswer("");
+        interimAnswerRef.current = "";
+        setFinalScore(null);
+        setFinalDataPayload(null);
+        setAudioStats(null);
+        setMlStats({
+            faceFrames: 0,
+            lookingFrames: 0,
+            postures: [],
+            postureTotal: 0,
+            postureFrames: 0,
+            positiveFrames: 0,
+            tenseFrames: 0,
+            emotionMeasuredFrames: 0,
+            currentPostureRatio: 0,
+            handFrames: 0,
+            visibleHandFrames: 0
+        });
+        setAiFeedback([]);
+        setAiFeedbackError(false);
+        setLiveMetrics({ eyeContact: 0, posture: 0, pitch: 0, energy: 0, pace: 0, wpm: 0, isSpeaking: false });
+
+        setSessionStatus("analyzing");
+
+        const audioAnalyzer = new AudioAnalyzer();
+        audioAnalyzerRef.current = audioAnalyzer;
+        try {
+            await audioAnalyzer.start(streamRef.current);
+        } catch (e) {
+            console.error("Audio Analyzer Start Error:", e);
+        }
+
+        if (videoRef.current) {
+            mediaPipeCleanupRef.current = startMediaPipeStream(videoRef.current, (results) => {
+                setMlStats(prev => {
+                    // -1 means nobody was seen, which counts as 0
+                    const postureTotal = prev.postureTotal + Math.max(0, results.postureScore);
+                    const postureFrames = prev.postureFrames + 1;
+                    const recentLooks = [...(prev.recentLooks || []), results.looking].slice(-30);
+
+                    return {
+                        ...prev,
+                        recentLooks,
+                        faceFrames: prev.faceFrames + 1,
+                        lookingFrames: prev.lookingFrames + (results.looking ? 1 : 0),
+                        postures: [...prev.postures, results.postureScore].slice(-20), // only for the live bar
+                        postureTotal,
+                        postureFrames,
+                        positiveFrames: prev.positiveFrames + (results.emotion === "positive" ? 1 : 0),
+                        tenseFrames: prev.tenseFrames + (results.emotion === "tense" ? 1 : 0),
+                        emotionMeasuredFrames: prev.emotionMeasuredFrames + (results.emotion !== "neutral" ? 1 : 0),
+                        currentPostureRatio: postureTotal / (postureFrames * 100), // the whole session
+                        handFrames: prev.handFrames + 1,
+                        visibleHandFrames: prev.visibleHandFrames + (results.handsVisible ? 1 : 0)
+                    };
+                });
+            });
+        }
+    };
+
+    const saveCoachSession = async (payload) => {
+        try {
+            const res = await authFetch('/api/confidence-coach/session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            // 409: an earlier try did arrive
+            if (!res.ok && res.status !== 409) throw new Error(`Status ${res.status}`);
+            setSavedSessionId(payload.sessionId);
+            pipSay(`Saved: ${payload.score}/10. Pick one thing to improve next time.`, { mood: "cheer" });
+        } catch (err) {
+            console.error("❌ Failed to save session:", err);
+            toast.error("Your session could not be saved.", {
+                duration: Infinity,
+                action: { label: "Try again", onClick: () => saveCoachSession(payload) },
+            });
+        }
+    };
+
     const endSession = () => {
         if (sessionStatus !== "analyzing") return;
         setSessionStatus("ended");
@@ -714,7 +777,6 @@ export function ConfidenceCoachUI() {
 
         // Crucial Fix: Completely shut down the camera/mic hardware hardware when the session ends
         if (streamRef.current) {
-            console.log("🛑 Stopping camera/mic streams for results screen");
             streamRef.current.getTracks().forEach(track => track.stop());
             streamRef.current = null;
             setStream(null);
@@ -824,48 +886,20 @@ export function ConfidenceCoachUI() {
             }
         };
 
-        const token = getAuthToken();
         setFinalDataPayload(payload);
-        fetchAiFeedback(payload.metrics, finalTranscript, question);
-        fetchRecommendedTraining(payload.metrics);
-        fetchIdealAnswer(question, finalTranscript);
-
-        // Fire-and-forget asynchronous save to JWT-protected backend (Plan 4.3)
-        fetch('/api/confidence-coach/session', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${getAuthToken()}`,
-            },
-            body: JSON.stringify(payload),
-        }).catch(err => console.error("❌ Failed to save session:", err));
-    };
-
-    const fetchIdealAnswer = async (questionText, transcript, scenario = scenarioCategory, level = difficulty) => {
-        if (!questionText) return;
+        setIsGeneratingFeedback(true);
         setIsGeneratingIdeal(true);
-        setIdealAnswer(null);
-        try {
-            const res = await authFetch('/api/confidence-coach/ideal-answer', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    question: questionText,
-                    userTranscript: transcript || '',
-                    scenarioType: scenario,
-                    difficulty: level
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                setIdealAnswer({ idealAnswer: data.idealAnswer, annotation: data.annotation });
-            }
-        } catch (err) {
-            console.error('❌ Failed to generate ideal answer:', err);
-        } finally {
-            setIsGeneratingIdeal(false);
-        }
+        fetchRecommendedTraining(payload.metrics);
+        // Saved first, because the feedback is stored with the session
+        saveCoachSession(payload).finally(() => {
+            fetchAiFeedback(payload.metrics, finalTranscript, question, scenarioCategory, difficulty, payload.sessionId);
+            fetchIdealAnswer(question, finalTranscript, scenarioCategory, difficulty, payload.sessionId);
+        });
     };
+    useEffect(() => {
+        startSessionRef.current = startSession;
+        endSessionRef.current = endSession;
+    });
 
     const getProgressColor = (value) => {
         if (value < 40) return "bg-red-500";
@@ -892,10 +926,10 @@ export function ConfidenceCoachUI() {
                                     {/* Score Hero */}
                                     <div className="bg-primary/5 p-8 rounded-3xl border border-primary/20 shadow-xl relative overflow-hidden">
                                         <div className="relative z-10 flex flex-col items-center text-center">
-                                            <span className="text-[10px] font-black uppercase tracking-[0.4em] mb-4 text-primary/70">Holistic Confidence Score</span>
+                                            <span className="text-[10px] font-black uppercase tracking-[0.4em] mb-4 text-primary">Holistic Confidence Score</span>
                                             <div className="flex items-baseline gap-2 mb-4">
                                                 <span className="text-8xl font-black leading-none text-primary">{finalScore}</span>
-                                                <span className="text-2xl font-bold opacity-30 text-primary">/10</span>
+                                                <span className="text-2xl font-bold text-primary">/10</span>
                                             </div>
                                             <div className="flex items-center gap-4 text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
                                                 <span>Scenario: <span className="text-primary">{scenarioCategory}</span></span>
@@ -907,6 +941,10 @@ export function ConfidenceCoachUI() {
                                         </div>
                                     </div>
 
+                                    {savedSessionId && savedSessionId === finalDataPayload?.sessionId && (
+                                        <SessionRewards key={savedSessionId} className="shrink-0" />
+                                    )}
+
                                     {/* 6-Card Metrics Grid */}
                                     <div className="grid grid-cols-3 gap-3">
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
@@ -914,33 +952,33 @@ export function ConfidenceCoachUI() {
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {finalDataPayload?.metrics?.eyeContact ?? 0}%
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Looking at camera</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Looking at camera</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Expression</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {finalDataPayload?.metrics?.emotion || 'Neutral'}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Dominant emotion</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Dominant emotion</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Posture</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {Math.round(mlStats.currentPostureRatio * 100) > 60 ? 'Strong' : (Math.round(mlStats.currentPostureRatio * 100) > 30 ? 'Moderate' : 'Weak')}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">{Math.round(mlStats.currentPostureRatio * 100)}% avg</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">{Math.round(mlStats.currentPostureRatio * 100)}% avg</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Speaking Pace</span>
                                             <span className="text-xl font-black text-primary mb-0.5">
                                                 {paceOf(finalDataPayload?.meta?.wpm).label}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">{Math.round(finalDataPayload?.meta?.wpm || 0)} WPM</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">{Math.round(finalDataPayload?.meta?.wpm || 0)} WPM</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Fillers</span>
                                             <span className="text-xl font-black text-primary mb-0.5">{finalDataPayload?.meta?.fillers || 0}</span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Um, uh, like...</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Um, uh, like...</span>
                                         </div>
                                         <div className="bg-secondary/20 p-4 rounded-2xl border border-border flex flex-col items-center text-center">
                                             <span className="text-[10px] text-muted-foreground uppercase font-black tracking-widest mb-2">Clarity</span>
@@ -953,7 +991,7 @@ export function ConfidenceCoachUI() {
                                                     return Math.max(0, Math.round(pitchBase - fillerPenalty)) + '%';
                                                 })()}
                                             </span>
-                                            <span className="text-[9px] text-muted-foreground font-bold opacity-60">Linguistic clarity</span>
+                                            <span className="text-[9px] text-muted-foreground font-bold">Linguistic clarity</span>
                                         </div>
                                     </div>
 
@@ -966,19 +1004,19 @@ export function ConfidenceCoachUI() {
                                         <div className="grid grid-cols-2 gap-x-8 gap-y-3">
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Pitch Stability</span>
-                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-500 font-black' : 'text-red-500 font-black'}>{audioStats?.pitchStability || 0}%</span>
+                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-800 dark:text-green-400 font-black' : 'text-red-700 dark:text-red-400 font-black'}>{audioStats?.pitchStability || 0}%</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Fillers / 100 words</span>
-                                                <span className="text-green-500 font-black">{((finalDataPayload?.meta?.fillers || 0) / (Math.max(1, (finalDataPayload?.meta?.wordCount || 1)) / 100)).toFixed(1)}</span>
+                                                <span className="text-green-800 dark:text-green-400 font-black">{((finalDataPayload?.meta?.fillers || 0) / (Math.max(1, (finalDataPayload?.meta?.wordCount || 1)) / 100)).toFixed(1)}</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Energy Trend</span>
-                                                <span className="text-green-500 font-black">{audioStats?.energyTrend || 'Stable'}</span>
+                                                <span className="text-green-800 dark:text-green-400 font-black">{audioStats?.energyTrend || 'Stable'}</span>
                                             </div>
                                             <div className="flex justify-between items-center text-[10px]">
                                                 <span className="text-muted-foreground font-bold">Pitch Stability</span>
-                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-500 font-black' : 'text-orange-400 font-black'}>{audioStats?.pitchStability > 70 ? 'Stable' : 'Variable'}</span>
+                                                <span className={audioStats?.pitchStability > 70 ? 'text-green-800 dark:text-green-400 font-black' : 'text-orange-800 dark:text-orange-300 font-black'}>{audioStats?.pitchStability > 70 ? 'Stable' : 'Variable'}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1004,7 +1042,7 @@ export function ConfidenceCoachUI() {
                                             ) : aiFeedback.length > 0 ? (
                                                 aiFeedback.map((item, idx) => (
                                                     <div key={idx} className="bg-primary/5 border border-primary/20 p-4 rounded-xl flex gap-4 items-start shadow-sm hover:shadow-md transition-shadow group">
-                                                        <div className="bg-primary/10 p-2 rounded-lg text-primary group-hover:bg-primary group-hover:text-white transition-colors">
+                                                        <div className="bg-primary/10 p-2 rounded-lg text-primary group-hover:bg-primary-strong group-hover:text-white transition-colors">
                                                             {(() => {
                                                                 const iconType = (item.iconType || 'zap').toLowerCase();
                                                                 if (iconType.includes('camera') || iconType.includes('video')) return <Video size={18} />;
@@ -1023,7 +1061,7 @@ export function ConfidenceCoachUI() {
                                                 ))
                                             ) : aiFeedbackError ? (
                                                 <div className="p-6 border-2 border-dashed border-red-500/30 rounded-2xl flex flex-col items-center text-center bg-red-500/5">
-                                                    <p className="text-sm font-bold text-red-500 uppercase tracking-widest mb-3">AI Connection Failed</p>
+                                                    <p className="text-sm font-bold text-red-700 dark:text-red-400 uppercase tracking-widest mb-3">AI Connection Failed</p>
                                                     <button onClick={() => fetchAiFeedback(finalDataPayload?.metrics, finalDataPayload?.userAnswer, finalDataPayload?.question)} className="px-5 py-2 bg-red-500 text-white rounded-xl font-bold text-xs hover:scale-105 transition-transform">
                                                         Try Again
                                                     </button>
@@ -1032,7 +1070,7 @@ export function ConfidenceCoachUI() {
                                                 <div className="p-6 border-2 border-dashed border-primary/30 rounded-2xl flex flex-col items-center text-center bg-primary/5">
                                                     <Loader2 size={28} className="text-primary animate-spin mb-3" />
                                                     <p className="text-xs font-black text-primary uppercase tracking-widest">Generating coaching tips...</p>
-                                                    <button onClick={() => fetchAiFeedback(finalDataPayload?.metrics, finalDataPayload?.userAnswer, finalDataPayload?.question)} className="mt-3 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary hover:text-white transition-all">
+                                                    <button onClick={() => fetchAiFeedback(finalDataPayload?.metrics, finalDataPayload?.userAnswer, finalDataPayload?.question)} className="mt-3 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary-strong hover:text-white transition-all">
                                                         Taking too long? Retry
                                                     </button>
                                                 </div>
@@ -1086,7 +1124,7 @@ export function ConfidenceCoachUI() {
                                     <button
                                         onClick={() => {
                                             if (urlSessionId) {
-                                                // This was a review: leave it, so the camera starts for a new session
+                                                // This was a review: leave it for a new session, where the camera is off
                                                 window.location.href = '/confidence-coach';
                                                 return;
                                             }
@@ -1095,7 +1133,7 @@ export function ConfidenceCoachUI() {
                                             setAiFeedback([]);
                                             setIdealAnswer(null);
                                         }}
-                                        className="w-full py-5 bg-primary text-primary-foreground rounded-2xl font-black hover:brightness-110 active:scale-[0.98] transition-all flex justify-center items-center gap-3 shadow-xl shadow-primary/20"
+                                        className="w-full py-5 bg-primary-strong text-primary-foreground rounded-2xl font-black hover:brightness-110 active:scale-[0.98] transition-all flex justify-center items-center gap-3 shadow-xl shadow-primary/20"
                                     >
                                         PRACTICE AGAIN
                                     </button>
@@ -1125,7 +1163,7 @@ export function ConfidenceCoachUI() {
                                 </div>
                                 {idealAnswer?.annotation && (
                                     <div className="mt-3 px-4 py-3 bg-amber-500/10 border border-amber-500/20 rounded-xl">
-                                        <p className="text-xs font-bold text-amber-600 uppercase tracking-wide mb-1">AI Coach Note</p>
+                                        <p className="text-xs font-bold text-amber-800 dark:text-amber-400 uppercase tracking-wide mb-1">AI Coach Note</p>
                                         <p className="text-xs text-muted-foreground leading-relaxed">{idealAnswer.annotation}</p>
                                     </div>
                                 )}
@@ -1158,7 +1196,7 @@ export function ConfidenceCoachUI() {
                                             <p className="text-xs font-black text-primary uppercase tracking-widest animate-pulse">Crafting ideal response...</p>
                                             <button
                                                 onClick={() => fetchIdealAnswer(finalDataPayload?.question || question, finalDataPayload?.userAnswer)}
-                                                className="mt-2 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary hover:text-white transition-all"
+                                                className="mt-2 px-4 py-1.5 bg-primary/10 text-primary border border-primary/20 rounded-xl font-bold text-xs hover:bg-primary-strong hover:text-white transition-all"
                                             >
                                                 Taking too long? Retry
                                             </button>
@@ -1182,6 +1220,32 @@ export function ConfidenceCoachUI() {
                             className="w-full flex-1 h-full object-cover transform scale-x-[-1]"
                         />
 
+                        {!isStreamOn && sessionStatus === "idle" && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-6 text-center text-white">
+                                <p className="text-sm font-medium max-w-sm">Your video stays in your browser and is never sent.</p>
+                                <div className="flex flex-wrap items-center justify-center gap-3">
+                                    <button
+                                        onClick={turnOnCamera}
+                                        disabled={isAskingCamera}
+                                        className="px-5 py-3 bg-primary-strong text-primary-foreground rounded-xl font-bold text-sm flex items-center gap-2 disabled:opacity-60"
+                                    >
+                                        {isAskingCamera ? <Loader2 size={18} className="animate-spin" /> : <Video size={18} />}
+                                        {isAskingCamera ? "Waiting for permission..." : "Turn on camera"}
+                                    </button>
+                                    {cameraProblem && <p role="alert" className="text-sm text-red-300 max-w-xs">{cameraProblem}</p>}
+                                </div>
+                            </div>
+                        )}
+
+                        {isStreamOn && sessionStatus === "idle" && (
+                            <button
+                                onClick={turnOffCamera}
+                                className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-black/60 backdrop-blur-md px-4 py-2 rounded-full text-white border border-white/20 text-sm font-bold hover:bg-black/80"
+                            >
+                                Turn off camera
+                            </button>
+                        )}
+
                         <div className="absolute top-4 left-4 flex gap-2">
                             <div className="bg-black/50 backdrop-blur-md px-3 py-1.5 rounded-full flex items-center gap-2 text-white border border-white/10 text-sm">
                                 <Video size={16} className={isCameraEnabled ? 'text-green-400' : 'text-red-400'} />
@@ -1204,7 +1268,10 @@ export function ConfidenceCoachUI() {
                     {sessionStatus === "idle" && (
                         <div className="flex flex-col h-full justify-between">
                             <div>
-                                <h2 className="text-3xl font-black mb-2 tracking-tight">Confidence Coach</h2>
+                                <h2 className="flex items-center gap-3 text-3xl font-black mb-2 tracking-tight">
+                                    <Pip size={44} className="shrink-0" />
+                                    Confidence Coach
+                                </h2>
                                 <p className="text-muted-foreground mb-8">Master your presence with real-time AI feedback.</p>
 
                                 <div className="flex flex-col sm:flex-row gap-4 mb-4">
@@ -1215,7 +1282,7 @@ export function ConfidenceCoachUI() {
                                             onValueChange={setScenarioCategory}
                                             disabled={isGeneratingQuestion}
                                         >
-                                            <SelectTrigger className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
+                                            <SelectTrigger aria-label="Scenario" className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
                                                 <SelectValue placeholder="Select Scenario" />
                                             </SelectTrigger>
                                             <SelectContent className="rounded-xl bg-card border-border">
@@ -1232,7 +1299,7 @@ export function ConfidenceCoachUI() {
                                             onValueChange={setDifficulty}
                                             disabled={isGeneratingQuestion}
                                         >
-                                            <SelectTrigger className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
+                                            <SelectTrigger aria-label="Difficulty" className="w-full h-12 rounded-xl bg-secondary/20 border-border font-bold">
                                                 <SelectValue placeholder="Select Difficulty" />
                                             </SelectTrigger>
                                             <SelectContent className="rounded-xl bg-card border-border">
@@ -1274,8 +1341,8 @@ export function ConfidenceCoachUI() {
 
                             <button
                                 onClick={startSession}
-                                disabled={!isCameraEnabled || isGeneratingQuestion}
-                                className="w-full py-5 bg-primary text-primary-foreground rounded-2xl font-black text-lg shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex justify-center items-center gap-3 group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+                                disabled={!isCameraEnabled || isGeneratingQuestion || !question}
+                                className="w-full py-5 bg-primary-strong text-primary-foreground rounded-2xl font-black text-lg shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all flex justify-center items-center gap-3 group disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0"
                             >
                                 {isGeneratingQuestion ? (
                                     <Loader2 size={24} className="animate-spin" />
@@ -1284,6 +1351,9 @@ export function ConfidenceCoachUI() {
                                 )}
                                 {isGeneratingQuestion ? "PREPARING..." : "BEGIN SESSION"}
                             </button>
+                            {!isCameraEnabled && (
+                                <p className="text-xs text-muted-foreground text-center mt-2">Turn on the camera to begin.</p>
+                            )}
                         </div>
                     )}
 
@@ -1316,7 +1386,7 @@ export function ConfidenceCoachUI() {
                                                     </div>
                                                     <span>{m.value}%</span>
                                                 </div>
-                                                <Progress value={m.value} className="h-2" indicatorClassName={getProgressColor(m.value)} />
+                                                <Progress value={m.value} aria-label={m.label} className="h-2" indicatorClassName={getProgressColor(m.value)} />
                                             </div>
                                         ))}
                                     </div>
@@ -1344,7 +1414,7 @@ export function ConfidenceCoachUI() {
 
                             <button
                                 onClick={endSession}
-                                className="w-full py-5 bg-destructive/10 text-destructive border-2 border-destructive/20 rounded-2xl font-black text-lg shadow-lg hover:bg-destructive hover:text-white transition-all flex justify-center items-center gap-3 mt-6"
+                                className="w-full py-5 bg-destructive/10 text-red-700 dark:text-red-400 border-2 border-destructive/20 rounded-2xl font-black text-lg shadow-lg hover:bg-red-700 hover:text-white dark:hover:text-white transition-all flex justify-center items-center gap-3 mt-6"
                             >
                                 <Square fill="currentColor" size={24} />
                                 END SPEECH

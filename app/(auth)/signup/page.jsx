@@ -1,5 +1,6 @@
 'use client';
 
+import { setAuth } from '@/lib/auth-client';
 import Link from 'next/link';
 import SignUpForm from './signup-form';
 import { GoogleLogin } from '@react-oauth/google';
@@ -36,10 +37,7 @@ export default function SignUpPage() {
         return;
       }
 
-      localStorage.setItem('token', responseData.data);
-      if (responseData.user) {
-        localStorage.setItem('user', JSON.stringify(responseData.user));
-      }
+      setAuth(responseData);
 
       toast.success('Account created successfully!');
       router.push('/dashboard');
@@ -73,15 +71,15 @@ export default function SignUpPage() {
 
           <div className="relative z-10 max-w-xs">
             <h2 className="font-bold text-4xl mb-6">PersonaAI</h2>
-            <p className="text-white/80 mb-10 text-lg leading-relaxed font-light">
-              Join thousands of users building their confidence and mastering social growth.
+            <p className="text-white/95 mb-10 text-lg leading-relaxed font-light">
+              A few minutes of speaking practice a day, with a plan built around your goal.
             </p>
 
             <div className="space-y-4 mb-10 text-left mx-auto max-w-[220px]">
               {[
-                "Personalized Roadmap",
-                "Expert AI Guidance",
-                "Verified Progress"
+                "A plan for your goal",
+                "Instant AI feedback",
+                "Streaks and XP"
               ].map((benefit, i) => (
                 <div key={i} className="flex items-center gap-3 text-sm font-medium">
                   <div className="w-5 h-5 rounded-full bg-white/20 flex items-center justify-center shrink-0">
@@ -93,8 +91,8 @@ export default function SignUpPage() {
             </div>
 
             <div className="space-y-4">
-              <p className="text-sm text-white/60">Already have an account?</p>
-              <Link href="/login" className="group inline-flex items-center gap-2 bg-white text-primary hover:bg-white/90 transition-all py-3.5 px-10 font-bold text-sm rounded-full shadow-2xl hover:shadow-primary/40 hover:-translate-y-0.5 active:translate-y-0">
+              <p className="text-sm text-white/90">Already have an account?</p>
+              <Link href="/login" className="group inline-flex items-center gap-2 bg-white text-primary-strong hover:bg-white/90 transition-all py-3.5 px-10 font-bold text-sm rounded-full shadow-2xl hover:shadow-primary/40 hover:-translate-y-0.5 active:translate-y-0">
                 Sign In
                 <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
@@ -114,7 +112,7 @@ export default function SignUpPage() {
                 Create Account
               </h1>
               <p className="text-muted-foreground text-sm">
-                Sign up to get started with PersonaAI
+                Free to start. No card needed.
               </p>
             </div>
 

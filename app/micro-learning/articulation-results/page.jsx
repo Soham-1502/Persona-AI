@@ -14,6 +14,7 @@ import {
   RotateCcw,
   Target
 } from "lucide-react";
+import SessionRewards from '@/app/components/pip/SessionRewards';
 
 function ArticulationResultsContent() {
   const { resolvedTheme } = useTheme();
@@ -42,7 +43,8 @@ function ArticulationResultsContent() {
   // Theme constants
   const t = {
     bg: 'transparent',
-    accent: isLight ? '#9067C6' : '#934CF0',
+    accent: isLight ? '#643e99' : '#bb9af7',
+    button: isLight ? '#8257b8' : '#8a45e6',
     accentGlow: isLight ? 'rgba(144, 103, 198, 0.2)' : 'rgba(147, 76, 240, 0.3)',
     glass: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(147, 76, 240, 0.05)',
     glassBorder: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(147, 76, 240, 0.1)',
@@ -116,7 +118,7 @@ function ArticulationResultsContent() {
             style={{
               marginTop: '24px',
               padding: '16px 32px',
-              background: `linear-gradient(135deg, ${t.accent}, #4338CA)`,
+              background: `linear-gradient(135deg, ${t.button}, #4338CA)`,
               color: '#fff',
               border: 'none',
               borderRadius: '16px',
@@ -188,7 +190,7 @@ function ArticulationResultsContent() {
       overflowX: 'hidden',
     }}>
       <BackButton target="/micro-learning" />
-      <main style={{
+      <div style={{
         position: 'relative',
         zIndex: 20,
         padding: '48px 5% 80px 5%',
@@ -480,7 +482,7 @@ function ArticulationResultsContent() {
                   style={{
                     padding: '24px',
                     borderRadius: '16px',
-                    background: `linear-gradient(135deg, ${t.accent}, #4338CA)`,
+                    background: `linear-gradient(135deg, ${t.button}, #4338CA)`,
                     color: '#fff',
                     fontWeight: '900',
                     border: 'none',
@@ -516,7 +518,9 @@ function ArticulationResultsContent() {
         )}
 
         {/* ═══ 7. RESTART BUTTON ═══ */}
-        <button
+<SessionRewards className="mt-16 w-full max-w-2xl" />
+
+                <button
           onClick={() => { window.location.href = '/micro-learning'; }}
           className="restart-btn"
           style={{
@@ -543,7 +547,7 @@ function ArticulationResultsContent() {
           <RefreshCw size={16} />
           Start New Analysis Session
         </button>
-      </main>
+      </div>
 
       <style>{`
         @keyframes fadeSlideIn {

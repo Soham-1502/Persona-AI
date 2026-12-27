@@ -15,8 +15,12 @@ import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { authFetch } from "@/lib/auth-client";
+import { speak, stopSpeaking, useCanSpeak } from "@/lib/speak";
+import { authFetch, isAuthenticated as hasLogin } from "@/lib/auth-client";
+import { isSkipRequest } from "@/lib/skip-phrases";
 import SoftOrb from '@/app/components/shared/SoftOrb';
+import SessionRewards from '@/app/components/pip/SessionRewards';
+import { pipAnswer } from '@/lib/pip';
 
 /* ═══════════════════════════════════════════════════════════════
    COMPONENT
@@ -57,7 +61,7 @@ const QuizInner = () => {
   const [sessionScore, setSessionScore] = useState(0);
   const [showSessionEnd, setShowSessionEnd] = useState(false);
   const [isTimeout, setIsTimeout] = useState(false);
-  const questionStartTimeRef = useRef(Date.now());
+  const questionStartTimeRef = useRef(0); // set when a question is shown
   const isRestoringSessionRef = useRef(false);
   const hasRestoredRef = useRef(false);  // guard against StrictMode double-fire
   // Refs for session persistence (used to read latest state in saveSession)
@@ -68,57 +72,82 @@ const QuizInner = () => {
   const [selectedTopic, setSelectedTopic] = useState(null);
   const [chatHistory, setChatHistory] = useState([]);
 
+  // Pip reacts to each graded answer, with the explanation behind "Why?". Only graded answers
+  // reach the history, so error messages get no reaction.
+  useEffect(() => {
+    const last = chatHistory.at(-1);
+    if (showResult && last) pipAnswer(last.isCorrect, last.feedback);
+  }, [chatHistory.length]); // eslint-disable-line react-hooks/exhaustive-deps -- once per answer
+
   const isTransitioningRef = useRef(false);
   const recognitionRef = useRef(null);
+  // For leaving the page: cleared first, so that onend doesn't submit a half-spoken answer
+  const dropRecognition = () => {
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    recognition?.abort();
+  };
   const currentQuestionRef = useRef({ question: "", answer: "" });
   const seenQuestionsRef = useRef([]);
-  const voicesRef = useRef([]);
+  const speechSupported = useCanSpeak();
   const transcriptRef = useRef("");
   const isManualStopRef = useRef(false);
   const needsDbResumeRef = useRef(false); // set in init, consumed by a later effect
 
   // ── Init ───────────────────────────────────────────────────
-  useEffect(() => {
-    const token = localStorage.getItem("token");
-    const userStr = localStorage.getItem("user");
-    if (token && userStr) {
-      try {
-        const userData = JSON.parse(userStr);
-        setUsername(userData.name || userData.username || userData.email || "");
-        setIsAuthenticated(true);
-      } catch { setUsername(""); setIsAuthenticated(false); }
-    } else {
-      setUsername(localStorage.getItem("username") || "");
-      setIsAuthenticated(false);
-    }
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) setIsBrowserSupported(false);
-    setMounted(true);
-    // Auto-restore session if one exists
-    // Priority 1: localStorage (fast, offline-capable)
+  const handleAuthError = () => {
+    setIsAuthenticated(false);
+    setError("Authentication failed. Please login again.");
+  };
+
+  const makeAuthenticatedRequest = async (url, options = {}) => {
+    if (!hasLogin()) { handleAuthError(); throw new Error("Authentication failed"); }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120000); // 2-minute timeout limit
+
+    const config = {
+      ...options,
+      headers: { "Content-Type": "application/json", ...options.headers },
+      signal: controller.signal
+    };
+
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const session = JSON.parse(saved);
-        if (session && session.quiz_id === 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < SESSION_LENGTH) {
-          if (!hasRestoredRef.current) {
-            hasRestoredRef.current = true;
-            restoreSession(session);
-          }
-          return () => { if (recognitionRef.current) recognitionRef.current.abort(); };
-        }
+      const response = await authFetch(url, config);
+      clearTimeout(timeoutId);
+
+      if (response.status === 401) { handleAuthError(); throw new Error("Authentication failed"); }
+      if (!response.ok) {
+        let errorMsg = `HTTP error! status: ${response.status}`;
+        try { const errorData = await response.json(); if (errorData?.message) errorMsg = errorData.message; } catch { }
+        throw new Error(errorMsg);
       }
-    } catch (e) {
-      console.warn('Failed to check saved session:', e);
+      return await response.json();
+    } catch (error) {
+      clearTimeout(timeoutId);
+      console.error("API call error:", error);
+      throw error;
     }
-    // Priority 2: If navigated from the dashboard with ?resume or ?sessionId,
-    // flag that we need to load the active session from the DB.
-    // The actual call happens in a later effect once all functions are defined.
-    if (shouldResume && !hasRestoredRef.current) {
-      needsDbResumeRef.current = true;
+  };
+
+  // ── Helpers ────────────────────────────────────────────────
+  const getSeenQuestionsKey = () => {
+    const userStr = localStorage.getItem("user");
+    if (userStr) { try { const u = JSON.parse(userStr); return `quiz_seen_${u.id || u.email || "default"}`; } catch { return "quiz_seen_default"; } }
+    return "quiz_seen_default";
+  };
+
+  const saveSeenQuestion = (question) => {
+    if (!question) return;
+    const key = getSeenQuestionsKey();
+    const seen = seenQuestionsRef.current;
+    if (!seen.includes(question)) {
+      seen.push(question);
+      if (seen.length > 500) seen.splice(0, seen.length - 500);
+      seenQuestionsRef.current = seen;
+      localStorage.setItem(key, JSON.stringify(seen));
     }
-    return () => { if (recognitionRef.current) recognitionRef.current.abort(); };
-  }, []);
+  };
 
   // ── Session Persistence Helpers ────────────────────────────
   const saveSession = (overrides = {}) => {
@@ -143,8 +172,49 @@ const QuizInner = () => {
     }
   };
 
-  const clearSession = () => {
-    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Failed to clear session:', e); }
+  const getAIQuestion = async (diffOverride = null) => {
+    if (!hasLogin()) { setError("Please login to access quiz questions."); setIsAuthenticated(false); return; }
+    setIsLoading(true); setError("");
+    const actualDifficulty = (typeof diffOverride === "string" && ["easy", "medium", "hard"].includes(diffOverride)) ? diffOverride : (selectedDifficulty || "medium");
+    const topics = ["general knowledge", "science", "history", "geography", "technology", "sports", "mathematics", "coding"];
+    const randomTopic = topics[Math.floor(Math.random() * topics.length)];
+
+    try {
+      const data = await makeAuthenticatedRequest("/api/inquizzo/ask", {
+        method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
+      });
+
+      // Simple retry loop for duplicates (max 3)
+      let currentData = data;
+      let retryCount = 0;
+      while (seenQuestionsRef.current.includes(currentData?.question) && retryCount < 3) {
+        console.warn(`🔄 AI gave a duplicate question (Attempt ${retryCount + 1}). Retrying...`);
+        retryCount++;
+        currentData = await makeAuthenticatedRequest("/api/inquizzo/ask", {
+          method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
+        });
+      }
+
+      if (currentData?.question) {
+        setCurrentQuestion(currentData.question); setCorrectAnswer(""); setQuestionId(currentData.questionId);
+        saveSeenQuestion(currentData.question);
+        // Track question for session persistence
+        allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
+        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsAnswering(false);
+        questionStartTimeRef.current = Date.now();
+        // Auto-save session after fetching a new question
+        saveSession({ questions: allQuestionsRef.current });
+      } else throw new Error("Invalid data");
+    } catch (err) {
+      // The server already falls back to stored questions, so this means it could not be reached
+      // or refused the request. Show why, with the Retry button, instead of a made-up question.
+      console.warn("Could not get a question:", err);
+      setError(err.name === "AbortError" || err instanceof TypeError
+        ? "Can't reach the server. Check your connection and try again."
+        : err.message);
+      setQuestionId(null); setCurrentQuestion(""); setCorrectAnswer("");
+    }
+    finally { setIsLoading(false); }
   };
 
   const restoreSession = (session) => {
@@ -183,65 +253,55 @@ const QuizInner = () => {
     toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
   };
 
-  // ── Helpers ────────────────────────────────────────────────
-  const getSeenQuestionsKey = () => {
+  useEffect(() => {
     const userStr = localStorage.getItem("user");
-    if (userStr) { try { const u = JSON.parse(userStr); return `quiz_seen_${u.id || u.email || "default"}`; } catch { return "quiz_seen_default"; } }
-    return "quiz_seen_default";
+    if (hasLogin() && userStr) {
+      try {
+        const userData = JSON.parse(userStr);
+        setUsername(userData.name || userData.username || userData.email || "");
+        setIsAuthenticated(true);
+      } catch { setUsername(""); setIsAuthenticated(false); }
+    } else {
+      setUsername(localStorage.getItem("username") || "");
+      setIsAuthenticated(false);
+    }
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) setIsBrowserSupported(false);
+    setMounted(true);
+    // Auto-restore session if one exists
+    // Priority 1: localStorage (fast, offline-capable)
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const session = JSON.parse(saved);
+        if (session && session.quiz_id === 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < SESSION_LENGTH) {
+          if (!hasRestoredRef.current) {
+            hasRestoredRef.current = true;
+            restoreSession(session);
+          }
+          return dropRecognition;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to check saved session:', e);
+    }
+    // Priority 2: If navigated from the dashboard with ?resume or ?sessionId,
+    // flag that we need to load the active session from the DB.
+    // The actual call happens in a later effect once all functions are defined.
+    if (shouldResume && !hasRestoredRef.current) {
+      needsDbResumeRef.current = true;
+    }
+    return dropRecognition;
+  }, []);
+
+  const clearSession = () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Failed to clear session:', e); }
   };
 
   useEffect(() => {
     const key = getSeenQuestionsKey();
     try { const stored = JSON.parse(localStorage.getItem(key) || "[]"); seenQuestionsRef.current = Array.isArray(stored) ? stored : []; } catch { seenQuestionsRef.current = []; }
   }, []);
-
-  useEffect(() => {
-    if ("speechSynthesis" in window) {
-      const loadVoices = () => { voicesRef.current = speechSynthesis.getVoices(); };
-      loadVoices();
-      speechSynthesis.onvoiceschanged = loadVoices;
-    }
-  }, []);
-
-  const getAuthToken = () => localStorage.getItem("token") || localStorage.getItem("authToken");
-
-  const handleAuthError = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("authToken");
-    setIsAuthenticated(false);
-    setError("Authentication failed. Please login again.");
-  };
-
-  const makeAuthenticatedRequest = async (url, options = {}) => {
-    const token = getAuthToken();
-    if (!token) { handleAuthError(); throw new Error("No authentication token found"); }
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120000); // 2-minute timeout limit
-
-    const config = {
-      ...options,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...options.headers },
-      signal: controller.signal
-    };
-
-    try {
-      const response = await fetch(url, config);
-      clearTimeout(timeoutId);
-
-      if (response.status === 401) { handleAuthError(); throw new Error("Authentication failed"); }
-      if (!response.ok) {
-        let errorMsg = `HTTP error! status: ${response.status}`;
-        try { const errorData = await response.json(); if (errorData?.message) errorMsg = errorData.message; } catch { }
-        throw new Error(errorMsg);
-      }
-      return await response.json();
-    } catch (error) {
-      clearTimeout(timeoutId);
-      console.error("API call error:", error);
-      throw error;
-    }
-  };
 
   useEffect(() => {
     currentQuestionRef.current = { id: questionId, question: currentQuestion, answer: correctAnswer };
@@ -373,6 +433,56 @@ const QuizInner = () => {
     return result;
   };
 
+  const deleteActiveSession = async () => {
+    try {
+      if (!hasLogin()) return;
+      await authFetch("/api/inquizzo/active-session", {
+        method: "DELETE",
+      });
+    } catch (err) {
+      console.error("Failed to delete active session:", err);
+    }
+  };
+
+  const saveActiveSession = async (overrideData = {}) => {
+    try {
+      if (!hasLogin() || !sessionIdRef.current || showSessionEnd) return;
+
+      const sessionData = {
+        sessionId: sessionIdRef.current,
+        gameType: 'voice',
+        config: {
+          topic: 'Random Quiz',
+          difficulty: selectedDifficulty
+        },
+        questionsAnswered,
+        correctCount,
+        totalScore: score,
+        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
+        ...overrideData
+      };
+
+      await authFetch("/api/inquizzo/active-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sessionData),
+      });
+    } catch (err) {
+      console.error("Failed to save active session:", err);
+    }
+  };
+
+  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
+  const syncActiveSession = (answered, result) =>
+    answered >= SESSION_LENGTH
+      ? deleteActiveSession()
+      : saveActiveSession({
+        questionsAnswered: answered,
+        correctCount: correctCount + (result.isCorrect ? 1 : 0),
+        totalScore: score + (result.score || 0),
+        chatHistory: [...chatHistory, result].slice(-5),
+      });
+
   // ── Evaluate Answer ────────────────────────────────────────
   const checkAnswer = async (spokenText, isTimeoutCall = false) => {
     const { question } = currentQuestionRef.current;
@@ -380,11 +490,8 @@ const QuizInner = () => {
 
     setIsAnswering(true);
     const timeTaken = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
-    const userAnswer = spokenText.trim().toLowerCase();
-    const skipPhrases = ["i don't know", "no idea", "skip", "pass", "not sure"];
-    const isSkip = skipPhrases.some((p) => userAnswer.includes(p));
 
-    if (isSkip) {
+    if (isSkipRequest(spokenText)) {
       let result;
       try {
         result = await gradeAnswer({ userAnswer: spokenText, outcome: "skip", timeTaken });
@@ -444,34 +551,10 @@ const QuizInner = () => {
   };
 
   // ── TTS ────────────────────────────────────────────────────
-  const speakQuestion = async () => {
-    if (!currentQuestion) return;
-    try {
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      const response = await authFetch("/api/inquizzo/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: currentQuestion })
-      });
-      if (!response.ok) throw new Error("TTS proxy failed");
-      const audioBlob = await response.blob();
-      const audioUrl = URL.createObjectURL(audioBlob);
-      const audio = new Audio(audioUrl);
-      audio.onended = () => URL.revokeObjectURL(audioUrl);
-      audio.play().catch(e => console.error("Audio play failed:", e));
-    } catch (err) {
-      console.warn("Proxy TTS failed, using browser fallback", err);
-      if ("speechSynthesis" in window) {
-        const utterance = new SpeechSynthesisUtterance(currentQuestion);
-        utterance.rate = 0.95;
-        const voices = voicesRef.current.length > 0 ? voicesRef.current : window.speechSynthesis.getVoices();
-        // Priority: Natural/Neural voices -> English -> First available
-        utterance.voice = voices.find((v) => v.lang.startsWith("en") && (v.name.includes("Natural") || v.name.includes("Neural"))) ||
-          voices.find((v) => v.lang.startsWith("en")) || voices[0];
-        window.speechSynthesis.speak(utterance);
-      }
-    }
-  };
+  const speakQuestion = () => speak(currentQuestion, { rate: 0.95 });
+
+  // The question is not read on after it has gone, or after the user has left
+  useEffect(() => stopSpeaking, [currentQuestion]);
 
   // ── Quiz Management ────────────────────────────────────────
   const resetQuiz = (diffOverride = null) => {
@@ -584,62 +667,9 @@ const QuizInner = () => {
     }
   }, [timer, timerActive, showResult]);
 
-  const saveSeenQuestion = (question) => {
-    if (!question) return;
-    const key = getSeenQuestionsKey();
-    const seen = seenQuestionsRef.current;
-    if (!seen.includes(question)) {
-      seen.push(question);
-      if (seen.length > 500) seen.splice(0, seen.length - 500);
-      seenQuestionsRef.current = seen;
-      localStorage.setItem(key, JSON.stringify(seen));
-    }
-  };
-
-  const saveActiveSession = async (overrideData = {}) => {
-    try {
-      const token = getAuthToken();
-      if (!token || !sessionIdRef.current || showSessionEnd) return;
-
-      const sessionData = {
-        sessionId: sessionIdRef.current,
-        gameType: 'voice',
-        config: {
-          topic: 'Random Quiz',
-          difficulty: selectedDifficulty
-        },
-        questionsAnswered,
-        correctCount,
-        totalScore: score,
-        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
-        ...overrideData
-      };
-
-      await fetch("/api/inquizzo/active-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(sessionData),
-      });
-    } catch (err) {
-      console.error("Failed to save active session:", err);
-    }
-  };
-
-  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
-  const syncActiveSession = (answered, result) =>
-    answered >= SESSION_LENGTH
-      ? deleteActiveSession()
-      : saveActiveSession({
-        questionsAnswered: answered,
-        correctCount: correctCount + (result.isCorrect ? 1 : 0),
-        totalScore: score + (result.score || 0),
-        chatHistory: [...chatHistory, result].slice(-5),
-      });
-
   const loadActiveSession = async () => {
     try {
-      const token = getAuthToken();
-      if (!token) return false;
+      if (!hasLogin()) return false;
 
       const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
       // A session with a domain belongs to the subject quiz
@@ -668,65 +698,6 @@ const QuizInner = () => {
       console.error("Failed to load active session:", err);
       return false;
     }
-  };
-
-  const deleteActiveSession = async () => {
-    try {
-      const token = getAuthToken();
-      if (!token) return;
-      await fetch("/api/inquizzo/active-session", {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` }
-      });
-    } catch (err) {
-      console.error("Failed to delete active session:", err);
-    }
-  };
-
-  const getAIQuestion = async (diffOverride = null) => {
-    const token = getAuthToken();
-    if (!token) { setError("Please login to access quiz questions."); setIsAuthenticated(false); return; }
-    setIsLoading(true); setError("");
-    const actualDifficulty = (typeof diffOverride === "string" && ["easy", "medium", "hard"].includes(diffOverride)) ? diffOverride : (selectedDifficulty || "medium");
-    const topics = ["general knowledge", "science", "history", "geography", "technology", "sports", "mathematics", "coding"];
-    const randomTopic = topics[Math.floor(Math.random() * topics.length)];
-
-    try {
-      const data = await makeAuthenticatedRequest("/api/inquizzo/ask", {
-        method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
-      });
-
-      // Simple retry loop for duplicates (max 3)
-      let currentData = data;
-      let retryCount = 0;
-      while (seenQuestionsRef.current.includes(currentData?.question) && retryCount < 3) {
-        console.warn(`🔄 AI gave a duplicate question (Attempt ${retryCount + 1}). Retrying...`);
-        retryCount++;
-        currentData = await makeAuthenticatedRequest("/api/inquizzo/ask", {
-          method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
-        });
-      }
-
-      if (currentData?.question) {
-        setCurrentQuestion(currentData.question); setCorrectAnswer(""); setQuestionId(currentData.questionId);
-        saveSeenQuestion(currentData.question);
-        // Track question for session persistence
-        allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
-        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsAnswering(false);
-        questionStartTimeRef.current = Date.now();
-        // Auto-save session after fetching a new question
-        saveSession({ questions: allQuestionsRef.current });
-      } else throw new Error("Invalid data");
-    } catch (err) {
-      // The server already falls back to stored questions, so this means it could not be reached
-      // or refused the request. Show why, with the Retry button, instead of a made-up question.
-      console.warn("Could not get a question:", err);
-      setError(err.name === "AbortError" || err instanceof TypeError
-        ? "Can't reach the server. Check your connection and try again."
-        : err.message);
-      setQuestionId(null); setCurrentQuestion(""); setCorrectAnswer("");
-    }
-    finally { setIsLoading(false); }
   };
 
   useEffect(() => {
@@ -848,7 +819,7 @@ const QuizInner = () => {
   const t = isLight ? {
     // ── Light Theme (richly tinted, not plain white) ──
     pageBg: '#E8E0F0',                              // lavender-tinted page bg from #AB92BF
-    primary: '#9067C6',
+    primary: '#643e99',
     primaryLight: '#8D86C9',
     accent: '#D6CA98',
     mint: '#CEF9F2',
@@ -863,17 +834,17 @@ const QuizInner = () => {
     cardInnerBg: 'rgba(206, 249, 242, 0.3)',         // #CEF9F2 inner
     // Text
     textPrimary: '#242038',
-    textSecondary: '#655A7C',
-    textMuted: '#655A7C',                            // cyber grape, not too light
-    textSubtle: '#8D86C9',
+    textSecondary: '#53486a',
+    textMuted: '#53486a',                            // cyber grape, not too light
+    textSubtle: '#643e99',
     // Buttons
-    btnPrimaryBg: '#9067C6',
-    btnPrimaryHover: '#7B56B3',
+    btnPrimaryBg: '#8257b8',
+    btnPrimaryHover: '#6f47a3',
     btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',     // #AB92BF visible tint
     btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',   // #655A7C border
     btnSecondaryText: '#242038',
     // Mic
-    micGradientFrom: '#9067C6',
+    micGradientFrom: '#8257b8',
     micGradientTo: '#655A7C',
     micShadow: 'rgba(144, 103, 198, 0.35)',
     micGlow: 'rgba(171, 146, 191, 0.3)',
@@ -889,7 +860,7 @@ const QuizInner = () => {
     statBg: 'rgba(206, 249, 242, 0.35)',             // #CEF9F2 noticeable
     statLabel: '#655A7C',
     statValue: '#242038',
-    statAccent: '#9067C6',
+    statAccent: '#643e99',
     // Difficulty — visible palette bg
     diffBg: 'rgba(175, 193, 214, 0.3)',              // #AFC1D6 bg
     diffBorder: 'rgba(101, 90, 124, 0.2)',           // #655A7C border
@@ -912,9 +883,9 @@ const QuizInner = () => {
   } : {
     // ── Dark Theme (original) ──
     pageBg: null,
-    primary: '#934cf0',
+    primary: '#bb9af7',
     primaryLight: '#934cf0',
-    accent: '#934cf0',
+    accent: '#bb9af7',
     mint: '#934cf0',
     steel: '#934cf0',
     glassBg: 'rgba(147, 76, 240, 0.05)',
@@ -927,25 +898,25 @@ const QuizInner = () => {
     textSecondary: '#ffffff',
     textMuted: '#94A3B8',
     textSubtle: '#94A3B8',
-    btnPrimaryBg: '#934cf0',
+    btnPrimaryBg: '#8a45e6',
     btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
     btnSecondaryBg: 'rgba(147, 76, 240, 0.05)',
     btnSecondaryBorder: 'rgba(255, 255, 255, 0.1)',
     btnSecondaryText: '#CBD5E1',
-    micGradientFrom: '#934cf0',
+    micGradientFrom: '#8a45e6',
     micGradientTo: '#4338ca',
     micShadow: 'rgba(147, 76, 240, 0.4)',
     micGlow: 'rgba(147, 76, 240, 0.2)',
     badgeBg: 'rgba(147, 76, 240, 0.2)',
     badgeBorder: 'rgba(147, 76, 240, 0.3)',
-    badgeText: '#934cf0',
+    badgeText: '#bb9af7',
     orb1: 'rgba(147, 76, 240, 0.4)',
     orb2: 'rgba(79, 70, 229, 0.4)',
     orb3: 'rgba(88, 28, 135, 0.2)',
     statBg: 'rgba(24, 16, 34, 0.3)',
     statLabel: '#64748B',
     statValue: '#ffffff',
-    statAccent: '#934cf0',
+    statAccent: '#bb9af7',
     diffBg: 'rgba(24, 16, 34, 0.5)',
     diffBorder: 'rgba(255, 255, 255, 0.05)',
     diffInactive: '#64748B',
@@ -1018,7 +989,7 @@ const QuizInner = () => {
       </div>
 
       {/* ── Main Content: 12-col grid ─────────────── */}
-      <main className="relative z-10 flex-grow flex flex-col items-center px-4 py-1 md:py-2">
+      <div className="relative z-10 flex-grow flex flex-col items-center px-4 py-1 md:py-2">
         <div className="max-w-7xl w-full grid grid-cols-1 xl:grid-cols-12 gap-4 md:gap-6 items-start">
 
           {/* ════ LEFT: Question Area (8 cols) ════ */}
@@ -1040,13 +1011,13 @@ const QuizInner = () => {
               </div>
 
               {/* Speaker button */}
-              {!isLoading && currentQuestion && (
+              {speechSupported && !isLoading && currentQuestion && (
                 <button
                   data-cursor="button"
                   onClick={speakQuestion}
                   className="absolute top-4 right-4 md:top-6 md:right-6 w-10 h-10 rounded-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all group/btn"
                   style={{ background: isLight ? 'rgba(101,90,124,0.06)' : 'rgba(255,255,255,0.05)', border: `1px solid ${t.glassBorder}` }}
-                  title="Listen to question"
+                  title="Listen to question" aria-label="Listen to question"
                 >
                   <Volume2 className="w-5 h-5 transition-colors" style={{ color: t.textMuted }} />
                 </button>
@@ -1054,7 +1025,7 @@ const QuizInner = () => {
 
               {/* Error */}
               {error && (
-                <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 flex flex-col items-center gap-3 w-full">
+                <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 flex flex-col items-center gap-3 w-full">
                   <XCircle className="w-10 h-10" />
                   <p className="font-medium text-sm">{error}</p>
                   <button onClick={() => getAIQuestion()} className="px-4 py-1.5 rounded-full border border-red-500/30 text-xs font-bold uppercase hover:bg-red-500/10">Retry</button>
@@ -1102,10 +1073,11 @@ const QuizInner = () => {
                   <button
                     data-cursor="button"
                     onClick={isListening ? stopListening : startListening}
+                    aria-label={isListening ? "Stop listening" : "Start listening"}
                     disabled={isAnswering || isLoading || !currentQuestion}
                     className="relative z-10 w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-xl hover:scale-105 active:scale-90 transition-transform duration-300 group"
                     style={isListening
-                      ? { backgroundColor: '#EF4444', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
+                      ? { backgroundColor: '#dc2626', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
                       : { background: `linear-gradient(135deg, ${t.micGradientFrom}, ${t.micGradientTo})`, boxShadow: `0 0 30px ${t.micShadow}` }
                     }
                   >
@@ -1188,7 +1160,7 @@ const QuizInner = () => {
                 }}
                 className="flex-[2] py-3 md:py-4 rounded-xl font-bold text-white shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] text-sm md:text-base whitespace-nowrap"
                 style={{
-                  backgroundColor: isListening ? '#EF4444' : (!isListening && transcript.trim() && isManualStop) ? '#10B981' : t.btnPrimaryBg,
+                  backgroundColor: isListening ? '#dc2626' : (!isListening && transcript.trim() && isManualStop) ? '#047857' : t.btnPrimaryBg,
                   boxShadow: isListening ? '0 10px 25px rgba(239, 68, 68, 0.3)' : `0 10px 25px ${t.micShadow}`
                 }}
               >
@@ -1224,13 +1196,13 @@ const QuizInner = () => {
                       </div>
                       <div>
                         <p className="text-xs font-bold uppercase tracking-wider" style={{ color: t.textMuted }}>Answer</p>
-                        <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-500" : isCorrectResult ? "text-green-500" : "text-red-500")}>
-                          {isTimeout ? "Time's Up!" : isCorrectResult ? "Right" : "Wrong"}
+                        <h4 className={cn("font-syne text-lg md:text-2xl font-bold", isTimeout ? "text-amber-800 dark:text-amber-400" : isCorrectResult ? "text-green-800 dark:text-green-400" : "text-red-700 dark:text-red-400")}>
+                          {isTimeout ? "Time's Up!" : isCorrectResult ? "That's right" : "Not quite yet"}
                         </h4>
                       </div>
                     </div>
                     {lastGainedScore > 0 && (
-                      <Badge className="text-white px-3 md:px-4 py-1 md:py-1.5 rounded-full font-bold shadow-lg text-xs md:text-sm" style={{ backgroundColor: t.primary }}>+{lastGainedScore} XP</Badge>
+                      <Badge className="text-white px-3 md:px-4 py-1 md:py-1.5 rounded-full font-bold shadow-lg text-xs md:text-sm" style={{ backgroundColor: t.btnPrimaryBg }}>+{lastGainedScore} XP</Badge>
                     )}
                   </div>
 
@@ -1277,7 +1249,7 @@ const QuizInner = () => {
                           onClick={() => { setSelectedDifficulty(level); if (!isLoading) resetQuiz(level); }}
                           className="flex-1 py-1.5 text-[10px] md:text-xs font-bold transition-all rounded-md capitalize"
                           style={selectedDifficulty === level
-                            ? { backgroundColor: t.primary, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }
+                            ? { backgroundColor: t.btnPrimaryBg, color: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }
                             : { color: t.diffInactive }
                           }
                         >
@@ -1351,13 +1323,13 @@ const QuizInner = () => {
             </div>
           </aside>
         </div>
-      </main>
+      </div>
 
       {/* ── Session End Overlay ────────────────────── */}
       {showSessionEnd && (
-        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex items-center justify-center p-4 overflow-hidden" style={{ backgroundColor: t.overlayBg }}>
+        <div className="fixed inset-0 z-[100] backdrop-blur-xl flex p-4 overflow-y-auto" style={{ backgroundColor: t.overlayBg }}>
           <SoftOrb size={500} blur={120} color={isLight ? 'rgba(171,146,191,0.15)' : 'rgba(147,76,240,0.2)'} className="absolute top-1/4 left-1/4" />
-          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative px-4">
+          <motion.div initial={{ opacity: 0, scale: 0.9, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="w-full max-w-xl relative px-4 m-auto">
             <div
               className="relative rounded-2xl md:rounded-3xl p-5 md:p-8 overflow-hidden text-center shadow-2xl"
               style={{ background: t.overlayCardBg, border: `1px solid ${t.overlayBorder}` }}
@@ -1374,16 +1346,17 @@ const QuizInner = () => {
                   <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.textPrimary }}>{sessionScore}</p>
                 </div>
                 <div className="p-3 md:p-5 rounded-xl md:rounded-2xl" style={{ backgroundColor: t.overlayStatBg, border: `1px solid ${t.overlayBorder}` }}>
-                  <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: t.statLabel }}>Total XP</p>
-                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{score}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider mb-1" style={{ color: t.statLabel }}>Correct</p>
+                  <p className="font-display text-xl sm:text-2xl md:text-4xl font-bold" style={{ color: t.primary }}>{chatHistory.filter((entry) => entry.isCorrect).length}/{chatHistory.length}</p>
                 </div>
               </div>
+              <SessionRewards className="mb-4" />
               <div className="flex flex-col gap-3 md:gap-4">
                 <button
                   data-cursor="button"
                   onClick={startNewSession}
                   className="h-11 md:h-14 rounded-xl md:rounded-2xl text-white font-bold text-sm md:text-base shadow-xl hover:scale-[1.02] active:scale-[0.98] transition-all"
-                  style={{ backgroundColor: t.primary, boxShadow: `0 10px 25px ${t.micShadow}` }}
+                  style={{ backgroundColor: t.btnPrimaryBg, boxShadow: `0 10px 25px ${t.micShadow}` }}
                 >
                   START NEW SESSION
                 </button>

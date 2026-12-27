@@ -19,7 +19,7 @@ const getProfile = cache(async (username) => {
 
 export async function generateMetadata({ params }) {
   const user = await getProfile((await params).username);
-  return { title: `${user.fullName} | PersonaAI`, robots: { index: false } };
+  return { title: user.fullName, robots: { index: false } };
 }
 
 export default async function PublicProfilePage({ params }) {
@@ -39,7 +39,7 @@ export default async function PublicProfilePage({ params }) {
     <div className="w-full max-w-2xl mx-auto px-4 py-16">
       <div className="flex items-center gap-4">
         {user.picture && (
-          // eslint-disable-next-line @next/next/no-img-element -- uploaded pictures are data URLs
+          // eslint-disable-next-line @next/next/no-img-element -- served by our own route, or elsewhere
           <img src={user.picture} alt="" referrerPolicy="no-referrer" className="size-20 rounded-full object-cover" />
         )}
         <div>

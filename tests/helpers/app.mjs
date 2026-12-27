@@ -30,16 +30,26 @@ export const aiRequests = [];
 export const logs = [];
 const state = { aiReply: "{}", mailError: null };
 
-/** The text every AI service answers with. null means that all of them fail. */
-export const setAiReply = (reply) => {
-  state.aiReply = reply === null || typeof reply === "string" ? reply : JSON.stringify(reply);
-};
+/**
+ * The text every AI service answers with. null means that all of them fail, and an Error is thrown.
+ * A function is asked for each call: (service, model) => reply. `hang` never answers.
+ */
+export const setAiReply = (reply) => (state.aiReply = reply);
+export const hang = Symbol("no answer");
+/** Every AI call made, as "service model". */
+export const aiCalls = [];
 export const setMailError = (error) => (state.mailError = error);
 
-function askAi(request) {
+async function askAi(request, service, signal, model = request.model) {
   aiRequests.push(JSON.stringify(request));
-  if (state.aiReply === null) throw Object.assign(new Error("AI is down"), { status: 400 });
-  const { aiReply } = state;
+  aiCalls.push(`${service} ${model}`);
+  let aiReply = typeof state.aiReply === "function" ? state.aiReply(service, model) : state.aiReply;
+  if (aiReply === hang) {
+    await new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  }
+  if (aiReply instanceof Error) throw aiReply;
+  if (aiReply === null) throw Object.assign(new Error("AI is down"), { status: 400 });
+  if (typeof aiReply !== "string") aiReply = JSON.stringify(aiReply);
   if (request.stream) {
     return (async function* () {
       yield { choices: [{ delta: { content: aiReply } }] };
@@ -49,22 +59,29 @@ function askAi(request) {
 }
 
 globalThis.standIns = {
-  askAi: async (request) => askAi(request),
+  askAi: (request, options) => askAi(request, "groq", options?.signal),
   sendMail: async (mail) => {
     if (state.mailError) throw new Error(state.mailError);
     mails.push(mail);
   },
 };
-// OpenAI uses fetch. Anything else that tries to leave the computer fails.
+// OpenAI and Gemini use fetch. Anything else that tries to leave the computer fails.
 export const fetchReplies = new Map();
 globalThis.fetch = async (url, init) => {
   const address = String(url?.url ?? url);
+  const failed = (error) => {
+    if (init.signal?.aborted) throw error;
+    return Response.json({ error: { message: error.message } }, { status: error.status ?? 400 });
+  };
   if (address.includes("api.openai.com")) {
-    try {
-      return Response.json(askAi(JSON.parse(init.body)));
-    } catch {
-      return Response.json({ error: { message: "AI is down" } }, { status: 400 });
-    }
+    return askAi(JSON.parse(init.body), "openai", init.signal).then((reply) => Response.json(reply), failed);
+  }
+  if (address.includes("generativelanguage.googleapis.com")) {
+    const model = address.match(/models\/([^:]+):/)[1];
+    return askAi(JSON.parse(init.body), "gemini", init.signal, model).then(
+      ({ text }) => Response.json({ candidates: [{ content: { role: "model", parts: [{ text }] } }] }),
+      failed,
+    );
   }
   for (const [part, reply] of fetchReplies) if (address.includes(part)) return reply(init);
   throw new Error(`Unexpected request to ${address}`);
@@ -104,12 +121,13 @@ export async function api(method, path, { token, body, query = "", params = {}, 
   const handler = (await load(`app/api/${path}/route.js`))[method];
   const request = new Request(`http://test/api/${path}${query}`, {
     method,
-    headers: { ...(token && { authorization: `Bearer ${token}` }), ...headers },
+    headers: { ...(token && { cookie: `persona_session=${token}` }), ...headers },
     body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
   });
   const response = await handler(request, { params: Promise.resolve(params) });
   const answer = await response.json().catch(() => ({}));
-  return { ...answer, status: response.status };
+  const cookie = response.headers.get("set-cookie");
+  return { ...answer, status: response.status, ...(cookie && { cookie }) };
 }
 
 let count = 0;
@@ -126,6 +144,14 @@ export async function newUser(extra = {}) {
   });
   return { id: user._id, token: user.generateAuthToken(), email: user.email };
 }
+
+// Replies about codes are held back for a few seconds in the app. Not needed here.
+export const { timing } = await load("lib/email-codes.js");
+timing.minReplyMs = 0;
+
+let networks = 0;
+/** Headers that make a request come from a new network, so that limits don't add up between tests. */
+export const newNetwork = () => ({ "x-forwarded-for": `10.0.${Math.floor(++networks / 250)}.${networks % 250}` });
 
 /** Runs the same call many times at the same moment. */
 export const together = (times, work) => Promise.all(Array.from({ length: times }, (_, i) => work(i)));

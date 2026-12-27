@@ -60,15 +60,15 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
   const t = isLight ? {
     cardBg: 'var(--card)',
     cardBorder: 'var(--border)',
-    primary: '#9067C6',
+    primary: '#643e99',
     textPrimary: '#242038',
-    textMuted: '#655A7C',
+    textMuted: '#53486a',
   } : {
     cardBg: 'var(--card)',
     cardBorder: 'var(--border)',
-    primary: '#934cf0',
+    primary: '#bb9af7',
     textPrimary: '#ffffff',
-    textMuted: '#94A3B8',
+    textMuted: '#A9B6C9',
   };
 
   // Merge live progress and active session virtual rows into the correct modules
@@ -106,11 +106,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
         });
 
         // Add InQuizzo "Continue" row (Prefer localActive, fallback to API)
-        const activeSess = localActive || (
-          liveData?.activeSession?.moduleId?.toLowerCase() === 'inquizzo' || !liveData?.activeSession?.moduleId
-            ? liveData?.activeSession
-            : null
-        );
+        const activeSess = localActive || liveData.activeSession;
         if (activeSess) {
           virtualSubmodules.push({
             id: 'active-session',
@@ -132,7 +128,7 @@ export default function ModuleProgressSection({ liveData = null, liveLoading = t
 
       // Inject Micro-Learning active/review rows
       if (module.id === 'microlearning') {
-        const activeForML = liveData.activeSession?.moduleId === 'microLearning' ? liveData.activeSession : null;
+        const activeForML = liveData.activeLesson;
         if (activeForML) {
           const stageLabel =
             activeForML.stage === 'video' ? '🎬 Watching Video' :

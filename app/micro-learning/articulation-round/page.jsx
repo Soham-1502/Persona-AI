@@ -1,6 +1,6 @@
 'use client'
 
-import { authFetch } from "@/lib/auth-client";
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -48,13 +48,12 @@ export default function ArticulationRound() {
   useEffect(() => {
     const markArticulationStage = async () => {
       try {
-        const token = localStorage.getItem('token');
         const { sessionId, videoId } = quizSession();
         const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
-        if (!token || !videoId) return;
-        await fetch('/api/micro-learning/active-session', {
+        if (!isAuthenticated() || !videoId) return;
+        await authFetch('/api/micro-learning/active-session', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sessionId,
             gameType: 'voice',
@@ -201,14 +200,11 @@ export default function ArticulationRound() {
           xpEarned: data.xpEarned
         }));
 
-        const token = localStorage.getItem('token');
-
         // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
         try {
-          if (token) {
-            await fetch('/api/micro-learning/active-session', {
+          if (isAuthenticated()) {
+            await authFetch('/api/micro-learning/active-session', {
               method: 'DELETE',
-              headers: { 'Authorization': `Bearer ${token}` }
             });
           }
         } catch (err) {
@@ -268,7 +264,7 @@ export default function ArticulationRound() {
     >
       <BackButton target="back" />
       {/* Main content */}
-      <main
+      <div
         style={{
           position: 'relative',
           zIndex: 10,
@@ -293,7 +289,7 @@ export default function ArticulationRound() {
             marginBottom: '10px',
             lineHeight: 1.1,
           }}>
-            Neural <span style={{ color: isLight ? '#9067C6' : '#934CF0' }}>Articulation</span>
+            Neural <span style={{ color: isLight ? '#643e99' : '#bb9af7' }}>Articulation</span>
           </h1>
           <p style={{
             color: isLight ? '#64748b' : '#94A3B8',
@@ -325,6 +321,7 @@ export default function ArticulationRound() {
               <span style={{ fontWeight: '600', fontSize: '0.875rem' }}>{error}</span>
             </div>
             <button
+              aria-label="Dismiss"
               onClick={() => setError(null)}
               style={{
                 background: 'transparent',
@@ -404,7 +401,7 @@ export default function ArticulationRound() {
               style={{
                 background: isRecording
                   ? '#f43f5e'
-                  : `linear-gradient(135deg, ${isLight ? '#9067C6' : '#934CF0'}, ${isLight ? '#4338CA' : '#4338CA'})`,
+                  : `linear-gradient(135deg, ${isLight ? '#8257b8' : '#8a45e6'}, ${isLight ? '#4338CA' : '#4338CA'})`,
                 color: '#fff',
                 border: 'none',
                 padding: '14px 32px',
@@ -430,7 +427,7 @@ export default function ArticulationRound() {
               value={displayText}
               onChange={(e) => setText(e.target.value)}
               disabled={isAnalyzing}
-              placeholder="Your explanation will appear here as you speak..."
+              placeholder="Your explanation will appear here as you speak..." aria-label="Your explanation"
               className="articulation-textarea"
               style={{
                 width: '100%',
@@ -476,7 +473,7 @@ export default function ArticulationRound() {
               color: isLight ? '#64748b' : '#52525b',
               fontWeight: '500',
             }}>
-              <span style={{ color: charCount >= 20 ? (isLight ? '#9067C6' : '#934CF0') : (isLight ? '#64748b' : '#52525b') }}>{charCount}</span>
+              <span style={{ color: charCount >= 20 ? (isLight ? '#643e99' : '#bb9af7') : (isLight ? '#475569' : '#a1a1aa') }}>{charCount}</span>
               <span>/ 20 min characters</span>
             </div>
           </div>
@@ -490,8 +487,8 @@ export default function ArticulationRound() {
               padding: '24px',
               borderRadius: '16px',
               background: isSubmitEnabled
-                ? (error ? '#f43f5e' : `linear-gradient(135deg, ${isLight ? '#9067C6' : '#934CF0'}, ${isLight ? '#4338CA' : '#4338CA'})`)
-                : `linear-gradient(135deg, ${isLight ? '#9067C6' : '#934CF0'}, ${isLight ? '#4338CA' : '#4338CA'})`,
+                ? (error ? '#f43f5e' : `linear-gradient(135deg, ${isLight ? '#8257b8' : '#8a45e6'}, ${isLight ? '#4338CA' : '#4338CA'})`)
+                : `linear-gradient(135deg, ${isLight ? '#8257b8' : '#8a45e6'}, ${isLight ? '#4338CA' : '#4338CA'})`,
               color: '#fff',
               fontWeight: '800',
               border: 'none',
@@ -528,7 +525,7 @@ export default function ArticulationRound() {
             {!isAnalyzing && !isSaving && <Sparkles size={18} />}
           </button>
         </div>
-      </main>
+      </div>
 
       <style>{`
         @keyframes fadeSlideIn {

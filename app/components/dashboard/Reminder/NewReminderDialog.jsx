@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { authFetch } from "@/lib/auth-client";
 
 export function NewReminderDialog({ children, onReminderCreated }) {
   const [open, setOpen] = useState(false);
@@ -65,11 +66,10 @@ export function NewReminderDialog({ children, onReminderCreated }) {
       };
 
       // Send to API
-      const response = await fetch("/api/dashboard/reminders", {
+      const response = await authFetch("/api/dashboard/reminders", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "Authorization": `Bearer ${localStorage.getItem('token')}`,
         },
         body: JSON.stringify(reminderData),
       });
@@ -80,7 +80,6 @@ export function NewReminderDialog({ children, onReminderCreated }) {
         throw new Error(result.error || "Failed to create reminder");
       }
 
-      console.log("Reminder created successfully:", result);
 
       // Reset form
       setFormData({
@@ -183,7 +182,7 @@ export function NewReminderDialog({ children, onReminderCreated }) {
                 onValueChange={(value) => handleSelectChange("module", value)}
                 disabled={loading}
               >
-                <SelectTrigger>
+                <SelectTrigger id="module">
                   <SelectValue placeholder="Select a module" />
                 </SelectTrigger>
                 <SelectContent>
@@ -203,7 +202,7 @@ export function NewReminderDialog({ children, onReminderCreated }) {
                 onValueChange={(value) => handleSelectChange("priority", value)}
                 disabled={loading}
               >
-                <SelectTrigger>
+                <SelectTrigger id="priority">
                   <SelectValue placeholder="Select priority" />
                 </SelectTrigger>
                 <SelectContent>
@@ -224,7 +223,7 @@ export function NewReminderDialog({ children, onReminderCreated }) {
             </DialogClose>
             <Button
               type="submit"
-              className="bg-primary text-primary-foreground"
+              className="bg-primary-strong text-primary-foreground"
               disabled={loading}
             >
               {loading ? "Creating..." : "Add Reminder"}

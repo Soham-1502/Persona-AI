@@ -67,7 +67,7 @@ function CategoryPlaylists() {
   const isLight = resolvedTheme === "light";
 
   const t = {
-    primary: isLight ? "#9067C6" : "#934CF0",
+    primary: isLight ? '#643e99' : '#bb9af7',
     textPrimary: isLight ? "#242038" : "#ffffff",
     textMuted: isLight ? "#655A7C" : "#94A3B8",
     cardBorder: isLight ? "rgba(144, 103, 198, 0.15)" : "rgba(255, 255, 255, 0.1)",
@@ -79,7 +79,7 @@ function CategoryPlaylists() {
     : `${slug.charAt(0).toUpperCase() + slug.slice(1)} Specialists`;
 
   return (
-    <main className={spaceGrotesk.className} style={{ ...styles.main, color: t.textPrimary }}>
+    <div className={spaceGrotesk.className} style={{ ...styles.main, color: t.textPrimary }}>
       <BackButton target={`/micro-learning?mode=${mode}`} />
       <h1 style={{ ...styles.title, color: t.textPrimary, textShadow: `0 0 25px ${t.glow}` }}>{displayTitle}</h1>
 
@@ -148,7 +148,7 @@ function CategoryPlaylists() {
           }
         }
       `}</style>
-    </main>
+    </div>
   );
 }
 

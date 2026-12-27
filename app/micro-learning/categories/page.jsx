@@ -159,7 +159,7 @@ function CategoriesContent() {
 
   // Theme object
   const t = {
-    primary: isLight ? '#9067C6' : '#934CF0',
+    primary: isLight ? '#643e99' : '#bb9af7',
     textPrimary: isLight ? '#242038' : '#ffffff',
     textMuted: isLight ? '#655A7C' : '#94A3B8',
     cardBorder: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
@@ -203,7 +203,7 @@ function CategoriesContent() {
   if (!mounted) return null;
 
   return (
-    <main className={spaceGrotesk.className} style={styles.page}>
+    <div className={spaceGrotesk.className} style={styles.page}>
       {/* Search Input */}
       <div style={styles.searchContainer}>
         <div style={{ position: 'relative', width: '100%' }}>
@@ -219,7 +219,7 @@ function CategoriesContent() {
           />
           <input
             type="text"
-            placeholder="Search subjects, skills, or fields..."
+            placeholder="Search subjects, skills, or fields..." aria-label="Search subjects, skills, or fields"
             value={searchQuery}
             onChange={handleSearch}
             className="glass-input"
@@ -331,7 +331,7 @@ function CategoriesContent() {
           </p>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

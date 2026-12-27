@@ -1,6 +1,6 @@
 'use client'
 
-import { authFetch } from "@/lib/auth-client";
+import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, useParams, useRouter } from 'next/navigation';
 import DigitalSmartNotesTab from '@/app/components/micro-learning/DigitalSmartNotesTab';
@@ -25,11 +25,10 @@ async function saveVideoSession({ sessionId, videoId, playlistId, videoTitle, cu
   if (_videoSaveInFlight) return; // Skip if a save is already running
   _videoSaveInFlight = true;
   try {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-    if (!token || !sessionId) return;
-    await fetch('/api/micro-learning/active-session', {
+    if (!isAuthenticated() || !sessionId) return;
+    await authFetch('/api/micro-learning/active-session', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionId,
         gameType: 'mcq',
@@ -90,7 +89,8 @@ export default function VideoPlayerPage() {
   const isLight = resolvedTheme === 'light';
 
   const theme = {
-    accent: isLight ? '#9067C6' : '#934CF0',
+    accent: isLight ? '#643e99' : '#bb9af7',
+    button: isLight ? '#8257b8' : '#8a45e6',
     bg: isLight ? '#ffffff' : '#0a080d',
     border: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
     sidebar: isLight ? 'rgba(144, 103, 198, 0.04)' : 'rgba(147, 76, 240, 0.05)',
@@ -204,7 +204,7 @@ export default function VideoPlayerPage() {
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [player, videoId, transcriptStatus, mcqStatus]);
+  }, [player, videoId, playlistId, videoDetails?.title, transcriptStatus, mcqStatus]);
 
   // Fetch playlist
   useEffect(() => {
@@ -287,7 +287,6 @@ export default function VideoPlayerPage() {
             if (state === window.YT.PlayerState.ENDED) {
               setIsVideoEnded(true);
               setIsVideoPaused(false);
-              handleAutoNext();
             } else if (state === window.YT.PlayerState.PAUSED) {
               setIsVideoPaused(true);
             } else if (state === window.YT.PlayerState.PLAYING) {
@@ -360,13 +359,6 @@ export default function VideoPlayerPage() {
     }
   };
 
-  const handleAutoNext = () => {
-    const currentIndex = videos.findIndex(v => v.id === videoId);
-    if (currentIndex !== -1 && currentIndex < videos.length - 1) {
-      // Optional auto-next – you can implement switchVideo(videos[currentIndex + 1].id) here
-    }
-  };
-
   if (!mounted) return null;
 
   if (loading && videos.length === 0) {
@@ -423,7 +415,9 @@ export default function VideoPlayerPage() {
         }}>
           {/* Smart overlay: blocks YouTube suggested video clicks when paused/ended */}
           {(isVideoPaused || isVideoEnded) && (
-            <div
+            <button
+              type="button"
+              aria-label={isVideoEnded ? 'Play again' : 'Play video'}
               onClick={() => {
                 if (player) {
                   if (isVideoEnded) {
@@ -438,6 +432,9 @@ export default function VideoPlayerPage() {
                 position: 'absolute',
                 inset: 0,
                 zIndex: 10,
+                width: '100%',
+                border: 'none',
+                padding: 0,
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
@@ -451,7 +448,7 @@ export default function VideoPlayerPage() {
                 width: '80px',
                 height: '80px',
                 borderRadius: '50%',
-                background: theme.accent,
+                background: theme.button,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -474,7 +471,7 @@ export default function VideoPlayerPage() {
               }}>
                 {isVideoEnded ? 'Click to Replay' : 'Click to Resume'}
               </span>
-            </div>
+            </button>
           )}
           {/* Top bar overlay to block YouTube logo click */}
           <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '42px', zIndex: 9, background: 'transparent' }} />
@@ -578,7 +575,7 @@ export default function VideoPlayerPage() {
               cursor: isAssessmentEnabled ? 'pointer' : 'not-allowed',
               transition: 'all 0.3s ease',
               background: isAssessmentEnabled
-                ? `linear-gradient(135deg, ${theme.accent} 0%, #4338CA 100%)`
+                ? `linear-gradient(135deg, ${theme.button} 0%, #4338CA 100%)`
                 : isLight ? 'rgba(144, 103, 198, 0.08)' : 'rgba(255, 255, 255, 0.03)',
               color: isAssessmentEnabled ? '#fff' : theme.textMuted,
               border: isAssessmentEnabled
@@ -610,6 +607,7 @@ export default function VideoPlayerPage() {
             paddingRight: '12px',
             overscrollBehaviorY: 'contain',
           }} 
+          tabIndex={0}
           className="custom-scrollbar-area"
         >
         <div style={{
@@ -698,16 +696,21 @@ export default function VideoPlayerPage() {
           minHeight: 0,
           padding: '16px',
           overscrollBehaviorY: 'contain',
-        }} className="custom-scrollbar-area">
+        }} tabIndex={0} className="custom-scrollbar-area">
 
           {activeRightTab === 'course' ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {videos.map((v, index) => (
-                <div
+                <button
                   key={`${v.id}-${index}`}
+                  type="button"
+                  aria-current={videoId === v.id ? 'true' : undefined}
                   onClick={() => switchVideo(v.id)}
                   className="playlist-item-el"
                   style={{
+                    width: '100%',
+                    font: 'inherit',
+                    textAlign: 'left',
                     display: 'flex',
                     gap: '16px',
                     padding: '12px',
@@ -749,7 +752,7 @@ export default function VideoPlayerPage() {
                   }}>
                     {v.title}
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           ) : (
@@ -792,8 +795,18 @@ export default function VideoPlayerPage() {
         }
 
         @media (max-width: 1023px) {
+          .ml-video-root {
+            flex-direction: column !important;
+            height: auto !important;
+          }
+          .ml-video-main {
+            flex: none !important;
+            height: auto !important;
+            overflow: visible !important;
+          }
           .ml-video-sidebar {
-            width: 100%;
+            width: 100% !important;
+            height: auto !important;
             border-left: none;
             border-top: 1px solid ${theme.border};
           }

@@ -25,6 +25,9 @@ const ConfidenceCoachSessionSchema = new mongoose.Schema({
         pitchStability: Number,
         energyTrend: String
     },
+    // What the AI said about this session, so opening it again shows the same text
+    aiFeedback: [{ _id: false, title: String, description: String, iconType: String, category: String, searchQuery: String }],
+    idealAnswer: { idealAnswer: String, annotation: String },
     completedAt: { type: Date, default: Date.now, index: true }
 });
 

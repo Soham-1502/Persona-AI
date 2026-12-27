@@ -9,7 +9,7 @@ import { useTheme } from "next-themes";
 import { useState, useEffect } from "react";
 import { Plus, Loader2, RefreshCw, Bell } from "lucide-react";
 import { NewReminderDialog } from "./NewReminderDialog.jsx";
-import { isAuthenticated, clearAuth } from "@/lib/auth-client";
+import { authFetch, isAuthenticated, clearAuth } from "@/lib/auth-client";
 
 export default function ReminderSection() {
     const [selectedFilter, setSelectedFilter] = useState('all');
@@ -27,11 +27,7 @@ export default function ReminderSection() {
 
         try {
             setLoading(true);
-            const response = await fetch("/api/dashboard/reminders", {
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
-                }
-            });
+            const response = await authFetch("/api/dashboard/reminders");
             const result = await response.json();
 
             if (response.ok && result.success) {
@@ -59,11 +55,7 @@ export default function ReminderSection() {
         setRefreshing(true);
         try {
             const [response] = await Promise.all([
-                fetch("/api/dashboard/reminders", {
-                    headers: {
-                        'Authorization': `Bearer ${localStorage.getItem('token')}`
-                    }
-                }),
+                authFetch("/api/dashboard/reminders"),
                 new Promise(resolve => setTimeout(resolve, 600)) // Min delay to show animation
             ]);
 
@@ -110,11 +102,10 @@ export default function ReminderSection() {
         const completedAt = newStatus === "completed" ? new Date().toISOString() : null;
 
         try {
-            const response = await fetch(`/api/dashboard/reminders/${id}`, {
+            const response = await authFetch(`/api/dashboard/reminders/${id}`, {
                 method: "PATCH",
                 headers: {
                     "Content-Type": "application/json",
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
                 },
                 body: JSON.stringify({ status: newStatus }),
             });
@@ -139,14 +130,16 @@ export default function ReminderSection() {
     const t = isLight ? {
         cardBg: 'var(--card)',
         cardBorder: 'var(--border)',
-        primary: '#9067C6',
-        textMuted: '#655A7C',
+        primary: '#643e99',
+        button: '#8257b8',
+        textMuted: '#53486a',
         separator: 'var(--border)',
     } : {
         cardBg: 'var(--card)',
         cardBorder: 'var(--border)',
-        primary: '#934cf0',
-        textMuted: '#94A3B8',
+        primary: '#bb9af7',
+        button: '#8a45e6',
+        textMuted: '#A9B6C9',
         separator: 'var(--border)',
     };
 
@@ -173,7 +166,7 @@ export default function ReminderSection() {
                         </div>
                         <span className="text-xs font-bold uppercase tracking-[0.18em]" style={{ color: t.textMuted }}>Reminders</span>
                         <button
-                            onClick={handleRefresh}
+                            onClick={handleRefresh} aria-label="Refresh reminders"
                             disabled={refreshing}
                             className="w-6 h-6 flex items-center justify-center rounded-lg transition-colors"
                             style={{ color: t.textMuted }}
@@ -183,8 +176,9 @@ export default function ReminderSection() {
                     </div>
                     <NewReminderDialog onReminderCreated={handleReminderCreated}>
                         <button
+                            aria-label="Add Reminder"
                             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-full text-white transition-opacity hover:opacity-90"
-                            style={{ backgroundColor: t.primary }}
+                            style={{ backgroundColor: t.button }}
                         >
                             <Plus className="size-3" />
                             <span className="hidden lg:inline xl:hidden">Add</span>

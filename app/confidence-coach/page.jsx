@@ -15,6 +15,7 @@ export default function ConfidenceCoachPage() {
 
     return (
         <div className="w-full h-screen flex flex-col bg-background">
+            <h1 className="sr-only">Confidence Coach</h1>
             {/* Header Section */}
             <div className="sticky top-0 z-50 w-full shrink-0">
                 <Header

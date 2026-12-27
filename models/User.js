@@ -110,8 +110,19 @@ const userSchema = new mongoose.Schema({
   profile: {
     firstName: String,
     lastName: String,
-    avatar: String,
+    avatar: String, // no longer written; here so that old copies can be cleared
     bio: String,
+  },
+
+  // Choices from onboarding. Empty until the user picks; onboardedAt is also set when they skip.
+  preferences: {
+    goal: String,
+    area: String,
+    pace: String,
+    style: String,
+    mentor: String,
+    timeZone: String,
+    onboardedAt: Date,
   },
 
   // Choices made in the Settings window. Anything that sends mail or makes data public is opt-in.
@@ -157,8 +168,6 @@ const userSchema = new mongoose.Schema({
   resetOTP: { type: String },
   resetOTPExpiry: { type: Date },
   resetOTPAttempts: { type: Number, default: 0 },
-  resetOTPSendCount: { type: Number, default: 0 },
-  resetOTPWindowStart: { type: Date },
 
   // Timestamps
   createdAt: {
@@ -191,6 +200,8 @@ userSchema.pre("save", async function () {
 
   // Always hash a new password, including on accounts linked to Google
   if (!this.isModified("password") || !this.password) return;
+  // Sign-up hashes the password before the account exists. $locals can only be set by server code.
+  if (this.$locals.passwordIsHashed && this.hasPassword()) return;
 
   try {
     const salt = await bcrypt.genSalt(12);
@@ -219,14 +230,6 @@ userSchema.methods.getUserRank = async function () {
     "gameStats.totalScore": { $gt: this.gameStats.totalScore },
   });
   return usersWithHigherScores + 1;
-};
-
-// ✅ Static method to get leaderboard
-userSchema.statics.getLeaderboard = async function (limit = 10) {
-  return this.find({ "gameStats.gamesPlayed": { $gt: 0 } })
-    .select("username firstName lastName gameStats profile.avatar")
-    .sort({ "gameStats.totalScore": -1 })
-    .limit(limit);
 };
 
 // Logs out every device, and stops push messages to them. Call save() afterwards.

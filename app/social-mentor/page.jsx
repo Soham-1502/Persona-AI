@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import Header from '@/app/components/shared/header/Header.jsx';
 import { ChatInterface } from "@/app/components/socialmentor/ChatInterface/ChatInterface.jsx";
 import dynamic from "next/dynamic";
 import { History, X, Trash2, Search, RefreshCw, Archive, ArchiveRestore } from "lucide-react";
 
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
+import { toast } from "sonner";
 import { DeleteHistoryAlert } from "@/app/components/socialmentor/DeleteHistoryAlert";
 import { useTheme } from "next-themes";
 import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
@@ -19,16 +20,35 @@ const AvatarExperience = dynamic(
     { ssr: false }
 );
 
+const newSessionId = () => Date.now().toString();
+
 export default function SocialMentorPage() {
     const { resolvedTheme } = useTheme();
     const isLight = resolvedTheme === 'light';
     const [mounted, setMounted] = useState(false);
 
-    const [isTalking, setIsTalking] = useState(false);
+    const [avatarState, setAvatarState] = useState("idle"); // idle, thinking or talking
+    const [isListening, setIsListening] = useState(false);
     const [avatarType, setAvatarType] = useState("male");
+
+    // Starts with the mentor chosen during onboarding
+    useEffect(() => {
+        authFetch('/api/preferences')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => data?.preferences.mentor && setAvatarType(data.preferences.mentor))
+            .catch(() => {});
+    }, []);
 
     const [showHistory, setShowHistory] = useState(false);
     const [sessions, setSessions] = useState([]);
+    const [nextCursor, setNextCursor] = useState(null);
+    const [listError, setListError] = useState(false);
+    const [openingId, setOpeningId] = useState(null); // the chat being loaded
+    const [query, setQuery] = useState(""); // what is searched for, a moment after typing
+    // Only the answer to the latest request counts
+    const listRequest = useRef(0);
+    const openRequest = useRef(0);
+    const openingRef = useRef(null);
     const [activeSessionId, setActiveSessionId] = useState(null);
     const [activeMessages, setActiveMessages] = useState(null);
     const [isDeleting, setIsDeleting] = useState(false);
@@ -39,7 +59,7 @@ export default function SocialMentorPage() {
     // Premium Theme Tokens (Synced with Inquizzo)
     const t = isLight ? {
         pageBg: '#E8E0F0',
-        primary: '#9067C6',
+        primary: '#643e99',
         primaryLight: '#8D86C9',
         accent: '#D6CA98',
         mint: '#CEF9F2',
@@ -51,11 +71,11 @@ export default function SocialMentorPage() {
         cardBorder: 'rgba(101, 90, 124, 0.15)',
         cardInnerBg: 'rgba(206, 249, 242, 0.15)',
         textPrimary: '#242038',
-        textSecondary: '#655A7C',
-        textMuted: '#655A7C',
-        textSubtle: '#8D86C9',
-        btnPrimaryBg: '#9067C6',
-        btnPrimaryHover: '#7B56B3',
+        textSecondary: '#53486a',
+        textMuted: '#53486a',
+        textSubtle: '#643e99',
+        btnPrimaryBg: '#8257b8',
+        btnPrimaryHover: '#6f47a3',
         btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',
         btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',
         btnSecondaryText: '#242038',
@@ -66,9 +86,9 @@ export default function SocialMentorPage() {
         separator: 'rgba(101, 90, 124, 0.15)',
     } : {
         pageBg: null,
-        primary: '#934cf0',
+        primary: '#bb9af7',
         primaryLight: '#934cf0',
-        accent: '#934cf0',
+        accent: '#bb9af7',
         mint: '#934cf0',
         steel: '#934cf0',
         glassBg: 'rgba(147, 76, 240, 0.02)',
@@ -81,7 +101,7 @@ export default function SocialMentorPage() {
         textSecondary: '#ffffff',
         textMuted: '#94A3B8',
         textSubtle: '#94A3B8',
-        btnPrimaryBg: '#934cf0',
+        btnPrimaryBg: '#8a45e6',
         btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
         btnSecondaryBg: 'rgba(147, 76, 240, 0.03)',
         btnSecondaryBorder: 'rgba(255, 255, 255, 0.08)',
@@ -117,77 +137,121 @@ export default function SocialMentorPage() {
     };
 
     useEffect(() => {
-        if (showHistory) {
-            fetchHistory();
-        }
-    }, [showHistory]);
+        const timer = setTimeout(() => setQuery(searchQuery.trim()), 300);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
 
-    const fetchHistory = () => {
+    // A page of the open tab's chats: the first one, or the one after `cursor`
+    const fetchHistory = useCallback(async (cursor) => {
+        const request = ++listRequest.current;
         setIsRefreshing(true);
-        const token = getAuthToken();
-        console.log("[SocialMentor] Fetching history with token:", token ? "Token exists" : "No token");
+        setListError(false);
+        if (!cursor) {
+            setSessions([]);
+            setNextCursor(null);
+        }
+        try {
+            const params = new URLSearchParams({ archived: activeTab === "archived" });
+            if (query) params.set("q", query);
+            if (cursor) params.set("cursor", cursor);
+            const res = await authFetch(`/api/mentor/history?${params}`);
+            if (!res.ok) throw new Error(`Status ${res.status}`);
+            const { data, nextCursor: next } = await res.json();
+            if (request !== listRequest.current) return;
+            setSessions(prev => cursor
+                ? [...prev, ...data.filter(chat => !prev.some(shown => shown.sessionId === chat.sessionId))]
+                : data);
+            setNextCursor(next);
+        } catch (error) {
+            console.error("Failed to fetch history:", error.message);
+            if (request === listRequest.current) setListError(true);
+        } finally {
+            if (request === listRequest.current) setIsRefreshing(false);
+        }
+    }, [activeTab, query]);
 
-        fetch('/api/mentor/history', {
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        })
-            .then(res => {
-                console.log("[SocialMentor] History fetch status:", res.status);
-                return res.json();
-            })
-            .then(data => {
-                console.log("[SocialMentor] History data received:", data);
-                if (data.success) {
-                    setSessions(data.data || []);
-                } else {
-                    console.error("Failed to fetch history:", data.error);
-                }
-            })
-            .catch(err => {
-                console.error("[SocialMentor] History fetch error:", err);
-            })
-            .finally(() => setIsRefreshing(false));
-    };
+    useEffect(() => {
+        if (!showHistory) return;
+        const timer = setTimeout(fetchHistory);
+        return () => clearTimeout(timer);
+    }, [showHistory, fetchHistory]);
 
     const toggleArchiveSession = async (session, e) => {
         e.stopPropagation();
-        const token = getAuthToken();
         try {
-            const res = await fetch('/api/mentor/history/archive', {
+            const res = await authFetch('/api/mentor/history/archive', {
                 method: 'PATCH',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
                     sessionId: session.sessionId,
                     isArchived: !session.isArchived
                 })
             });
-            const data = await res.json();
-            if (data.success) {
-                setSessions(prev => prev.map(s => s.sessionId === session.sessionId ? { ...s, isArchived: !s.isArchived } : s));
-            }
+            if (!res.ok) throw new Error(`Status ${res.status}`);
+            setSessions(prev => prev.filter(s => s.sessionId !== session.sessionId));
         } catch (error) {
-            console.error("Failed to archive/unarchive session:", error);
+            console.error("Failed to archive/unarchive session:", error.message);
+            toast.error("Could not move the chat. Please try again.");
         }
+    };
+
+    // A chat that is still loading is no longer wanted
+    const dropOpening = () => {
+        openRequest.current++;
+        openingRef.current = null;
+        setOpeningId(null);
     };
 
     const handleSessionDeleted = (sessionId) => {
         setSessions(prev => prev.filter(s => s.sessionId !== sessionId));
+        if (sessionId === openingRef.current) dropOpening();
+        // The open chat was deleted: the next message starts a new one. The history stays open.
+        if (sessionId === activeSessionId) openNewSession();
     };
 
-    const loadSession = (session) => {
-        setActiveSessionId(session.sessionId);
-        setActiveMessages(session.messages);
-        setShowHistory(false);
+    const loadSession = async ({ sessionId }) => {
+        if (sessionId === openingRef.current) return;
+        dropOpening();
+        if (sessionId === activeSessionId) {
+            setShowHistory(false);
+            return;
+        }
+        const request = openRequest.current;
+        openingRef.current = sessionId;
+        setOpeningId(sessionId);
+        try {
+            const res = await authFetch(`/api/mentor/history?sessionId=${encodeURIComponent(sessionId)}`);
+            if (!res.ok) throw new Error(`Status ${res.status}`);
+            const { data } = await res.json();
+            if (request !== openRequest.current) return;
+            // Both together: with the ID alone, the next message would replace the saved chat
+            setActiveSessionId(data.sessionId);
+            setActiveMessages(data.messages);
+            setShowHistory(false);
+        } catch (error) {
+            console.error("Failed to open the chat:", error.message);
+            if (request === openRequest.current) toast.error("Could not open this chat. Please try again.");
+        } finally {
+            if (request === openRequest.current) dropOpening();
+        }
+    };
+
+    const openNewSession = () => {
+        dropOpening();
+        setActiveSessionId(newSessionId());
+        setActiveMessages(null);
     };
 
     const startNewSession = () => {
-        setActiveSessionId(Date.now().toString());
-        setActiveMessages(null);
+        openNewSession();
         setShowHistory(false);
+    };
+
+    const toggleHistory = () => {
+        if (showHistory) dropOpening();
+        setShowHistory(!showHistory);
     };
 
     const today = new Date().toLocaleDateString('en-GB', {
@@ -195,19 +259,6 @@ export default function SocialMentorPage() {
         day: '2-digit',
         month: 'short',
         year: 'numeric'
-    });
-
-    const filteredSessions = sessions.filter(session => {
-        const matchesTab = activeTab === "archived" ? session.isArchived : !session.isArchived;
-        const searchLower = searchQuery.toLowerCase();
-
-        const titleMatch = session.title ? session.title.toLowerCase().includes(searchLower) : false;
-        const messagesMatch = session.messages && Array.isArray(session.messages)
-            ? session.messages.some(m => m.text && typeof m.text === 'string' && m.text.toLowerCase().includes(searchLower))
-            : false;
-
-        const matchesSearch = titleMatch || messagesMatch;
-        return matchesTab && matchesSearch;
     });
 
     if (!mounted) return null;
@@ -249,7 +300,8 @@ export default function SocialMentorPage() {
                     style={{ backgroundColor: t.glassBg, borderColor: t.glassBorder }}
                 >
                     <ChatInterface
-                        onTalkingStateChange={setIsTalking}
+                        onAvatarStateChange={setAvatarState}
+                        onListeningChange={setIsListening}
                         sessionId={activeSessionId}
                         initialMessages={activeMessages}
                         onNewChat={startNewSession}
@@ -269,23 +321,23 @@ export default function SocialMentorPage() {
                         {!showHistory && (
                             <div className="flex bg-white/5 dark:bg-black/20 p-0.5 sm:p-1 rounded-lg border border-white/10 shadow-lg scale-90 sm:scale-100 origin-right">
                                 <button
-                                    onClick={() => changeAvatar("male")}
-                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "male" ? "bg-primary text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
+                                    onClick={() => changeAvatar("male")} aria-pressed={avatarType === "male"}
+                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "male" ? "bg-primary-strong text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
                                 >
                                     Male
                                 </button>
                                 <button
-                                    onClick={() => changeAvatar("female")}
-                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "female" ? "bg-primary text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
+                                    onClick={() => changeAvatar("female")} aria-pressed={avatarType === "female"}
+                                    className={`px-2 sm:px-3 py-1 text-[9px] sm:text-[10px] font-bold uppercase tracking-wider rounded transition-all ${avatarType === "female" ? "bg-primary-strong text-white shadow-md" : "text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/5"}`}
                                 >
                                     Female
                                 </button>
                             </div>
                         )}
                         <button
-                            onClick={() => setShowHistory(!showHistory)}
+                            onClick={toggleHistory}
                             className="flex items-center gap-1 px-2.5 py-1.5 text-white rounded-lg shadow-lg font-bold uppercase tracking-wider transition-all scale-90 sm:scale-100 origin-right hover:scale-105 active:scale-95 text-[10px]"
-                            style={{ backgroundColor: t.primary }}
+                            style={{ backgroundColor: t.btnPrimaryBg }}
                         >
                             {showHistory ? <X className="w-3.5 h-3.5" /> : <History className="w-3.5 h-3.5" />}
                             {showHistory ? "Back" : "History"}
@@ -299,11 +351,11 @@ export default function SocialMentorPage() {
                                     <History className="w-6 h-6 shrink-0" style={{ color: t.primary }} /> <span className="truncate">Session History</span>
                                 </h2>
                                 <button
-                                    onClick={fetchHistory}
+                                    onClick={() => fetchHistory()}
                                     disabled={isRefreshing}
                                     className="p-2 transition-all disabled:opacity-50 rounded-xl"
                                     style={{ color: t.textMuted, backgroundColor: t.btnSecondaryBg }}
-                                    title="Refresh History"
+                                    title="Refresh History" aria-label="Refresh history"
                                 >
                                     <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
                                 </button>
@@ -314,7 +366,8 @@ export default function SocialMentorPage() {
                                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4" style={{ color: t.textMuted }} />
                                 <input
                                     type="text"
-                                    placeholder="Search sessions..."
+                                    placeholder="Search sessions..." aria-label="Search sessions"
+                                    maxLength={100}
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     className="w-full border rounded-xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 transition-all shadow-inner"
@@ -330,14 +383,14 @@ export default function SocialMentorPage() {
                             {/* Tabs */}
                             <div className="flex p-1 rounded-xl mb-6 shrink-0 shadow-sm" style={{ backgroundColor: t.btnSecondaryBg, border: `1px solid ${t.separator}` }}>
                                 <button
-                                    onClick={() => setActiveTab("active")}
+                                    onClick={() => setActiveTab("active")} aria-pressed={activeTab === "active"}
                                     className={`flex-1 text-xs font-bold uppercase tracking-wider py-2 rounded-lg transition-all ${activeTab === "active" ? "shadow-md scale-[1.02]" : "text-muted-foreground hover:text-foreground"}`}
                                     style={activeTab === "active" ? { backgroundColor: t.btnPrimaryBg, color: '#fff' } : { color: t.textMuted }}
                                 >
                                     Active
                                 </button>
                                 <button
-                                    onClick={() => setActiveTab("archived")}
+                                    onClick={() => setActiveTab("archived")} aria-pressed={activeTab === "archived"}
                                     className={`flex-1 text-xs font-bold uppercase tracking-wider py-2 rounded-lg transition-all ${activeTab === "archived" ? "shadow-md scale-[1.02]" : "text-muted-foreground hover:text-foreground"}`}
                                     style={activeTab === "archived" ? { backgroundColor: t.btnPrimaryBg, color: '#fff' } : { color: t.textMuted }}
                                 >
@@ -346,12 +399,13 @@ export default function SocialMentorPage() {
                             </div>
 
                             <div className="space-y-3 overflow-y-auto flex-1 p-1 scrollbar-thin scrollbar-thumb-border min-h-0 relative">
-                                {filteredSessions.length === 0 ? (
+                                {sessions.length === 0 ? (
                                     <p className="text-sm text-muted-foreground text-center py-10 italic">
-                                        {searchQuery ? "No sessions match your search." : (activeTab === "archived" ? "No archived sessions." : "No past sessions found. Start a new chat!")}
+                                        {isRefreshing ? "Loading..." : listError || nextCursor ? "" : query ? "No sessions match your search." : (activeTab === "archived" ? "No archived sessions." : "No past sessions found. Start a new chat!")}
                                     </p>
                                 ) : (
-                                    filteredSessions.map(session => (
+                                    sessions.map(session => (
+                                        // A click anywhere opens the chat; the title is the button for the keyboard
                                         <div
                                             key={session.sessionId}
                                             onClick={() => loadSession(session)}
@@ -360,9 +414,15 @@ export default function SocialMentorPage() {
                                         >
                                             <div className="flex justify-between items-start mb-2 min-w-0">
                                                 <div className="min-w-0 flex-1 pr-2">
-                                                    <p className="text-sm font-bold truncate transition-colors" style={{ color: t.textPrimary }} title={session.title}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); loadSession(session); }}
+                                                        className="block w-full text-left text-sm font-bold truncate transition-colors"
+                                                        style={{ color: t.textPrimary }}
+                                                        title={session.title}
+                                                    >
                                                         {session.title || "Untitled Session"}
-                                                    </p>
+                                                    </button>
                                                 </div>
                                                 <div className="flex items-center gap-1.5 shrink-0">
                                                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap" style={{ backgroundColor: t.btnSecondaryBg, color: t.textMuted }}>
@@ -370,8 +430,8 @@ export default function SocialMentorPage() {
                                                     </span>
                                                     <button
                                                         onClick={(e) => toggleArchiveSession(session, e)}
-                                                        className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-all opacity-0 group-hover:opacity-100"
-                                                        title={session.isArchived ? "Unarchive" : "Archive"}
+                                                        className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-all"
+                                                        title={session.isArchived ? "Unarchive" : "Archive"} aria-label={`${session.isArchived ? "Unarchive" : "Archive"} chat: ${session.title || "Untitled Session"}`}
                                                     >
                                                         {session.isArchived ? <ArchiveRestore className="w-3.5 h-3.5" /> : <Archive className="w-3.5 h-3.5" />}
                                                     </button>
@@ -381,8 +441,8 @@ export default function SocialMentorPage() {
                                                     >
                                                         <button
                                                             onClick={(e) => e.stopPropagation()}
-                                                            className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-md transition-all opacity-0 group-hover:opacity-100"
-                                                            title="Delete History"
+                                                            className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-500/10 rounded-md transition-all"
+                                                            title="Delete History" aria-label={`Delete chat: ${session.title || "Untitled Session"}`}
                                                         >
                                                             <Trash2 className="w-3.5 h-3.5" />
                                                         </button>
@@ -390,23 +450,44 @@ export default function SocialMentorPage() {
                                                 </div>
                                             </div>
                                             <p className="text-xs text-muted-foreground truncate mt-1 w-full">
-                                                {session.messages && session.messages.length > 1
-                                                    ? `"${session.messages[1].text}"`
-                                                    : "New Session"}
+                                                {session.messageCount > 1 ? `"${session.preview}"` : "New Session"}
                                             </p>
-                                            <p className="text-[10px] text-primary/70 mt-3 font-medium">
-                                                {session.messages ? session.messages.length : 0} Messages
+                                            <p className="text-[10px] mt-3 font-medium" style={{ color: t.primary }}>
+                                                {openingId === session.sessionId ? "Opening..." : `${session.messageCount} Messages`}
                                             </p>
                                         </div>
                                     ))
                                 )}
+                                {listError && (
+                                    <p role="alert" className="text-sm text-center py-3 text-red-600 dark:text-red-400">
+                                        The history could not be loaded.{" "}
+                                        <button onClick={() => fetchHistory(sessions.length ? nextCursor : null)} className="underline font-bold">
+                                            Try again
+                                        </button>
+                                    </p>
+                                )}
+                                {nextCursor && !listError && (
+                                    <button
+                                        onClick={() => fetchHistory(nextCursor)}
+                                        disabled={isRefreshing}
+                                        className="w-full py-2 rounded-xl text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                                        style={{ color: t.textMuted, backgroundColor: t.btnSecondaryBg }}
+                                    >
+                                        {isRefreshing ? "Loading..." : "Load more"}
+                                    </button>
+                                )}
                             </div>
                         </div>
-                    ) : (
-                        <div className="flex-1 w-full h-full">
-                            <AvatarExperience isTalking={isTalking} avatarType={avatarType} />
-                        </div>
-                    )}
+                    ) : null}
+
+                    {/* Only hidden while the history is open, so the 3D scene doesn't have to load again */}
+                    <div className={showHistory ? "hidden" : "flex-1 w-full h-full min-h-0"}>
+                        <AvatarExperience
+                            state={avatarState === "idle" && isListening ? "listening" : avatarState}
+                            avatarType={avatarType}
+                            paused={showHistory}
+                        />
+                    </div>
                 </section>
             </div>
         </div>

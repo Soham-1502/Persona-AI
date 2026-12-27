@@ -82,12 +82,6 @@ ReminderSchema.methods.markAsCompleted = function () {
   return this.save();
 };
 
-// Method to soft delete reminder
-ReminderSchema.methods.softDelete = function () {
-  this.isDeleted = true;
-  return this.save();
-};
-
 // Static method to get user's reminders
 ReminderSchema.statics.getUserReminders = function (userId) {
   return this.find({

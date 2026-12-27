@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { OAuth2Client } from 'google-auth-library';
 import User from '@/models/User';
 import connectDB from '@/lib/db';
+import { route } from '@/lib/api';
+import { startSession } from '@/lib/auth';
+import { safeError } from '@/lib/safe-error';
+import { deletePhoto } from '@/lib/profile-photos';
 
 // Returns the profile Google vouches for, or null if the token is not valid for this app.
 // The profile is never taken from the request body.
@@ -29,7 +33,8 @@ async function verifyGoogleProfile({ credential, accessToken }) {
       profile = await res.json();
     }
   } catch (err) {
-    console.warn('Google token verification failed:', err.message);
+    // Some of these errors end with the token's content, which names the person
+    console.warn('Google token verification failed:', String(err.message).split('{')[0]);
     return null;
   }
 
@@ -43,7 +48,7 @@ async function verifyGoogleProfile({ credential, accessToken }) {
   };
 }
 
-export async function POST(req) {
+export const POST = route(async (req) => {
   try {
     const profile = await verifyGoogleProfile(await req.json());
 
@@ -76,10 +81,11 @@ export async function POST(req) {
         }
         user.googleId = profile.googleId;
         user.picture = profile.picture;
+        user.profile.avatar = undefined;
         user.fromGoogle = true;
         user.isVerified = true;
         await user.save();
-        console.log("✅ Updated existing user with Google data");
+        await deletePhoto(user._id); // the Google picture takes the place of an uploaded one
       }
     } else {
       // Create new Google user
@@ -105,29 +111,25 @@ export async function POST(req) {
       });
 
       await user.save();
-      console.log("✅ New Google user created:", user._id);
     }
 
-    const token = user.generateAuthToken();
-
-    return NextResponse.json({
+    return startSession(req, user, 7, {
       success: true,
-      data: token,
-      user: { 
+      user: {
         id: user._id,
-        email: user.email, 
+        email: user.email,
         name: user.fullName,
         username: user.username,
         firstName: user.firstName,
         lastName: user.lastName,
         picture: user.picture
       }
-    }, { status: 200 });
+    });
 
   } catch (err) {
-    console.error("❌ Google auth error:", err);
-    return NextResponse.json({ 
+    console.error("❌ Google auth error:", safeError(err));
+    return NextResponse.json({
       message: 'Google sign-in failed'
     }, { status: 500 });
   }
-}
+});

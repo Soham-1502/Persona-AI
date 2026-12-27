@@ -2,7 +2,7 @@ import "./globals.css";
 import Providers from "./components/shared/provider/providers";
 
 export const metadata = {
-  title: "PersonaAI",
+  title: { default: "PersonaAI", template: "%s | PersonaAI" },
   description: "Your AI-Powered Personal Growth Companion",
 };
 

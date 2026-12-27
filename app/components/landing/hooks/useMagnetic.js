@@ -51,7 +51,7 @@ export function useMagnetic(config = {}) {
             window.removeEventListener("mousemove", handleMouseMove);
             document.removeEventListener("mouseleave", handleMouseLeaveWindow);
         };
-    }, [springX, springY]);
+    }, [springX, springY, pullFactor]);
 
     return { ref, x: springX, y: springY };
 }

@@ -2,14 +2,16 @@ import connectDB from "@/lib/db";
 import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
 import { sendInAppNotification } from "@/lib/notifications";
 import { sendPush } from "@/lib/push";
+import Notification from "@/models/notification.model";
 import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
+import { safeError } from "@/lib/safe-error";
 
 const dueBefore = (now) => ({
   date: { $lte: now },
   status: "pending",
   isDeleted: false,
-  notifiedAt: null, // a delivered reminder that was un-ticked stays quiet
+  notifiedAt: null, // a reminder rings once, until it gets a new time
 });
 
 export async function hasDueReminders(userId) {
@@ -33,7 +35,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
         ...(failed.length && { _id: { $nin: failed } }),
         ...dueBefore(now),
       },
-      { $set: { status: "completed", completedAt: now, notifiedAt: now } },
+      { $set: { notifiedAt: now } }, // ringing doesn't complete it: only the user does
       { sort: { date: 1 }, returnDocument: "after" },
     );
     if (!reminder) break;
@@ -49,15 +51,20 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       });
     } catch (error) {
       // Put it back for the next run and go on with the others
-      console.error(`Reminder ${reminder._id} could not be delivered:`, error);
+      console.error(`Reminder ${reminder._id} could not be delivered:`, safeError(error));
       failed.push(reminder._id);
       await Reminder.updateOne(
         { _id: reminder._id },
-        { $set: { status: "pending", completedAt: null, notifiedAt: null } },
+        { $set: { notifiedAt: null } },
       );
       continue;
     }
     triggered++;
+    // Deleted while it was being sent: its notification must not stay behind
+    if (!(await Reminder.exists({ _id: reminder._id }))) {
+      await Notification.deleteMany({ reminderId: reminder._id });
+      continue;
+    }
     await sendOutsideApp(reminder);
   }
 
@@ -78,6 +85,6 @@ async function sendOutsideApp(reminder) {
       });
     }
   } catch (error) {
-    console.error(`Reminder ${reminder._id} was not sent by push or email:`, error.message);
+    console.error(`Reminder ${reminder._id} was not sent by push or email:`, safeError(error));
   }
 }

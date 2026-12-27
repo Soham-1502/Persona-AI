@@ -160,7 +160,8 @@ function CategoriesContent() {
 
   // Theme object
   const t = {
-    primary: isLight ? '#9067C6' : '#934CF0',
+    primary: isLight ? '#643e99' : '#bb9af7',
+    button: isLight ? '#8257b8' : '#8a45e6',
     textPrimary: isLight ? '#242038' : '#ffffff',
     textMuted: isLight ? '#655A7C' : '#94A3B8',
     cardBorder: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
@@ -204,7 +205,7 @@ function CategoriesContent() {
   if (!mounted) return null;
 
   return (
-    <main className={spaceGrotesk.className} style={styles.page}>
+    <div className={spaceGrotesk.className} style={styles.page}>
       <BackButton target="/" />
       
       {/* Search Input */}
@@ -222,7 +223,7 @@ function CategoriesContent() {
           />
           <input
             type="text"
-            placeholder="Search subjects, skills, or fields..."
+            placeholder="Search subjects, skills, or fields..." aria-label="Search subjects, skills, or fields"
             value={searchQuery}
             onChange={handleSearch}
             className="glass-input"
@@ -245,7 +246,7 @@ function CategoriesContent() {
           style={{
             ...styles.tabButton,
             color: activeTab === 'personality' ? '#fff' : t.textMuted,
-            background: activeTab === 'personality' ? t.primary : 'transparent',
+            background: activeTab === 'personality' ? t.button : 'transparent',
             borderColor: activeTab === 'personality' ? t.primary : t.cardBorder,
           }}
         >
@@ -258,7 +259,7 @@ function CategoriesContent() {
           style={{
             ...styles.tabButton,
             color: activeTab === 'academic' ? '#fff' : t.textMuted,
-            background: activeTab === 'academic' ? t.primary : 'transparent',
+            background: activeTab === 'academic' ? t.button : 'transparent',
             borderColor: activeTab === 'academic' ? t.primary : t.cardBorder,
           }}
         >
@@ -343,7 +344,7 @@ function CategoriesContent() {
           </p>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

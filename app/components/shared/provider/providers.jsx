@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 
 export default function Providers({ children }) {
   const pathname = usePathname();
-  const plainPages = ['/', '/login', '/signup', '/forgot-password', '/reset-password', '/terms', '/privacy', '/contact'];
+  const plainPages = ['/', '/login', '/signup', '/forgot-password', '/reset-password', '/terms', '/privacy', '/contact', '/onboarding'];
   const isNoSidebarPage = plainPages.includes(pathname) || pathname.startsWith('/u/');
 
   return (

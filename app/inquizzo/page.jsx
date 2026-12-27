@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useEffect, useState } from 'react';
-import { motion, useScroll, useTransform, AnimatePresence } from 'framer-motion';
+import { motion, useScroll, useTransform } from 'framer-motion';
 import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
 import AnimeIcon from '@/app/components/inquizzo/AnimeIcon';
 import {
@@ -13,10 +13,11 @@ import {
 import { useRouter } from 'next/navigation';
 import Header from '@/app/components/shared/header/Header.jsx';
 import { cn } from "@/lib/utils";
-import { getAuthToken } from "@/lib/auth-client";
+import { authFetch } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import SoftOrb from '@/app/components/shared/SoftOrb';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 /* ────────────────────────────────────────────
    COMPONENTS
@@ -70,7 +71,7 @@ const StatCard = ({ stat, t, isLight }) => (
         />
       </div>
     ) : stat.change ? (
-      <div className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1" style={{ color: '#10b981' }}>
+      <div className="text-[10px] font-bold uppercase tracking-wider flex items-center gap-1 text-emerald-800 dark:text-emerald-400">
         <TrendingUp className="size-3" /> {stat.change}
       </div>
     ) : stat.tag ? (
@@ -128,6 +129,7 @@ export default function InQuizzoDashboard() {
   const STORAGE_KEY = 'inquizzo_active_session';
   const [showResumeModal, setShowResumeModal] = useState(false);
   const [resumePct, setResumePct] = useState(0);
+  const openerRef = useRef(null); // gets the focus back when the resume window closes
 
   const handleRandomQuizClick = () => {
     try {
@@ -135,6 +137,7 @@ export default function InQuizzoDashboard() {
       if (saved) {
         const session = JSON.parse(saved);
         if (session && session.quiz_id === 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < 10) {
+          openerRef.current = document.activeElement;
           setResumePct(Math.round((session.current_index / 10) * 100));
           setShowResumeModal(true);
           return;
@@ -149,7 +152,7 @@ export default function InQuizzoDashboard() {
   // Premium Theme Tokens (Synced with RandomQuiz)
   const t = isLight ? {
     pageBg: '#E8E0F0',
-    primary: '#9067C6',
+    primary: '#643e99',
     primaryLight: '#8D86C9',
     accent: '#D6CA98',
     mint: '#CEF9F2',
@@ -161,11 +164,11 @@ export default function InQuizzoDashboard() {
     cardBorder: 'rgba(101, 90, 124, 0.2)',
     cardInnerBg: 'rgba(206, 249, 242, 0.3)',
     textPrimary: '#242038',
-    textSecondary: '#655A7C',
-    textMuted: '#655A7C',
-    textSubtle: '#8D86C9',
-    btnPrimaryBg: '#9067C6',
-    btnPrimaryHover: '#7B56B3',
+    textSecondary: '#53486a',
+    textMuted: '#53486a',
+    textSubtle: '#643e99',
+    btnPrimaryBg: '#8257b8',
+    btnPrimaryHover: '#6f47a3',
     btnSecondaryBg: 'rgba(171, 146, 191, 0.18)',
     btnSecondaryBorder: 'rgba(101, 90, 124, 0.3)',
     btnSecondaryText: '#242038',
@@ -176,9 +179,9 @@ export default function InQuizzoDashboard() {
     separator: 'rgba(101, 90, 124, 0.15)',
   } : {
     pageBg: null,
-    primary: '#934cf0',
+    primary: '#bb9af7',
     primaryLight: '#934cf0',
-    accent: '#934cf0',
+    accent: '#bb9af7',
     mint: '#934cf0',
     steel: '#934cf0',
     glassBg: 'rgba(147, 76, 240, 0.05)',
@@ -191,7 +194,7 @@ export default function InQuizzoDashboard() {
     textSecondary: '#ffffff',
     textMuted: '#94A3B8',
     textSubtle: '#94A3B8',
-    btnPrimaryBg: '#934cf0',
+    btnPrimaryBg: '#8a45e6',
     btnPrimaryHover: 'rgba(147, 76, 240, 0.9)',
     btnSecondaryBg: 'rgba(147, 76, 240, 0.05)',
     btnSecondaryBorder: 'rgba(255, 255, 255, 0.1)',
@@ -207,19 +210,10 @@ export default function InQuizzoDashboard() {
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    if (mounted) fetchDashboardStats(selectedDate);
-  }, [selectedDate, mounted]);
-
   const fetchDashboardStats = async (range) => {
     try {
       setLoading(true);
-      const token = getAuthToken();
-      const response = await fetch(`/api/inquizzo/dashboard-stats?range=${range}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
+      const response = await authFetch(`/api/inquizzo/dashboard-stats?range=${range}`);
 
       if (!response.ok) throw new Error('Failed to fetch stats');
 
@@ -232,6 +226,10 @@ export default function InQuizzoDashboard() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (mounted) fetchDashboardStats(selectedDate);
+  }, [selectedDate, mounted]);
 
   if (!mounted) return null;
 
@@ -302,7 +300,7 @@ export default function InQuizzoDashboard() {
         </div>
       )}
 
-      <main className="relative z-10 flex flex-col min-h-screen">
+      <div className="relative z-10 flex flex-col min-h-screen">
         {/* Header Component */}
         <Header
           DateValue={selectedDate}
@@ -399,14 +397,14 @@ export default function InQuizzoDashboard() {
                 <h3 className="text-3xl font-syne font-black" style={{ color: t.textPrimary }}>Recent Activity</h3>
               </div>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0}>
               <table className="w-full text-left min-w-[600px]">
                 <thead>
                   <tr className="border-b border-white/5">
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider px-2">Quiz Topic</th>
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Date</th>
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Score</th>
-                    <th className="pb-4 text-slate-400 font-medium text-xs uppercase tracking-wider">Status</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider px-2" style={{ color: t.textMuted }}>Quiz Topic</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider" style={{ color: t.textMuted }}>Date</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider" style={{ color: t.textMuted }}>Score</th>
+                    <th className="pb-4 font-medium text-xs uppercase tracking-wider" style={{ color: t.textMuted }}>Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
@@ -423,14 +421,14 @@ export default function InQuizzoDashboard() {
                         Icon: item.type === 'mcq' ? Code : item.type === 'voice' ? Brain : Palette,
                         iconBg: item.type === 'mcq' ? 'rgba(59, 130, 246, 0.1)' : item.type === 'voice' ? 'rgba(249, 115, 22, 0.1)' : 'rgba(147, 76, 240, 0.1)',
                         iconColor: item.type === 'mcq' ? '#3b82f6' : item.type === 'voice' ? '#f97316' : t.primary,
-                        statusClass: item.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-500 border-emerald-500/10' :
-                          item.status === 'Skipped' ? 'bg-red-500/10 text-red-500 border-red-500/10' :
-                            'bg-yellow-500/10 text-yellow-500 border-yellow-500/10'
+                        statusClass: item.status === 'Completed' ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-400 border-emerald-500/10' :
+                          item.status === 'Skipped' ? 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/10' :
+                            'bg-yellow-500/10 text-yellow-800 dark:text-yellow-400 border-yellow-500/10'
                       }} t={t} />
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={4} className="py-12 text-center text-slate-500">
+                      <td colSpan={4} className="py-12 text-center" style={{ color: t.textMuted }}>
                         No recent activity found. Start a quiz to see results here!
                       </td>
                     </tr>
@@ -440,25 +438,14 @@ export default function InQuizzoDashboard() {
             </div>
           </section>
         </div>
-      </main >
+      </div >
 
       {/* ── Resume Session Modal ── */}
-      <AnimatePresence>
-        {showResumeModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[200] flex items-center justify-center p-4"
-            style={{ backgroundColor: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(8px)' }}
-            onClick={() => setShowResumeModal(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="relative w-full max-w-md rounded-3xl overflow-hidden"
+      <Dialog open={showResumeModal} onOpenChange={setShowResumeModal}>
+        <DialogContent
+              showCloseButton={false}
+              onCloseAutoFocus={(e) => { e.preventDefault(); openerRef.current?.focus(); }}
+              className="block z-[200] max-w-md sm:max-w-md gap-0 p-0 border-0 rounded-3xl overflow-hidden"
               style={{
                 background: isLight
                   ? 'rgba(255, 255, 255, 0.25)'
@@ -472,7 +459,6 @@ export default function InQuizzoDashboard() {
                   ? '0 8px 60px rgba(147, 76, 240, 0.15), 0 0 0 1px rgba(255,255,255,0.3) inset, 0 2px 20px rgba(0,0,0,0.06)'
                   : '0 8px 60px rgba(147, 76, 240, 0.25), 0 0 0 1px rgba(255,255,255,0.08) inset, 0 2px 20px rgba(0,0,0,0.3)',
               }}
-              onClick={(e) => e.stopPropagation()}
             >
               {/* Glassmorphism inner glow orbs */}
               <div className="absolute -top-20 -left-20 w-40 h-40 rounded-full pointer-events-none" style={{ background: `radial-gradient(circle, ${t.primary}40, transparent 70%)` }} />
@@ -483,6 +469,7 @@ export default function InQuizzoDashboard() {
 
               {/* Close button */}
               <button
+                aria-label="Close"
                 onClick={() => setShowResumeModal(false)}
                 className="absolute top-4 right-4 w-9 h-9 rounded-full flex items-center justify-center transition-all hover:scale-110 active:scale-90 z-10"
                 style={{
@@ -510,10 +497,10 @@ export default function InQuizzoDashboard() {
                   <Shuffle className="w-9 h-9" style={{ color: t.primary }} />
                 </div>
 
-                <h3 className="text-2xl font-black mb-2 tracking-tight" style={{ color: t.textPrimary }}>Incomplete Quiz Found</h3>
-                <p className="text-sm mb-7 leading-relaxed" style={{ color: t.textMuted }}>
+                <DialogTitle className="text-2xl font-black mb-2 tracking-tight" style={{ color: t.textPrimary }}>Incomplete Quiz Found</DialogTitle>
+                <DialogDescription className="text-sm mb-7 leading-relaxed" style={{ color: t.textMuted }}>
                   You have an incomplete quiz session. Would you like to pick up where you left off?
-                </p>
+                </DialogDescription>
 
                 {/* Progress indicator with glass bg */}
                 <div
@@ -547,7 +534,7 @@ export default function InQuizzoDashboard() {
                     }}
                     className="w-full py-3.5 rounded-2xl font-bold text-white text-sm shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all"
                     style={{
-                      background: `linear-gradient(135deg, ${t.primary}, #EC4899)`,
+                      background: `linear-gradient(135deg, ${t.btnPrimaryBg}, #be185d)`,
                       boxShadow: `0 6px 30px ${t.primary}44, 0 0 0 1px rgba(255,255,255,0.1) inset`,
                     }}
                   >
@@ -570,10 +557,8 @@ export default function InQuizzoDashboard() {
                   </button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+        </DialogContent>
+      </Dialog>
     </div >
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { setAuth } from '@/lib/auth-client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Eye, EyeOff } from 'lucide-react';
@@ -53,11 +54,7 @@ export default function SignInForm() {
                 return;
             }
 
-            // Store token and user data
-            localStorage.setItem('token', responseData.data);
-            if (responseData.user) {
-                localStorage.setItem('user', JSON.stringify(responseData.user));
-            }
+            setAuth(responseData);
 
             toast.success('Login successful!');
             router.push('/dashboard');
@@ -78,6 +75,7 @@ export default function SignInForm() {
                     <Input
                         type="email"
                         placeholder="Email"
+                        aria-label="Email"
                         disabled={isLoading}
                         suppressHydrationWarning
                         className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground"
@@ -96,6 +94,7 @@ export default function SignInForm() {
                         <Input
                             type={isShowPassword ? 'text' : 'password'}
                             placeholder="Password"
+                            aria-label="Password"
                             disabled={isLoading}
                             suppressHydrationWarning
                             className="w-full px-4 py-3.5 rounded-xl bg-muted/50 border border-transparent focus:border-primary focus:bg-background transition-all duration-200 text-foreground placeholder:text-muted-foreground pr-12"
@@ -156,7 +155,7 @@ export default function SignInForm() {
                     type="submit"
                     disabled={isLoading}
                     suppressHydrationWarning
-                    className="w-full bg-primary hover:bg-primary/90 transition-colors duration-200 py-3.5 px-6 font-semibold text-primary-foreground text-sm rounded-full shadow-persona-purple hover:shadow-persona-hover disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="w-full bg-primary-strong hover:bg-primary-strong/90 transition-colors duration-200 py-3.5 px-6 font-semibold text-primary-foreground text-sm rounded-full shadow-persona-purple hover:shadow-persona-hover disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                     {isLoading ? 'Logging in...' : 'Login'}
                 </button>

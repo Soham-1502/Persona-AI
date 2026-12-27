@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ApiError, readJson, requireUser, route } from "@/lib/api";
+import { endSession } from "@/lib/auth";
 import { sendAccountAlert } from "@/lib/mailer";
 import ActiveQuizSession from "@/models/ActiveQuizSession";
 import ChatSession from "@/models/chatSession.model";
@@ -7,6 +8,7 @@ import Claim from "@/models/Claim";
 import { ConfidenceCoachSession } from "@/models/ConfidenceCoachSession";
 import Feedback from "@/models/Feedback";
 import Notification from "@/models/notification.model";
+import ProfilePhoto from "@/models/ProfilePhoto";
 import QuizQuestion from "@/models/QuizQuestion";
 import RateLimit from "@/models/RateLimit";
 import Reminder from "@/models/reminder.model";
@@ -17,7 +19,7 @@ import VideoNote from "@/models/VideoNote";
 // Every collection with a userId. Add new ones here, so deleting an account stays complete.
 const OWNED = [
   ActiveQuizSession, ChatSession, ConfidenceCoachSession, Feedback, Notification,
-  QuizQuestion, Reminder, UserAttempt, VideoNote,
+  ProfilePhoto, QuizQuestion, Reminder, UserAttempt, VideoNote,
 ];
 
 // Deletes the account and everything that belongs to it, for good
@@ -45,5 +47,5 @@ export const DELETE = route(async (req) => {
   await sendAccountAlert(user, "Your account was deleted", [
     "Your PersonaAI account and its data were deleted, as requested in Settings.",
   ]);
-  return NextResponse.json({ success: true });
+  return endSession(req, NextResponse.json({ success: true }));
 });

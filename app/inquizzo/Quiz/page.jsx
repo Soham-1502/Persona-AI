@@ -454,7 +454,7 @@ export default function QuizBrowser() {
         showDateFilter={false}
       />
 
-      <main className="relative z-10 flex-1 flex flex-col w-full">
+      <div className="relative z-10 flex-1 flex flex-col w-full">
 
         {/* ── PAGE HERO ── */}
         <div className="px-4 md:px-8 lg:px-16 pt-8 md:pt-12 pb-8 border-b border-[#9067C6]/10">
@@ -502,7 +502,7 @@ export default function QuizBrowser() {
                   onClick={() => setStatusFilter(value)}
                   className="flex items-center gap-1 md:gap-1.5 px-3 md:px-4 py-1.5 rounded-full text-[10px] md:text-xs font-semibold transition-all duration-200 whitespace-nowrap"
                   style={statusFilter === value ? {
-                    background: 'linear-gradient(135deg, #9067C6, #8D86C9)',
+                    background: 'linear-gradient(135deg, #7a50b0, #6961ae)',
                     color: '#F7ECE1',
                     boxShadow: '0 0 16px rgba(144,103,198,0.4)',
                   } : {
@@ -524,6 +524,7 @@ export default function QuizBrowser() {
                 <input
                   type="text"
                   placeholder="Search topics..."
+                  aria-label="Search topics"
                   className="w-full pl-9 pr-3 py-2 text-xs rounded-full outline-none transition-all text-[#F7ECE1] placeholder-[#CAC4CE]"
                   style={{
                     background: 'rgba(144,103,198,0.08)',
@@ -540,6 +541,7 @@ export default function QuizBrowser() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
+                    aria-label={`Domain: ${domainLabels[domainFilter]}`}
                     className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium text-[#CAC4CE] transition-all"
                     style={{
                       background: 'rgba(144,103,198,0.08)',
@@ -572,6 +574,7 @@ export default function QuizBrowser() {
               {/* Sort */}
               <Select value={sortOption} onValueChange={setSortOption}>
                 <SelectTrigger
+                  aria-label="Sort by"
                   className="h-[34px] w-36 text-xs rounded-full border-[#9067C6]/15 bg-[#9067C6]/8 text-[#CAC4CE]"
                 >
                   <SelectValue placeholder="Sort by" />
@@ -621,12 +624,12 @@ export default function QuizBrowser() {
                 <Search className="w-9 h-9 text-[#9067C6]/50" />
               </div>
               <p className="text-xl font-semibold text-[#CAC4CE] mb-2">No topics found</p>
-              <p className="text-sm text-[#8D86C9]/60 mb-6">Try adjusting your filters or search query</p>
+              <p className="text-sm text-[#CAC4CE] mb-6">Try adjusting your filters or search query</p>
               <button
                 onClick={() => { setStatusFilter('all'); setDomainFilter('all'); setSearchQuery('') }}
                 className="px-6 py-2.5 rounded-full text-sm font-semibold text-[#F7ECE1] transition-all"
                 style={{
-                  background: 'linear-gradient(135deg, #9067C6, #8D86C9)',
+                  background: 'linear-gradient(135deg, #7a50b0, #6961ae)',
                   boxShadow: '0 0 24px rgba(144,103,198,0.3)',
                 }}
               >
@@ -657,7 +660,7 @@ export default function QuizBrowser() {
                   <span
                     className="text-xs font-semibold px-2.5 py-1 rounded-full"
                     style={{
-                      color: '#9067C6',
+                      color: '#bb9af7',
                       background: 'rgba(144,103,198,0.1)',
                       border: '1px solid rgba(144,103,198,0.2)',
                     }}
@@ -679,13 +682,14 @@ export default function QuizBrowser() {
                     const statusColor = isCompleted
                       ? '#10b981'
                       : isActive
-                        ? '#9067C6'
+                        ? '#bb9af7'
                         : '#CAC4CE'
 
                     const statusLabel = isCompleted ? '✓ Complete' : isActive ? '▶ Active' : '○ Pending'
 
                     return (
-                      <motion.div
+                      <motion.button
+                        type="button"
                         key={`${topic.domainId}-${topic.id}`}
                         // ── HOVER: elevation + shadow only. NO icon animation. ──
                         whileHover={{
@@ -701,7 +705,7 @@ export default function QuizBrowser() {
                           transition: 'box-shadow 0.25s ease, transform 0.25s ease',
                         }}
                         onClick={() => router.push(topic.path)}
-                        className="snap-start flex-none w-[220px] sm:w-[260px] md:w-[280px] rounded-2xl overflow-hidden cursor-pointer relative group"
+                        className="snap-start text-left flex-none w-[220px] sm:w-[260px] md:w-[280px] rounded-2xl overflow-hidden cursor-pointer relative group"
                         data-cursor="card"
                       >
                         {/* Card surface */}
@@ -801,13 +805,13 @@ export default function QuizBrowser() {
                                   hoverParent={false}
                                   // Key prop: whileHover is undefined inside AnimatedIcon
                                   // because we pass no trigger — icon stays static on card hover
-                                  className="w-4 h-4 text-[#9067C6]"
+                                  className="w-4 h-4 text-[#bb9af7]"
                                 />
                               </div>
                             </div>
                           </div>
                         </div>
-                      </motion.div>
+                      </motion.button>
                     )
                   })}
                 </div>
@@ -815,7 +819,7 @@ export default function QuizBrowser() {
             ))
           )}
         </div>
-      </main>
+      </div>
     </div>
   )
 }
