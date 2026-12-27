@@ -1,14 +1,15 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Html, OrbitControls, useGLTF } from "@react-three/drei";
-import { Suspense, Component, useEffect, useMemo, useRef, useState } from "react";
+import { Html, OrbitControls, useGLTF } from "@react-three/drei";
+import { Suspense, Component, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
+import { useTheme } from "next-themes";
 import * as THREE from "three";
 
 import { AVATARS, AvatarRig } from "./avatarRig";
-
-const LIGHT_MAP = "/avatars/room-light.hdr";
+import { ROOM } from "./studio";
+import { StudioRoom } from "./StudioRoom";
 
 // The models don't use Draco, so its decoder is never requested
 const loadModel = (type) => useGLTF.preload(AVATARS[type].url, false);
@@ -97,12 +98,13 @@ function Avatar({ type, state }) {
 }
 
 /* =========================
-CAMERA, LIGHT AND FLOOR
+CAMERA
 ========================= */
 
 const VIEW_ANGLE = 24; // a long lens keeps the face in proportion
 const HEAD_ROOM = 0.2;
 const CLOSEST = 1.8; // metres between the camera and the avatar
+const HIGHEST = Math.PI / 3.2; // how far down the camera looks
 
 /** Shows the avatar as large as the panel allows: head to knees when it is tall, head and chest when it is wide. */
 function Framing({ height, width, view }) {
@@ -141,6 +143,8 @@ function Framing({ height, width, view }) {
     useFrame((three) => {
         const { controls } = three;
         if (!controls || !start.current) return;
+        const room = (ROOM.height - 0.2 - controls.target.y) / controls.getDistance();
+        controls.minPolarAngle = Math.max(HIGHEST, Math.acos(Math.min(1, room)));
         const { middle, distance } = start.current;
         const face = height - 0.2;
         const close = THREE.MathUtils.clamp((distance - controls.getDistance()) / (distance - CLOSEST), 0, 1);
@@ -151,51 +155,6 @@ function Framing({ height, width, view }) {
     });
 
     return null;
-}
-
-function Lights() {
-    const target = useMemo(() => {
-        const object = new THREE.Object3D();
-        object.position.set(0, 1, 0);
-        return object;
-    }, []);
-
-    return (
-        <>
-            <primitive object={target} />
-            {/* Window light from the left, the only one with a shadow */}
-            <directionalLight
-                target={target}
-                position={[-1.3, 4.2, 2.9]}
-                intensity={1.7}
-                color="#fff4e6"
-                castShadow
-                shadow-mapSize={[1024, 1024]}
-                shadow-radius={6}
-                shadow-bias={-0.0004}
-                shadow-normalBias={0.02}
-            >
-                <orthographicCamera attach="shadow-camera" args={[-1.1, 1.1, 1.2, -1.2, 1, 8]} />
-            </directionalLight>
-            {/* Soft light on the shadow side */}
-            <directionalLight position={[3, 1.6, 2.4]} intensity={0.8} color="#eef0ff" />
-            {/* Light from behind, so hair and shoulders stand out from the room */}
-            <directionalLight position={[1.6, 3, -3]} intensity={1.5} color="#ffffff" />
-            {/* Its own Suspense: without it, loading this file takes the whole Canvas away */}
-            <Suspense fallback={null}>
-                <Environment files={LIGHT_MAP} environmentIntensity={0.85} />
-            </Suspense>
-        </>
-    );
-}
-
-function Floor() {
-    return (
-        <mesh rotation-x={-Math.PI / 2} receiveShadow>
-            <planeGeometry args={[6, 6]} />
-            <shadowMaterial transparent opacity={0.2} />
-        </mesh>
-    );
 }
 
 /** Asks for a new picture 60 times a second while talking and 30 times otherwise, to save battery. */
@@ -222,6 +181,21 @@ function Pace({ state, paused }) {
 ERROR BOUNDARY
 ========================= */
 
+function NoStage() {
+    return (
+        <div className="relative flex h-full w-full items-center justify-center bg-linear-to-b from-[#e9e5df] to-[#c9c2b9] p-6 dark:from-[#2c292b] dark:to-[#171517]">
+            <p className="max-w-xs rounded-xl bg-white/90 p-4 text-center text-sm text-slate-700 shadow-sm dark:bg-slate-900/90 dark:text-slate-200">
+                The 3D mentor can&apos;t be shown on this device. The chat still works.
+            </p>
+        </div>
+    );
+}
+
+// The Canvas fails where no error boundary can catch it, so this is asked first
+let webgl;
+const hasWebGL = () => (webgl ??= Boolean(document.createElement("canvas").getContext("webgl2")));
+const unchanging = () => () => {};
+
 class ErrorBoundary extends Component {
     constructor(props) {
         super(props);
@@ -238,13 +212,7 @@ class ErrorBoundary extends Component {
 
     render() {
         if (!this.state.hasError) return this.props.children;
-        return (
-            <div className="relative flex h-full w-full items-center justify-center p-6">
-                <p className="max-w-xs rounded-xl bg-white/90 p-4 text-center text-sm text-slate-700 shadow-sm dark:bg-slate-900/90 dark:text-slate-200">
-                    The 3D mentor can&apos;t be shown on this device. The chat still works.
-                </p>
-            </div>
-        );
+        return <NoStage />;
     }
 }
 
@@ -256,6 +224,8 @@ MAIN EXPERIENCE
 export function AvatarExperience({ state = "idle", avatarType = "male", paused = false }) {
     const type = AVATARS[avatarType] ? avatarType : "male";
     const [view, setView] = useState(0); // goes up by one to put the camera back
+    const morning = useTheme().resolvedTheme === "light";
+    const drawable = useSyncExternalStore(unchanging, hasWebGL, () => true);
 
     // Get the other mentor ready once this one is shown, so switching is quick
     useEffect(() => {
@@ -264,34 +234,25 @@ export function AvatarExperience({ state = "idle", avatarType = "male", paused =
     }, [type]);
 
     return (
-        <div
-            className="w-full h-full relative group overflow-hidden"
-            style={{
-                backgroundImage: 'url("/avatars/room.webp")',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundRepeat: 'no-repeat',
-            }}
-        >
-            <ErrorBoundary>
+        <div className="w-full h-full relative group overflow-hidden bg-[#dcd7d0] dark:bg-[#2c292b]">
+            {!drawable ? <NoStage /> : <ErrorBoundary>
                 <Canvas
                     shadows="percentage"
                     dpr={[1.5, 2]}
                     frameloop="demand"
-                    camera={{ position: [0, 1.2, 4], fov: VIEW_ANGLE, near: 0.5, far: 15 }}
-                    gl={{ antialias: true, alpha: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1 }}
+                    camera={{ position: [0, 1.2, 4], fov: VIEW_ANGLE, near: 0.5, far: 25 }}
+                    gl={{ antialias: true, toneMapping: THREE.NeutralToneMapping, toneMappingExposure: 1 }}
                     className="w-full h-full"
                 >
-                    <Lights />
-                    <Floor />
+                    <StudioRoom light={morning} talking={state === "talking"} />
                     <Framing height={AVATARS[type].height} width={AVATARS[type].width} view={view} />
                     <Pace state={state} paused={paused} />
 
                     <Suspense fallback={
                         <Html center position={[0, 1.2, 0]}>
-                            <div className="flex w-40 flex-col items-center gap-3">
+                            <div className="flex w-44 flex-col items-center gap-3 rounded-xl bg-white/90 p-4 dark:bg-slate-900/85">
                                 <Loader2 className="w-8 h-8 text-primary animate-spin" />
-                                <span className="text-xs font-medium text-slate-600">Loading your mentor…</span>
+                                <span className="text-xs font-medium text-slate-700 dark:text-slate-200">Loading your mentor…</span>
                             </div>
                         </Html>
                     }>
@@ -304,25 +265,27 @@ export function AvatarExperience({ state = "idle", avatarType = "male", paused =
                         // From a portrait to the whole body
                         minDistance={CLOSEST}
                         maxDistance={6.5}
-                        minPolarAngle={Math.PI / 3.2}
+                        minPolarAngle={HIGHEST}
                         maxPolarAngle={Math.PI / 1.95}
                     />
                 </Canvas>
-            </ErrorBoundary>
+            </ErrorBoundary>}
 
-            <button
-                type="button"
-                onClick={() => setView((count) => count + 1)}
-                title="Reset view"
-                aria-label="Reset the mentor's position"
-                className="absolute bottom-3 right-3 z-10 flex h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white/85 px-3 text-xs font-semibold text-slate-700 shadow-md transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-100 dark:hover:bg-slate-900"
-            >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset
-            </button>
+            {drawable && (
+                <button
+                    type="button"
+                    onClick={() => setView((count) => count + 1)}
+                    title="Reset view"
+                    aria-label="Reset the mentor's position"
+                    className="absolute bottom-3 right-3 z-10 flex h-9 items-center gap-1.5 rounded-lg border border-black/10 bg-white/85 px-3 text-xs font-semibold text-slate-700 shadow-md transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-white/15 dark:bg-[#1d1b1e]/80 dark:text-slate-100 dark:hover:bg-[#1d1b1e]"
+                >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset
+                </button>
+            )}
 
             {/* Subtle Overlay Fade */}
-            <div className="absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-white/70 dark:from-[#0f1115]/80 to-transparent pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-[#dcd7d0]/60 dark:from-[#171517]/70 to-transparent pointer-events-none" />
         </div>
     );
 }
