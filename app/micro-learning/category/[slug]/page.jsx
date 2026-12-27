@@ -1,284 +1,332 @@
 "use client";
-import { authFetch } from "@/lib/auth-client";
-import { useEffect, useState, Suspense } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+
 import Link from "next/link";
-import { CATEGORY_MAP, ACADEMIC_PLAYLIST_MAP } from "@/lib/data";
-import { Space_Grotesk } from "next/font/google";
-import { useTheme } from "next-themes";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight, LayoutList } from "lucide-react";
+import Pip from "@/app/components/pip/Pip";
 import BackButton from "@/app/components/micro-learning/BackButton";
+import { authFetch } from "@/lib/auth-client";
+import { clockTime } from "@/lib/duration";
+import { categoryBySlug, modeOf } from "@/lib/skill-catalog";
+import Arrival from "../../journey/Arrival";
+import Planet from "../../journey/Planet";
+import Sky from "../../journey/Sky";
+import styles from "./guides.module.css";
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
-});
+const lessons = (n) => `${n} lesson${n === 1 ? "" : "s"}`;
+const sizeLabel = (n) => (n >= 50 ? "Deep dive" : n && n <= 15 ? "Quick start" : "");
+const picture = (playlist, size = "high") => playlist.snippet.thumbnails?.[size]?.url || playlist.snippet.thumbnails?.medium?.url;
 
-export default function CategoryPlaylistsPage() {
+/** Pip's pick comes first: a playlist that was started, otherwise the shortest with at least five lessons. */
+function pickFirst(playlists, progress) {
+  const started = Object.keys(progress).find((id) => playlists.some((p) => p.id === id));
+  const length = (p) => p.contentDetails?.itemCount ?? 0;
+  const shortest = [...playlists].sort((a, b) => length(a) - length(b));
+  const pick = playlists.find((p) => p.id === started) ?? shortest.find((p) => length(p) >= 5) ?? shortest[0];
+  const why = started
+    ? "My pick: you've already started this one."
+    : length(pick) >= 5
+      ? "My pick: the shortest one with at least five lessons."
+      : "My pick: a short one to begin with.";
+  return { ordered: pick ? [pick, ...playlists.filter((p) => p !== pick)] : [], why };
+}
+
+/** The first three lessons of the playlist in the spotlight, asked for after half a second there. */
+function useFirstLessons(id) {
+  const [cache, setCache] = useState({});
+  const known = Boolean(cache[id]);
+  useEffect(() => {
+    if (!id || known) return;
+    const wait = setTimeout(() => {
+      authFetch(`/api/micro-learning/playlist-details?playlistId=${encodeURIComponent(id)}`)
+        .then((res) => (res.ok ? res.json() : Promise.reject()))
+        .then((data) => setCache((all) => ({ ...all, [id]: data.videos.slice(0, 3) })))
+        .catch(() => setCache((all) => ({ ...all, [id]: "failed" })));
+    }, 500);
+    return () => clearTimeout(wait);
+  }, [id, known]);
+  return cache;
+}
+
+function Progress({ playlist, progress }) {
+  const total = playlist.contentDetails?.itemCount ?? 0;
+  const done = Math.min(progress?.done ?? 0, total);
+  if (!progress) return null;
   return (
-    <Suspense
-      fallback={
-        <div style={{ ...styles.main, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          Loading...
-        </div>
-      }
-    >
-      <CategoryPlaylists />
-    </Suspense>
+    <>
+      <p className={styles.facts}>{done} of {total} done</p>
+      <div className={styles.bar} aria-hidden="true">
+        <span style={{ transform: `scaleX(${total ? done / total : 0})` }} />
+      </div>
+    </>
   );
 }
 
-function CategoryPlaylists() {
-  const { slug } = useParams();
-  const searchParams = useSearchParams();
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+function Card({ playlist, progress, first, active, href }) {
+  const total = playlist.contentDetails?.itemCount ?? 0;
+  return (
+    <article className={styles.card}>
+      <div className={styles.picture}>
+        <img src={picture(playlist)} alt="" loading="lazy" />
+      </div>
+      <div className={styles.body}>
+        <h2>{playlist.snippet.title}</h2>
+        <p className={styles.teacher}>{playlist.snippet.channelTitle}</p>
+        <p className={styles.facts}>
+          {lessons(total)}
+          {sizeLabel(total) && <span className={styles.tag}>{sizeLabel(total)}</span>}
+        </p>
+        <Progress playlist={playlist} progress={progress} />
+        <ol className={styles.first} aria-label="First lessons">
+          {Array.isArray(first) ? (
+            first.map((video, i) => (
+              <li key={video.id}>
+                <span className={styles.number}>{i + 1}</span>
+                <span className={styles.name}>{video.snippet.title}</span>
+                <span className={styles.time}>{clockTime(video.contentDetails.duration)}</span>
+              </li>
+            ))
+          ) : first === "failed" ? (
+            <li className={styles.teacher}>The first lessons couldn&apos;t be loaded.</li>
+          ) : (
+            [80, 62, 71].map((width) => <li key={width} className={styles.quiet} style={{ width: `${width}%` }} aria-hidden="true" />)
+          )}
+        </ol>
+        {active && (
+          <Link href={href} className={styles.go}>
+            {progress ? "Continue" : "Start here"}
+            <span className="sr-only">: {playlist.snippet.title}</span>
+          </Link>
+        )}
+      </div>
+    </article>
+  );
+}
 
-  const mode = searchParams.get("mode") || "personality";
-  const isAcademic = mode === "academic";
-
-  const [playlists, setPlaylists] = useState([]);
-  const [loading, setLoading] = useState(true);
+function Guides({ category }) {
+  const asked = useSearchParams().get("guide");
+  const academic = modeOf(category) === "academic";
+  const [state, setState] = useState({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [showAll, setShowAll] = useState(false);
+  const swipe = useRef(null);
 
   useEffect(() => {
-    setMounted(true);
-    setLoading(true);
-    const ids = isAcademic ? ACADEMIC_PLAYLIST_MAP[slug] : CATEGORY_MAP[slug];
-
-    if (!ids) {
-      setPlaylists([]);
-      setLoading(false);
-      return;
-    }
-
-    authFetch(`/api/micro-learning/playlists?ids=${ids}`)
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => {
-        setPlaylists(Array.isArray(data) ? data : []);
-        setLoading(false);
+    let gone = false;
+    const playlists = authFetch(`/api/micro-learning/playlists?ids=${category.playlists.join(",")}`).then((res) =>
+      res.ok ? res.json() : Promise.reject(),
+    );
+    const journey = authFetch("/api/micro-learning/journey")
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+    Promise.all([playlists, journey])
+      .then(([found, way]) => {
+        if (gone) return;
+        const order = (p) => category.playlists.indexOf(p.id);
+        const progress = way?.playlists ?? {};
+        setState({ status: "ready", progress, ...pickFirst([...found].sort((a, b) => order(a) - order(b)), progress) });
       })
-      .catch(() => {
-        setPlaylists([]);
-        setLoading(false);
-      });
-  }, [slug, isAcademic]);
+      .catch(() => !gone && setState({ status: "error" }));
+    return () => {
+      gone = true;
+    };
+  }, [category, attempt]);
 
-  if (!mounted) return null;
+  const guides = state.ordered ?? [];
+  const index = Math.max(0, guides.findIndex((p) => p.id === asked));
+  const current = guides[index];
+  const first = useFirstLessons(current?.id);
 
-  const isLight = resolvedTheme === "light";
+  // The guide in the spotlight is kept in the address, so that going back returns to it
+  const show = useCallback(
+    (next) => {
+      const playlist = guides[Math.max(0, Math.min(guides.length - 1, next))];
+      if (!playlist) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set("guide", playlist.id);
+      window.history.replaceState(null, "", url);
+    },
+    [guides],
+  );
 
-  const t = {
-    primary: isLight ? '#643e99' : '#bb9af7',
-    textPrimary: isLight ? "#242038" : "#ffffff",
-    textMuted: isLight ? "#655A7C" : "#94A3B8",
-    cardBorder: isLight ? "rgba(144, 103, 198, 0.15)" : "rgba(255, 255, 255, 0.1)",
-    glow: isLight ? "rgba(144, 103, 198, 0.4)" : "rgba(147, 76, 240, 0.6)",
+  useEffect(() => {
+    const keys = (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.("input, textarea, select, [role='dialog'], [data-sidebar]")) return;
+      if (event.key === "ArrowLeft") show(index - 1);
+      if (event.key === "ArrowRight") show(index + 1);
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [show, index]);
+
+  const href = (playlist) => `/micro-learning/playlist/${playlist.id}?category=${category.slug}${academic ? "&mode=academic" : ""}`;
+
+  const swipes = {
+    onPointerDown: (event) => {
+      swipe.current = event.pointerType === "mouse" ? null : event.clientX;
+    },
+    onPointerUp: (event) => {
+      const from = swipe.current;
+      swipe.current = null;
+      if (from !== null && Math.abs(event.clientX - from) > 50) show(index + (event.clientX < from ? 1 : -1));
+    },
   };
 
-  const displayTitle = isAcademic
-    ? `${slug.replace(/-/g, " ")} Playlists & Courses`
-    : `${slug.charAt(0).toUpperCase() + slug.slice(1)} Specialists`;
-
   return (
-    <div className={spaceGrotesk.className} style={{ ...styles.main, color: t.textPrimary }}>
-      <BackButton target={`/micro-learning?mode=${mode}`} />
-      <h1 style={{ ...styles.title, color: t.textPrimary, textShadow: `0 0 25px ${t.glow}` }}>{displayTitle}</h1>
+    <>
+      <header className={styles.head}>
+        <Planet colour={category.colour} look={category.look} Icon={category.icon} />
+        <h1 className={styles.title}>
+          {category.name}
+          {state.status === "ready" && <span className={styles.count}> · {guides.length} guide{guides.length === 1 ? "" : "s"}</span>}
+        </h1>
+      </header>
 
-      {loading ? (
-        <div style={{ ...styles.loading, color: t.textMuted }}>Loading playlists...</div>
-      ) : playlists.length === 0 ? (
-        <div style={{ ...styles.empty, color: t.textMuted }}>
-          No playlists found for this {isAcademic ? "subject" : "category"}.
-        </div>
-      ) : (
-        <div style={styles.grid} className="ml-category-playlist-grid">
-          {playlists.map((pl) => (
-            <Link
-              key={pl.id}
-              href={`/micro-learning/playlist/${pl.id}${isAcademic ? "?mode=academic" : ""}`}
-              style={styles.linkReset}
-            >
-              <div className="glass-card group" style={styles.card}>
-                <div style={styles.thumbnailWrapper}>
-                  <img
-                    src={
-                      pl.snippet.thumbnails?.high?.url ||
-                      pl.snippet.thumbnails?.medium?.url
-                    }
-                    alt={pl.snippet.title}
-                    style={styles.thumbnail}
-                  />
-                  {/* Gradient overlay on thumbnail */}
-                  <div style={{
-                    ...styles.thumbnailOverlay,
-                    background: isLight 
-                      ? "linear-gradient(to top, rgba(255,255,255,0.8), transparent, transparent)"
-                      : "linear-gradient(to top, #181022, transparent, transparent)"
-                  }} />
-                  {/* Video count badge */}
-                  {pl.contentDetails?.itemCount != null && (
-                    <div style={{
-                      ...styles.videoBadge,
-                      backgroundColor: isLight ? "rgba(255,255,255,0.9)" : "rgba(0,0,0,0.6)",
-                      color: isLight ? "#242038" : "#fff",
-                      borderColor: t.cardBorder,
-                    }}>
-                      {String(pl.contentDetails.itemCount).padStart(2, "0")} Videos
-                    </div>
-                  )}
-                </div>
-                <div style={styles.cardContent}>
-                  <h3 style={{ ...styles.cardTitle, color: t.textPrimary }}>{pl.snippet.title}</h3>
-                  <p style={{ ...styles.channelName, color: t.primary }}>{pl.snippet.channelTitle}</p>
-                </div>
+      {state.status === "loading" && (
+        <div className={styles.stage} aria-busy="true">
+          <p className="sr-only" role="status">Loading the guides</p>
+          <div className={styles.slot} data-offset="0" aria-hidden="true">
+            <div className={styles.card}>
+              <div className={styles.picture} />
+              <div className={styles.body}>
+                {[75, 45, 30, 80, 62].map((width) => <span key={width} className={styles.quiet} style={{ width: `${width}%` }} />)}
               </div>
-            </Link>
-          ))}
+            </div>
+          </div>
         </div>
       )}
 
-      <style>{`
-        @media (max-width: 1024px) {
-          .ml-category-playlist-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-          }
-        }
-        @media (max-width: 640px) {
-          .ml-category-playlist-grid {
-            grid-template-columns: 1fr;
-          }
-        }
-      `}</style>
+      {state.status === "error" && (
+        <div className={styles.note} role="alert">
+          <Pip mood="oops" size={88} />
+          <p>The guides couldn&apos;t be loaded.</p>
+          <button
+            type="button"
+            className={styles.retry}
+            onClick={() => {
+              setState({ status: "loading" });
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {state.status === "ready" && !current && (
+        <div className={styles.note}>
+          <Pip mood="think" size={88} />
+          <p>There are no guides on this planet yet.</p>
+        </div>
+      )}
+
+      {current && (
+        <>
+          <div className={styles.pip}>
+            <Pip size={64} mood={index === 0 ? "talk" : "hello"} />
+            <p className={styles.say}>{index === 0 ? state.why : "My pick is the first one in the row."}</p>
+          </div>
+
+          <section aria-roledescription="carousel" aria-label="Guides">
+            <div className={styles.stage} {...swipes}>
+              {guides.map((playlist, i) => {
+                const offset = i - index;
+                if (Math.abs(offset) > 2) return null;
+                return (
+                  <div
+                    key={playlist.id}
+                    className={styles.slot}
+                    data-offset={offset}
+                    data-far={Math.abs(offset) > 1 || undefined}
+                    style={{ "--offset": offset }}
+                  >
+                    <div inert={offset !== 0} style={{ height: "100%" }}>
+                      <Card playlist={playlist} progress={state.progress[playlist.id]} first={first[playlist.id]} active={offset === 0} href={href(playlist)} />
+                    </div>
+                    {Math.abs(offset) === 1 && (
+                      <button type="button" className={styles.choose} aria-label={`Show ${playlist.snippet.title}`} onClick={() => show(i)} />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className={styles.controls}>
+              <button type="button" className={styles.arrow} aria-label="Previous guide" disabled={index === 0} onClick={() => show(index - 1)}>
+                <ChevronLeft size={20} aria-hidden="true" />
+              </button>
+              <p className={styles.position} aria-hidden="true">{index + 1} / {guides.length}</p>
+              <p className="sr-only" role="status">Guide {index + 1} of {guides.length}: {current.snippet.title}</p>
+              <button type="button" className={styles.arrow} aria-label="Next guide" disabled={index === guides.length - 1} onClick={() => show(index + 1)}>
+                <ChevronRight size={20} aria-hidden="true" />
+              </button>
+              {guides.length > 1 && (
+                <button type="button" className={styles.all} aria-expanded={showAll} onClick={() => setShowAll((open) => !open)}>
+                  <LayoutList size={18} aria-hidden="true" />
+                  {showAll ? "Hide list" : "See all"}
+                </button>
+              )}
+            </div>
+          </section>
+
+          {showAll && (
+            <ul className={styles.list}>
+              {guides.map((playlist) => {
+                const total = playlist.contentDetails?.itemCount ?? 0;
+                const done = state.progress[playlist.id]?.done;
+                return (
+                  <li key={playlist.id}>
+                    <Link href={href(playlist)}>
+                      <img src={picture(playlist, "medium")} alt="" loading="lazy" />
+                      <span>
+                        <strong>{playlist.snippet.title}</strong>
+                        <small>
+                          {[playlist.snippet.channelTitle, lessons(total), sizeLabel(total), done !== undefined && `${done} done`].filter(Boolean).join(" · ")}
+                        </small>
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function CategoryPage() {
+  const { slug } = useParams();
+  const category = categoryBySlug(slug);
+  const back = `/micro-learning${category && modeOf(category) === "academic" ? "?mode=academic" : ""}`;
+
+  return (
+    <div className={styles.page} style={{ "--colour": category?.colour ?? "var(--primary)" }}>
+      <Sky />
+      <Arrival />
+      <BackButton target={back} />
+      {category ? (
+        <>
+          <div className={styles.horizon} aria-hidden="true" />
+          <Guides key={slug} category={category} />
+        </>
+      ) : (
+        <div className={styles.note} style={{ paddingTop: 140 }}>
+          <Pip mood="think" size={96} />
+          <h1 className={styles.title}>That planet isn&apos;t on the map</h1>
+          <Link href="/micro-learning" className={styles.retry}>Back to the galaxy</Link>
+        </div>
+      )}
     </div>
   );
 }
 
-const styles = {
-  main: {
-    minHeight: "100vh",
-    backgroundColor: "transparent",
-    padding:
-      "clamp(80px, 10vh, 140px) clamp(16px, 5vw, 80px) clamp(40px, 8vh, 80px)",
-    boxSizing: "border-box",
-    position: "relative",
-    overflow: "hidden",
-  },
-
-  title: {
-    fontSize: "clamp(2rem, 6vw, 3.5rem)",
-    fontWeight: 800,
-    textAlign: "center",
-    marginBottom: "clamp(32px, 6vh, 60px)",
-    lineHeight: 1.2,
-    textTransform: "capitalize",
-    position: "relative",
-    zIndex: 10,
-  },
-
-  grid: {
-    display: "grid",
-    gridTemplateColumns: "repeat(4, 1fr)",
-    gridAutoRows: "1fr",
-    gap: "clamp(16px, 2vw, 28px)",
-    width: "100%",
-    maxWidth: "1600px",
-    margin: "0 auto",
-    justifyContent: "center",
-    position: "relative",
-    zIndex: 10,
-  },
-
-  linkReset: {
-    textDecoration: "none",
-    color: "inherit",
-    display: "block",
-    height: "100%",
-  },
-
-  card: {
-    borderRadius: "24px",
-    overflow: "hidden",
-    height: "100%",
-    display: "flex",
-    flexDirection: "column",
-    width: "100%",
-    maxWidth: "420px",
-  },
-
-  thumbnailWrapper: {
-    width: "100%",
-    aspectRatio: "16 / 9",
-    overflow: "hidden",
-    position: "relative",
-  },
-
-  thumbnail: {
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-    transition: "transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)",
-  },
-
-  thumbnailOverlay: {
-    position: "absolute",
-    inset: 0,
-    opacity: 0.6,
-    pointerEvents: "none",
-  },
-
-  videoBadge: {
-    position: "absolute",
-    bottom: 16,
-    right: 16,
-    padding: "4px 8px",
-    borderRadius: "4px",
-    fontSize: "10px",
-    fontWeight: 700,
-    letterSpacing: "0.1em",
-    textTransform: "uppercase",
-    border: "1px solid rgba(255,255,255,0.1)",
-  },
-
-  cardContent: {
-    padding: "clamp(14px, 2vw, 20px)",
-    paddingTop: "clamp(20px, 3vw, 32px)",
-    flex: 1,
-  },
-
-  cardTitle: {
-    fontSize: "clamp(1.05rem, 2.5vw, 1.25rem)",
-    fontWeight: 600,
-    lineHeight: 1.35,
-    margin: "0 0 8px 0",
-    transition: "color 0.3s ease",
-    display: "-webkit-box",
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: "vertical",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-  },
-
-  channelName: {
-    fontSize: "clamp(0.85rem, 2vw, 0.95rem)",
-    margin: 0,
-    opacity: 0.9,
-    fontWeight: 700,
-    letterSpacing: "0.1em",
-    textTransform: "uppercase",
-  },
-
-  loading: {
-    textAlign: "center",
-    fontSize: "1.3rem",
-    padding: "80px 20px",
-    position: "relative",
-    zIndex: 10,
-  },
-
-  empty: {
-    textAlign: "center",
-    fontSize: "1.2rem",
-    padding: "80px 20px",
-    position: "relative",
-    zIndex: 10,
-  },
-};
+export default function CategoryPlaylistsPage() {
+  return (
+    <Suspense fallback={null}>
+      <CategoryPage />
+    </Suspense>
+  );
+}

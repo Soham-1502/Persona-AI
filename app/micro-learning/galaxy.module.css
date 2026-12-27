@@ -578,3 +578,15 @@
   outline: 2px solid var(--ml-primary);
   outline-offset: 2px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .page {
+    animation: appear 0.2s;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
