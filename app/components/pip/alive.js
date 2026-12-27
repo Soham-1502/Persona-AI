@@ -28,12 +28,6 @@ function look() {
   }
 }
 
-/** Turns every Pip towards a point on the screen, as if the pointer were there. */
-export function lookAt(x, y) {
-  pointer = { x, y };
-  frame ||= requestAnimationFrame(look);
-}
-
 function follow(event) {
   pointer = { x: event.clientX, y: event.clientY };
   frame ||= requestAnimationFrame(look);

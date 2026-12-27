@@ -50,7 +50,7 @@ const nextConfig = {
   // Stops `next dev` from adding an AGENTS.md file to the project
   agentRules: false,
   experimental: { agentUpgrade: false },
-  // The list of categories is now the skill galaxy itself
+  // The list of categories is the start page itself
   redirects: async () => [{ source: "/micro-learning/categories", destination: "/micro-learning", permanent: true }],
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
 };

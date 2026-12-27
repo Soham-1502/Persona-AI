@@ -9,7 +9,7 @@
   --ml-text-primary: #ffffff;
   --ml-text-muted: #94A3B8;
   --ml-input-bg: rgba(255, 255, 255, 0.04);
-  /* For the galaxy, the guides and the path */
+  /* For the skill and course pages */
   --ml-glass: rgba(30, 18, 60, 0.72);
   --ml-solid: #1a1133;
   --ml-halo: #0d0820;
@@ -282,4 +282,20 @@
 
 .ml-ambient-orb-pulse {
   animation: ml-pulse-glow 2s ease-in-out infinite;
+}
+/* The start page: the site's violet family only */
+:root {
+  --strong: #ffffff;
+  --dim: #a7a1c2;
+  --quiet: #b9b4cf;
+  --line: rgba(255, 255, 255, 0.12);
+  --glass: color-mix(in srgb, var(--card) 72%, transparent);
+}
+
+.light {
+  --strong: #242038;
+  --dim: #625b80;
+  --quiet: #565073;
+  --line: rgba(36, 32, 56, 0.16);
+  --glass: color-mix(in srgb, var(--card) 78%, transparent);
 }

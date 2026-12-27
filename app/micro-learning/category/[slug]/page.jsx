@@ -9,7 +9,7 @@ import BackButton from "@/app/components/micro-learning/BackButton";
 import { authFetch } from "@/lib/auth-client";
 import { clockTime } from "@/lib/duration";
 import { categoryBySlug, modeOf } from "@/lib/skill-catalog";
-import Arrival from "../../journey/Arrival";
+import { lookOf } from "../../journey/looks";
 import Planet from "../../journey/Planet";
 import Sky from "../../journey/Sky";
 import styles from "./guides.module.css";
@@ -177,7 +177,7 @@ function Guides({ category }) {
   return (
     <>
       <header className={styles.head}>
-        <Planet colour={category.colour} look={category.look} Icon={category.icon} />
+        <Planet {...lookOf(category.slug)} Icon={category.icon} />
         <h1 className={styles.title}>
           {category.name}
           {state.status === "ready" && <span className={styles.count}> · {guides.length} guide{guides.length === 1 ? "" : "s"}</span>}
@@ -218,7 +218,7 @@ function Guides({ category }) {
       {state.status === "ready" && !current && (
         <div className={styles.note}>
           <Pip mood="think" size={88} />
-          <p>There are no guides on this planet yet.</p>
+          <p>There are no courses for this skill yet.</p>
         </div>
       )}
 
@@ -304,9 +304,8 @@ function CategoryPage() {
   const back = `/micro-learning${category && modeOf(category) === "academic" ? "?mode=academic" : ""}`;
 
   return (
-    <div className={styles.page} style={{ "--colour": category?.colour ?? "var(--primary)" }}>
+    <div className={styles.page} style={{ "--colour": lookOf(category?.slug).colour }}>
       <Sky />
-      <Arrival />
       <BackButton target={back} />
       {category ? (
         <>
@@ -316,8 +315,8 @@ function CategoryPage() {
       ) : (
         <div className={styles.note} style={{ paddingTop: 140 }}>
           <Pip mood="think" size={96} />
-          <h1 className={styles.title}>That planet isn&apos;t on the map</h1>
-          <Link href="/micro-learning" className={styles.retry}>Back to the galaxy</Link>
+          <h1 className={styles.title}>That skill doesn&apos;t exist</h1>
+          <Link href="/micro-learning" className={styles.retry}>Back to all skills</Link>
         </div>
       )}
     </div>

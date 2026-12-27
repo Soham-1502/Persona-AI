@@ -17,7 +17,7 @@ const WELCOMES = {
   "/micro-learning": "Short lesson, then explain it back. That's how it sticks.",
 };
 
-const OWN_PIP = /^\/micro-learning(\/(category|playlist)\/[^/]+)?\/?$/;
+const OWN_PIP = /^\/micro-learning\/(category|playlist)\/[^/]+\/?$/;
 
 /**
  * Pip in the corner of the module pages. The bubble closes by itself. On quiz and lesson pages
@@ -26,7 +26,7 @@ const OWN_PIP = /^\/micro-learning(\/(category|playlist)\/[^/]+)?\/?$/;
 export default function PipDock() {
   const pathname = usePathname();
   const section = Object.keys(WELCOMES).find((route) => pathname.startsWith(route));
-  // The galaxy, the guides and the path have their own Pip, and there is only ever one
+  // The skill and course pages still draw their own Pip, and there is only ever one
   if (!section || OWN_PIP.test(pathname)) return null;
   return <Dock key={section} welcome={WELCOMES[section]} />;
 }

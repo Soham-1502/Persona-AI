@@ -1,0 +1,368 @@
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  /* The screen below the header */
+  min-height: calc(100vh - 80px);
+  padding: 24px clamp(20px, 4vw, 56px) 24px;
+  color: var(--foreground);
+  font-family: var(--font-dm);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+}
+
+.heading {
+  margin-right: auto;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--quiet);
+}
+
+.switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--glass);
+}
+
+.switch button {
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--quiet);
+  cursor: pointer;
+  transition: color 0.3s, background-color 0.3s;
+}
+
+.switch button[aria-pressed="true"] {
+  background: var(--primary-strong);
+  color: #fff;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(260px, 100%);
+  border-bottom: 1px solid var(--line);
+  color: var(--quiet);
+  transition: border-color 0.3s;
+}
+
+.search:focus-within {
+  border-color: var(--primary);
+}
+
+.search input {
+  width: 100%;
+  padding: 7px 0;
+  background: transparent;
+  font-size: 0.875rem;
+  color: var(--foreground);
+}
+
+.page .search input:focus-visible {
+  outline: none !important; /* the line under the field turns violet instead */
+}
+
+.page .search:has(input:focus-visible) {
+  border-color: var(--ring);
+  box-shadow: 0 2px 0 var(--ring);
+}
+
+.stage {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  gap: 32px;
+  padding-top: 24px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.words {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.item {
+  max-width: 100%;
+}
+
+.word {
+  position: relative;
+  display: inline-block;
+  padding: 3px 0 6px;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, min(3.4vw, 4.6vh), 2.5rem);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-align: left;
+  color: var(--dim);
+  text-shadow: 0 0 14px var(--background), 0 0 6px var(--background);
+  cursor: pointer;
+  transition: color 0.4s ease, transform 0.4s ease, opacity 0.3s ease;
+}
+
+.word[data-active] {
+  color: var(--strong);
+  transform: translateX(18px);
+}
+
+/* How much of a skill's courses are started */
+.share {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: var(--primary);
+  transform-origin: left;
+}
+
+.links[hidden] {
+  display: none;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  max-width: 640px;
+  padding: 2px 0 10px 18px;
+  font-size: 0.9375rem;
+  animation: appear 0.35s ease;
+}
+
+.links a {
+  padding: 2px 0;
+  border-bottom: 1px solid transparent;
+  color: var(--quiet);
+  transition: color 0.3s, border-color 0.3s;
+}
+
+.links a:hover,
+.links a[data-active] {
+  border-color: var(--primary);
+  color: var(--strong);
+}
+
+.details {
+  align-self: end;
+  padding-bottom: 28px;
+  text-shadow: 0 0 12px var(--background), 0 0 6px var(--background);
+}
+
+.text {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.fit {
+  margin-bottom: 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.facts {
+  margin-top: 10px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.button {
+  display: inline-block;
+  margin-top: 18px;
+  padding: 10px 30px;
+  border-radius: 999px;
+  background: var(--primary-strong);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-shadow: none;
+  transition: filter 0.3s;
+}
+
+.button:hover {
+  filter: brightness(1.1);
+}
+
+/* The open lesson. It stops short of the corner, where Pip sits. */
+.resume {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: fit-content;
+  max-width: calc(100% - 88px);
+  margin-top: 16px;
+  padding: 8px 8px 8px 20px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--glass);
+  font-size: 0.875rem;
+}
+
+.resume p {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.resume .button {
+  flex: none;
+  margin: 0;
+  padding: 7px 20px;
+  font-size: 0.875rem;
+}
+
+.found .word {
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+}
+
+.found {
+  justify-content: flex-start;
+  padding-top: 16px;
+}
+
+.subject {
+  display: block;
+  margin-top: -4px;
+  padding: 0 0 8px 18px;
+  font-size: 0.8125rem;
+  color: var(--quiet);
+}
+
+.none {
+  padding-top: 24px;
+  font-size: 1.125rem;
+  color: var(--quiet);
+}
+
+/* The short text under a word, on phones only */
+.under {
+  display: none;
+}
+
+/* Opening a skill: its word glides up to where the title will be */
+.leaving .top,
+.leaving .details,
+.leaving .resume,
+.leaving .links,
+.leaving .subject,
+.leaving .under,
+.leaving .word:not([data-leaving]) {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.leaving .word[data-leaving] {
+  z-index: 2;
+  color: var(--strong);
+  transform: translate(var(--to-x), var(--to-y)) scale(1.35);
+  transform-origin: left top;
+  transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1), color 0.3s;
+}
+
+@media (max-width: 1023px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .words {
+    justify-content: flex-start;
+  }
+
+  .details {
+    align-self: start;
+    max-width: 420px;
+  }
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding-bottom: 35vh;
+  }
+
+  .heading {
+    width: 100%;
+  }
+
+  .search {
+    width: 100%;
+  }
+
+  .details {
+    display: none;
+  }
+
+  .word {
+    font-size: clamp(1.625rem, 8vw, 1.875rem);
+  }
+
+  .word[data-active] {
+    transform: translateX(8px);
+  }
+
+  /* Its room is kept, so that nothing moves when another word becomes the active one */
+  .under {
+    display: block;
+    min-height: 3.1em;
+    padding: 4px 0 6px 8px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--quiet);
+    visibility: hidden;
+    text-shadow: 0 0 8px var(--background);
+  }
+
+  .item[data-active] .under {
+    visibility: visible;
+    animation: appear 0.35s ease;
+  }
+
+  /* Phones show every subject's categories, so that nothing moves while scrolling */
+  .links,
+  .links[hidden] {
+    display: flex;
+    padding-left: 8px;
+  }
+
+  .resume {
+    background: var(--card);
+    position: sticky;
+    bottom: 12px;
+    order: 3;
+    max-width: calc(100% - 72px);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .word {
+    transition: color 0.2s ease;
+  }
+}

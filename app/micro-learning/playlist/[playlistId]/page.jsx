@@ -10,6 +10,7 @@ import { authFetch } from "@/lib/auth-client";
 import { clockTime } from "@/lib/duration";
 import { categoryOfPlaylist, modeOf } from "@/lib/skill-catalog";
 import { usePlaylist } from "@/lib/use-playlist";
+import { lookOf } from "../../journey/looks";
 import Planet from "../../journey/Planet";
 import Sky from "../../journey/Sky";
 import styles from "./path.module.css";
@@ -163,14 +164,14 @@ function LessonPath({ playlistId }) {
   const cheer = sought && sought.from < sought.position;
 
   return (
-    <div className={styles.page} style={{ "--colour": category?.colour ?? "var(--primary)" }}>
+    <div className={styles.page} style={{ "--colour": lookOf(category?.slug).colour }}>
       <Sky />
       <BackButton target={back} />
 
       <header className={styles.head}>
         {category && (
           <Link href={back} className={styles.planet}>
-            <Planet colour={category.colour} look={category.look} />
+            <Planet {...lookOf(category.slug)} />
             {category.name}
           </Link>
         )}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { api, fetchReplies, load, model, newUser, together, User } from "./helpers/app.mjs";
 
-const { CATEGORIES, categoryOfPlaylist, goalPicks } = await load("lib/skill-catalog.js");
+const { CATEGORIES, categoryOfPlaylist, goalPicks, SUBJECT_VOICES, SUBJECTS } = await load("lib/skill-catalog.js");
 const { ACADEMIC_PLAYLIST_MAP, CATEGORY_MAP } = await load("lib/data.js");
 const LessonProgress = await model("LessonProgress");
 const VideoQuiz = await model("VideoQuiz");
@@ -35,6 +35,14 @@ test("every shown category has playlists, every playlist is shown, and slugs are
   assert.ok(!CATEGORIES.some((category) => category.slug === "economics"));
   assert.deepEqual(goalPicks("interviews", "presence"), ["posture", "confidence"]);
   assert.deepEqual(goalPicks(null, null), []);
+});
+
+test("every skill has a voice, and no two personality skills have the same one", () => {
+  const complete = (voice) => ["amp", "freq", "speed", "spread", "lag"].every((key) => Number.isFinite(voice?.[key]));
+  assert.ok(CATEGORIES.every((category) => complete(category.voice)));
+  assert.ok(Object.keys(SUBJECTS).every((group) => complete(SUBJECT_VOICES[group])));
+  const own = CATEGORIES.filter((category) => category.group === "personality");
+  assert.equal(new Set(own.map((category) => JSON.stringify(category.voice))).size, own.length);
 });
 
 test("a watched video is saved once and is not done", async () => {
