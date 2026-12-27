@@ -6,6 +6,8 @@ import { useSearchParams, useParams, useRouter } from 'next/navigation';
 import DigitalSmartNotesTab from '@/app/components/micro-learning/DigitalSmartNotesTab';
 import { useTheme } from 'next-themes';
 import BackButton from '@/app/components/micro-learning/BackButton';
+import { isCatalogPlaylist } from '@/lib/skill-catalog';
+import { usePlaylist } from '@/lib/use-playlist';
 import { 
   FileText, 
   ChevronLeft, 
@@ -48,6 +50,15 @@ async function saveVideoSession({ sessionId, videoId, playlistId, videoTitle, cu
   }
 }
 
+function saveWatched(videoId, playlistId) {
+  if (!videoId) return;
+  authFetch('/api/micro-learning/journey', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ videoId, playlistId: isCatalogPlaylist(playlistId) ? playlistId : undefined })
+  }).catch(() => {});
+}
+
 // Where Space and the arrows already mean something: controls, and areas that scroll with the keyboard
 const KEEPS_ITS_KEYS = [
   'button', 'a[href]', 'input', 'textarea', 'select', 'summary', '[tabindex="0"]',
@@ -72,9 +83,14 @@ export default function VideoPlayerPage() {
     sessionIdRef.current = `ml_${videoId}_${Date.now()}`;
   }, [videoId]);
 
-  const [videos, setVideos] = useState([]);
+  const playlist = usePlaylist(playlistId);
+  const videos = playlist.videos.map(({ id, snippet }) => ({
+    id,
+    title: snippet.title,
+    thumbnail: snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url
+  }));
+  const loading = Boolean(playlistId) && !playlist.started && !playlist.error;
   const [player, setPlayer] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [videoDetails, setVideoDetails] = useState(null);
   const [activeRightTab, setActiveRightTab] = useState('course');
 
@@ -255,33 +271,18 @@ export default function VideoPlayerPage() {
     return () => clearInterval(interval);
   }, [player, videoId, playlistId, videoDetails?.title, transcriptStatus, mcqStatus]);
 
-  // Fetch playlist
+  // A lesson further down a long playlist: read on until the list shows it
+  const shown = !playlistId || videos.some((video) => video.id === videoId);
+  const { loadUntil, started } = playlist;
   useEffect(() => {
-    async function fetchPlaylist() {
-      if (!playlistId) {
-        // No playlist — still need to stop the loading spinner
-        setLoading(false);
-        return;
-      }
-      try {
-        // The server calls YouTube, so the API key never reaches the browser
-        const res = await authFetch(`/api/micro-learning/playlist-details?playlistId=${encodeURIComponent(playlistId)}`);
-        if (!res.ok) throw new Error(`Playlist fetch failed: ${res.status}`);
-        const data = await res.json();
-        const items = data.videos?.map(({ id, snippet }) => ({
-          id,
-          title: snippet.title,
-          thumbnail: snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url
-        })) || [];
-        setVideos(items);
-        setLoading(false);
-      } catch (err) {
-        console.error("Playlist error:", err);
-        setLoading(false);
-      }
-    }
-    fetchPlaylist();
-  }, [playlistId, router]);
+    if (started && !shown) loadUntil((list) => list.some((video) => video.id === videoId));
+  }, [started, shown, videoId, loadUntil]);
+
+  // The player keeps its first callbacks when the video changes, so they read the playlist from here
+  const playlistRef = useRef(playlistId);
+  useEffect(() => {
+    playlistRef.current = playlistId;
+  }, [playlistId]);
 
   // Fetch video details
   useEffect(() => {
@@ -336,6 +337,7 @@ export default function VideoPlayerPage() {
             if (state === window.YT.PlayerState.ENDED) {
               setIsVideoEnded(true);
               setIsVideoPaused(false);
+              saveWatched(currentVideoRef.current, playlistRef.current);
             } else if (state === window.YT.PlayerState.PAUSED) {
               setIsVideoPaused(true);
             } else if (state === window.YT.PlayerState.PLAYING) {
@@ -611,7 +613,7 @@ export default function VideoPlayerPage() {
 
           <button
             disabled={!isAssessmentEnabled}
-            onClick={() => router.push(`/micro-learning/quiz?videoId=${videoId}`)}
+            onClick={() => router.push(`/micro-learning/quiz?videoId=${videoId}${playlistId ? `&list=${encodeURIComponent(playlistId)}` : ''}`)}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -804,6 +806,12 @@ export default function VideoPlayerPage() {
                   </div>
                 </button>
               ))}
+              {playlist.started && playlist.more && (
+                <button type="button" onClick={playlist.loadMore} className="playlist-item-el"
+                  style={{ font: 'inherit', fontWeight: 700, padding: '12px', borderRadius: '12px', cursor: 'pointer', background: 'transparent', border: `1px solid ${theme.border}`, color: theme.accent }}>
+                  Load more
+                </button>
+              )}
             </div>
           ) : (
             <DigitalSmartNotesTab

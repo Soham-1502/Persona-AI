@@ -104,6 +104,7 @@ export default function ArticulationRound() {
             quizState: {
               stage: 'articulation',
               videoId,
+              playlistId: localStorage.getItem('ml_playlistId') || undefined,
               videoTitle
             }
           })
