@@ -14,6 +14,7 @@ import Planet from "../../journey/Planet";
 import Sky from "../../journey/Sky";
 import styles from "./guides.module.css";
 
+const NONE = [];
 const lessons = (n) => `${n} lesson${n === 1 ? "" : "s"}`;
 const sizeLabel = (n) => (n >= 50 ? "Deep dive" : n && n <= 15 ? "Quick start" : "");
 const picture = (playlist, size = "high") => playlist.snippet.thumbnails?.[size]?.url || playlist.snippet.thumbnails?.medium?.url;
@@ -133,7 +134,7 @@ function Guides({ category }) {
     };
   }, [category, attempt]);
 
-  const guides = state.ordered ?? [];
+  const guides = state.ordered ?? NONE;
   const index = Math.max(0, guides.findIndex((p) => p.id === asked));
   const current = guides[index];
   const first = useFirstLessons(current?.id);
