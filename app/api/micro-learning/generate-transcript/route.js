@@ -3,6 +3,7 @@ import { ApiError, readJson, requireUser, route } from '@/lib/api';
 import { captionsFor } from '@/lib/captions';
 import { checkTranscription, startTranscription } from '@/lib/gladia';
 import { videoIdField } from '@/lib/micro-learning';
+import { reportError } from '@/lib/report-error';
 import { safeError } from '@/lib/safe-error';
 import TranscriptJob from '@/models/TranscriptJob';
 import VideoQuiz from '@/models/VideoQuiz';
@@ -81,6 +82,7 @@ export const POST = route(async (req) => {
   } catch (error) {
     await TranscriptJob.deleteOne({ _id: videoId, startedAt });
     console.warn(`[Transcript] Speech to text did not start for ${videoId}: ${safeError(error)}`);
+    if (error.status !== 429) await reportError('speech to text: starting', error);
     throw noCaptions();
   }
   return working();
@@ -103,7 +105,9 @@ export const GET = route(async (req) => {
   if (result.state === 'done') return save(videoId, result.transcript);
   if (result.state === 'working' && !olderThan(job.startedAt, JOB_LIMIT)) return working();
 
-  console.warn(`[Transcript] Speech to text failed for ${videoId}: ${result.reason ?? 'it took too long'}`);
+  const reason = result.reason ?? 'it took too long';
+  console.warn(`[Transcript] Speech to text failed for ${videoId}: ${reason}`);
+  if (!result.expected) await reportError('speech to text: a job', new Error(reason));
   await TranscriptJob.updateOne(
     { _id: videoId, gladiaId: job.gladiaId },
     { $set: { status: 'failed', failedAt: new Date() } },

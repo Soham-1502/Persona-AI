@@ -5,7 +5,7 @@ import connectDB from "@/lib/db";
 import { CODE_MINUTES, createCode, hashCode, holdReply, takeCodeSlot } from "@/lib/email-codes";
 import { mailConfigured, sendMail } from "@/lib/mailer";
 import { User } from "@/models/User";
-import { safeError } from "@/lib/safe-error";
+import { reportError } from "@/lib/report-error";
 
 // Same reply for every address. What happened goes to that inbox.
 const SENT_MESSAGE = "If an account exists, a code has been sent.";
@@ -52,7 +52,7 @@ export const POST = route(async (req) => {
     try {
       await sendMail({ to: user.email, ...mail });
     } catch (error) {
-      console.error("Forgot password: email could not be sent:", safeError(error));
+      await reportError("email: password reset code", error);
       if (isDev) return NextResponse.json({ message: `Email could not be sent: ${error.message}` }, { status: 500 });
     }
   }

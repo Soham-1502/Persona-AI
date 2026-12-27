@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect } from 'react';
+import { reportBrowserError } from '@/lib/browser-errors';
 
 export default function ErrorPage({ error, reset }) {
   useEffect(() => {
     console.error(error);
+    // One with a digest happened on the server, which has reported it itself
+    if (!error.digest) reportBrowserError(error);
   }, [error]);
 
   return (

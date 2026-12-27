@@ -64,6 +64,7 @@ GitHub runs the lint check, the tests and the build on every push (`.github/work
 | `lib/` | Shared code. `lib/api.js` has the login check, usage limits and input checks for routes |
 | `models/` | What is stored in MongoDB |
 | `services/reminders/` | Reminders and the daily summary email |
+| `lib/report-error.js` | Errors are kept in the database for 30 days and emailed to `EMAIL_USER`. No outside service gets them |
 | `tests/` | Automated tests |
 
 Rules worth knowing:

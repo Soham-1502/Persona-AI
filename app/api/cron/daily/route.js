@@ -3,10 +3,11 @@ import { route } from "@/lib/api";
 import { requireCronSecret } from "@/lib/cron";
 import connectDB from "@/lib/db";
 import { eraseDeleted } from "@/lib/erase-deleted";
+import { checkJob, jobFinished } from "@/lib/error-emails";
 import { moveOldPhotos } from "@/lib/profile-photos";
 import { runReminderJob } from "@/services/reminders/ReminderRunner";
 import { sendDailySummaries } from "@/services/reminders/dailySummary";
-import { safeError } from "@/lib/safe-error";
+import { reportError } from "@/lib/report-error";
 
 export const maxDuration = 60;
 
@@ -20,7 +21,14 @@ export const GET = route(async (req) => {
     await connectDB();
     await eraseDeleted();
   } catch (error) {
-    console.error("Deleted items could not be erased:", safeError(error));
+    await reportError("daily job: erasing deleted items", error);
+  }
+
+  try {
+    await connectDB();
+    await checkJob("reminders");
+  } catch (error) {
+    await reportError("daily job: checking the reminder job", error);
   }
 
   // Both steps must fit in maxDuration, with time left for the email in progress.
@@ -32,7 +40,8 @@ export const GET = route(async (req) => {
   try {
     await moveOldPhotos({ deadline: start + 50_000 });
   } catch (error) {
-    console.error("Old photos could not be moved:", safeError(error));
+    await reportError("daily job: moving old photos", error);
   }
+  await jobFinished("daily");
   return NextResponse.json({ success: true, reminders: triggered, summaries: sent });
 });

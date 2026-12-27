@@ -7,6 +7,7 @@ import { aiRequests, api, load, newUser, setAiReply, together, User } from "./he
 const FOR_GUESTS = [
   "auth/forgot-password", "auth/google", "auth/login", "auth/logout", "auth/register", "auth/resend-signup", "auth/verify-reset-otp",
   "auth/verify-signup", "feedback",
+  "errors", // browsers report errors, also for guests: see errors.test.mjs
   "photos/[id]", // public for public profiles, and 404 otherwise: see photos.test.mjs
 ];
 

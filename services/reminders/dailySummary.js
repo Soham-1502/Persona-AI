@@ -3,7 +3,7 @@ import { getInsights } from "@/lib/insights";
 import { mailConfigured, sendMail, simpleEmail } from "@/lib/mailer";
 import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
-import { safeError } from "@/lib/safe-error";
+import { reportError } from "@/lib/report-error";
 
 /** Emails the daily summary to everyone who asked for it, at most once per day each. */
 export async function sendDailySummaries({ limit = 200, deadline = Infinity } = {}) {
@@ -43,7 +43,7 @@ export async function sendDailySummaries({ limit = 200, deadline = Infinity } = 
       });
       sent++;
     } catch (error) {
-      console.error("Daily summary failed:", safeError(error));
+      await reportError("daily job: a summary email", error);
     }
   }
   return { sent };

@@ -6,7 +6,7 @@ import { sendPush } from "@/lib/push";
 import Notification from "@/models/notification.model";
 import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
-import { safeError } from "@/lib/safe-error";
+import { reportError } from "@/lib/report-error";
 
 // Later than this, only the site tells: a pile of old reminders must not arrive by email or push
 const TOO_LATE = 24 * 60 * 60 * 1000;
@@ -55,7 +55,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       });
     } catch (error) {
       // Put it back for the next run and go on with the others
-      console.error(`Reminder ${reminder._id} could not be delivered:`, safeError(error));
+      await reportError("reminders: delivery", error);
       failed.push(reminder._id);
       await Reminder.updateOne(
         { _id: reminder._id },
@@ -90,6 +90,6 @@ async function sendOutsideApp(reminder) {
       });
     }
   } catch (error) {
-    console.error(`Reminder ${reminder._id} was not sent by push or email:`, safeError(error));
+    await reportError("reminders: email", error);
   }
 }
