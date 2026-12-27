@@ -65,6 +65,48 @@ function QuizContent() {
     textMuted: isLight ? '#655A7C' : '#94a3b8',
   };
 
+  // Helper to sync state to backend
+  const saveActiveSession = async (
+    currentMcqs = mcqs,
+    answers = selectedAnswers,
+    skipSet = skipped,
+    idx = currentIndex,
+    maxAcc = maxReached
+  ) => {
+    try {
+      if (!isAuthenticated()) return;
+
+      const answeredCount = Object.keys(answers).length + skipSet.size;
+      // Carry over title/videoId from localStorage if stored by video page
+      const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
+
+      await authFetch('/api/micro-learning/active-session', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          sessionId,
+          gameType: 'mcq',
+          title: videoTitle,
+          questions: currentMcqs,
+          questionsAnswered: answeredCount,
+          quizState: {
+            stage: 'quiz',
+            selectedAnswers: answers,
+            skipped: Array.from(skipSet),
+            currentIndex: idx,
+            maxReached: maxAcc,
+            videoId: videoId,
+            videoTitle
+          }
+        })
+      });
+    } catch (err) {
+      console.error('Failed to save active session:', err);
+    }
+  };
+
   useEffect(() => {
     async function initSession() {
       // 1. Check for URL session ID (Resume from dashboard)
@@ -131,48 +173,6 @@ function QuizContent() {
 
     initSession();
   }, []);
-
-  // Helper to sync state to backend
-  const saveActiveSession = async (
-    currentMcqs = mcqs,
-    answers = selectedAnswers,
-    skipSet = skipped,
-    idx = currentIndex,
-    maxAcc = maxReached
-  ) => {
-    try {
-      if (!isAuthenticated()) return;
-
-      const answeredCount = Object.keys(answers).length + skipSet.size;
-      // Carry over title/videoId from localStorage if stored by video page
-      const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
-
-      await authFetch('/api/micro-learning/active-session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          sessionId,
-          gameType: 'mcq',
-          title: videoTitle,
-          questions: currentMcqs,
-          questionsAnswered: answeredCount,
-          quizState: {
-            stage: 'quiz',
-            selectedAnswers: answers,
-            skipped: Array.from(skipSet),
-            currentIndex: idx,
-            maxReached: maxAcc,
-            videoId: videoId,
-            videoTitle
-          }
-        })
-      });
-    } catch (err) {
-      console.error('Failed to save active session:', err);
-    }
-  };
 
   const handleOptionSelect = (questionIndex, option) => {
     if (submitted) return;

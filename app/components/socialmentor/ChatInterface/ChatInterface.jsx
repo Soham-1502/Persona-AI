@@ -15,6 +15,9 @@ import SessionRewards from "@/app/components/pip/SessionRewards";
 import { pipSay, progressChanged } from "@/lib/pip";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+// Outside the component: only called when a message is sent, never while drawing
+const newMessageId = (after = 0) => (Date.now() + after).toString();
+
 // Shown in the chat in place of a reply, with a button to try again. Never saved or sent to the AI.
 const failedNote = (text) => ({ id: `failed-${Date.now()}`, role: "ai", text: `⚠️ ${text}`, timestamp: new Date(), failed: true });
 
@@ -219,7 +222,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
     const handleSend = () => {
         if (!input.trim() || isLoading) return;
         const userMsg = {
-            id: Date.now().toString(),
+            id: newMessageId(),
             role: "user",
             text: input,
             timestamp: new Date(),
@@ -243,7 +246,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
         onAvatarStateChange?.("thinking");
 
         const aiMsg = {
-            id: (Date.now() + 1).toString(),
+            id: newMessageId(1),
             role: "ai",
             text: "",
             timestamp: new Date(),

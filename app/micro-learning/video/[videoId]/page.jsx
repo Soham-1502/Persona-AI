@@ -204,7 +204,7 @@ export default function VideoPlayerPage() {
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [player, videoId, transcriptStatus, mcqStatus]);
+  }, [player, videoId, playlistId, videoDetails?.title, transcriptStatus, mcqStatus]);
 
   // Fetch playlist
   useEffect(() => {
@@ -287,7 +287,6 @@ export default function VideoPlayerPage() {
             if (state === window.YT.PlayerState.ENDED) {
               setIsVideoEnded(true);
               setIsVideoPaused(false);
-              handleAutoNext();
             } else if (state === window.YT.PlayerState.PAUSED) {
               setIsVideoPaused(true);
             } else if (state === window.YT.PlayerState.PLAYING) {
@@ -357,13 +356,6 @@ export default function VideoPlayerPage() {
     if (player && player.loadVideoById) {
       player.loadVideoById(newId);
       router.push(`/micro-learning/video/${newId}?list=${playlistId}`);
-    }
-  };
-
-  const handleAutoNext = () => {
-    const currentIndex = videos.findIndex(v => v.id === videoId);
-    if (currentIndex !== -1 && currentIndex < videos.length - 1) {
-      // Optional auto-next – you can implement switchVideo(videos[currentIndex + 1].id) here
     }
   };
 

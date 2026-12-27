@@ -210,10 +210,6 @@ export default function InQuizzoDashboard() {
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    if (mounted) fetchDashboardStats(selectedDate);
-  }, [selectedDate, mounted]);
-
   const fetchDashboardStats = async (range) => {
     try {
       setLoading(true);
@@ -230,6 +226,10 @@ export default function InQuizzoDashboard() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (mounted) fetchDashboardStats(selectedDate);
+  }, [selectedDate, mounted]);
 
   if (!mounted) return null;
 

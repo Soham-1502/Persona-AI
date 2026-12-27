@@ -123,6 +123,9 @@ const CARD_HOVER_VARIANTS = {
   hover: { y: -8, scale: 1.02, boxShadow: "0 24px 48px rgba(0,0,0,0.5)", transition: { duration: 0.25, ease: "easeOut" } },
 };
 
+// Outside the component: the clock is only read when an answer is sent, never while drawing
+const secondsSince = (start) => Math.round((Date.now() - start) / 1000);
+
 const QuizDomainSelectionInner = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -175,7 +178,7 @@ const QuizDomainSelectionInner = () => {
     const last = chatHistory.at(-1);
     if (showResult && last) pipAnswer(last.isCorrect, last.feedback);
   }, [chatHistory.length]); // eslint-disable-line react-hooks/exhaustive-deps -- once per answer
-  const questionStartTimeRef = useRef(Date.now());
+  const questionStartTimeRef = useRef(0); // set when a question is shown
   const isRestoringSessionRef = useRef(false);
   const hasRestoredRef = useRef(false);  // guard against StrictMode double-fire
   const allQuestionsRef = useRef([]);  // stores all fetched {question, answer} objects
@@ -369,85 +372,6 @@ const QuizDomainSelectionInner = () => {
     window.history.pushState({}, "", "/" + p.join("/"));
   };
 
-  const parseCurrentURL = () => {
-    if (typeof window === "undefined") return;
-    const parts = window.location.pathname.split("/").filter(Boolean);
-    if (parts.length >= 2 && parts[0] === "Quiz") {
-      const domain = decodeURIComponent(parts[1]);
-      const category = parts[2] ? decodeURIComponent(parts[2]) : null;
-      const subCategory = parts[3] ? decodeURIComponent(parts[3]) : null;
-      const topic = parts[4] ? decodeURIComponent(parts[4]) : null;
-      if (QUIZ_STRUCTURE[domain]) {
-        setSelectedDomain(domain);
-        if (category && QUIZ_STRUCTURE[domain].categories[category]) {
-          setSelectedCategory(category); setCurrentView("subCategories");
-          if (subCategory && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory]) {
-            setSelectedSubCategory(subCategory); setCurrentView("topics");
-            if (topic && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory].topics[topic]) {
-              setSelectedTopic(topic); setCurrentView("quiz"); fetchQuestion(domain, category, subCategory, topic);
-            }
-          }
-        } else if (category) setCurrentView("categories");
-      }
-    }
-  };
-
-  useEffect(() => {
-    parseCurrentURL();
-    setParticles([...Array(20)].map(() => ({ left: `${Math.random() * 100}%`, top: `${Math.random() * 100}%`, delay: `${Math.random() * 5}s` })));
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) setIsBrowserSupported(false);
-    // Check for existing session to resume
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const session = JSON.parse(saved);
-        if (session && session.quiz_id && session.quiz_id !== 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < SESSION_LENGTH) {
-          if (!hasRestoredRef.current) {
-            hasRestoredRef.current = true;
-            if (shouldResume) {
-              // Navigated from dashboard — resume immediately without the toast
-              restoreSession(session);
-            } else {
-              const pct = Math.round((session.current_index / SESSION_LENGTH) * 100);
-              toast(
-                `You have an incomplete quiz (${pct}% completed). Would you like to resume or start a new session?`,
-                {
-                  duration: 15000,
-                  action: {
-                    label: 'Resume',
-                    onClick: () => restoreSession(session),
-                  },
-                  cancel: {
-                    label: 'New Session',
-                    onClick: () => {
-                      localStorage.removeItem(STORAGE_KEY);
-                    },
-                  },
-                }
-              );
-            }
-          }
-        } else if (shouldResume && !hasRestoredRef.current) {
-          // No valid localStorage session but ?resume=true — try the DB
-          hasRestoredRef.current = true;
-          loadActiveSession();
-        }
-      } else if (shouldResume && !hasRestoredRef.current) {
-        // No localStorage session at all but ?resume=true — try the DB
-        hasRestoredRef.current = true;
-        loadActiveSession();
-      }
-    } catch (e) {
-      console.warn('Failed to check saved session:', e);
-      if (shouldResume && !hasRestoredRef.current) {
-        hasRestoredRef.current = true;
-        loadActiveSession();
-      }
-    }
-    return dropRecognition;
-  }, []);
-
   // ── Session Persistence Helpers ────────────────────────────
   const getQuizId = () => [selectedDomain, selectedCategory, selectedSubCategory, selectedTopic].filter(Boolean).join(':');
 
@@ -477,78 +401,6 @@ const QuizDomainSelectionInner = () => {
       console.warn('Failed to save session:', e);
     }
   };
-
-  const clearSession = () => {
-    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Failed to clear session:', e); }
-  };
-
-  const restoreSession = (session) => {
-    isRestoringSessionRef.current = true;
-    sessionIdRef.current = session.session_id || crypto.randomUUID();
-    allQuestionsRef.current = session.questions;
-    const idx = session.current_index || 0;
-    const currentQ = session.questions[idx];
-
-    // Restore domain selection context
-    if (session.domain) setSelectedDomain(session.domain);
-    if (session.category) setSelectedCategory(session.category);
-    if (session.subCategory) setSelectedSubCategory(session.subCategory);
-    if (session.topic) setSelectedTopic(session.topic);
-    setCurrentView('quiz');
-
-    setSessionQCount(idx);
-    setSessionScore(session.session_score || 0);
-    setScore(session.score || 0);
-    setCorrectCount(session.correct_count || 0);
-    setQuestionsAnswered(session.questions_answered || idx);
-    setChatHistory(session.answers_map || []);
-    setSelectedDifficulty(session.difficulty || 'medium');
-
-    if (currentQ) {
-      setCurrentQuestion(currentQ.question);
-      setCorrectAnswer(currentQ.answer || "");
-      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
-    }
-    setIsLoading(false);
-    setTimer(30);
-    setTimerActive(false);
-    setTranscript('');
-    setFeedback('');
-    setShowResult(false);
-    setIsAnswering(false);
-    setError('');
-    questionStartTimeRef.current = Date.now();
-    isRestoringSessionRef.current = false;
-    // The page was closed after answering, before the next question arrived
-    if (!currentQ) fetchQuestion(session.domain, session.category, session.subCategory, session.topic, session.difficulty);
-    toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
-  };
-
-  useEffect(() => {
-    if (currentView === "quiz" && timerActive && timer > 0 && !showResult) {
-      const interval = setInterval(() => setTimer((prev) => Math.max(0, prev - 1)), 1000);
-      return () => clearInterval(interval);
-    }
-    if (currentView === "quiz" && timerActive && timer === 0 && !showResult) handleTimeout();
-  }, [currentView, timerActive, timer, showResult]);
-
-  const resetToHome = async () => {
-    await deleteActiveSession();
-    isTransitioningRef.current = true;
-    stopListening(true);
-    setCurrentView("domains"); setSelectedDomain(null); setSelectedCategory(null);
-    setSelectedSubCategory(null); setSelectedTopic(null); setScore(0);
-    setQuestionsAnswered(0); setCurrentQuestion(""); setTranscript("");
-    setFeedback(""); setShowResult(false); setTimer(30); setTimerActive(false); setError(""); setIsTimeout(false);
-    sessionIdRef.current = null;
-    setSessionQCount(0); setSessionScore(0); setShowSessionEnd(false); setChatHistory([]);
-    updateURL(null, null, null, null);
-  };
-
-  const handleDomainSelect = (k) => { setSelectedDomain(k); setCurrentView("categories"); updateURL(k, null, null, null); };
-  const handleCategorySelect = (k) => { setSelectedCategory(k); setCurrentView("subCategories"); updateURL(selectedDomain, k, null, null); };
-  const handleSubCategorySelect = (k) => { setSelectedSubCategory(k); setCurrentView("topics"); updateURL(selectedDomain, selectedCategory, k, null); };
-  const handleTopicSelect = async (k) => { setSelectedTopic(k); setCurrentView("quiz"); updateURL(selectedDomain, selectedCategory, selectedSubCategory, k); await fetchQuestion(selectedDomain, selectedCategory, selectedSubCategory, k); };
 
   const fetchQuestion = async (domain, category, subCategory, topic, diffOverride = null) => {
     setIsLoading(true); setError("");
@@ -609,6 +461,331 @@ const QuizDomainSelectionInner = () => {
     }
     finally { setIsLoading(false); }
   };
+
+  const parseCurrentURL = () => {
+    if (typeof window === "undefined") return;
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts.length >= 2 && parts[0] === "Quiz") {
+      const domain = decodeURIComponent(parts[1]);
+      const category = parts[2] ? decodeURIComponent(parts[2]) : null;
+      const subCategory = parts[3] ? decodeURIComponent(parts[3]) : null;
+      const topic = parts[4] ? decodeURIComponent(parts[4]) : null;
+      if (QUIZ_STRUCTURE[domain]) {
+        setSelectedDomain(domain);
+        if (category && QUIZ_STRUCTURE[domain].categories[category]) {
+          setSelectedCategory(category); setCurrentView("subCategories");
+          if (subCategory && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory]) {
+            setSelectedSubCategory(subCategory); setCurrentView("topics");
+            if (topic && QUIZ_STRUCTURE[domain].categories[category].subCategories[subCategory].topics[topic]) {
+              setSelectedTopic(topic); setCurrentView("quiz"); fetchQuestion(domain, category, subCategory, topic);
+            }
+          }
+        } else if (category) setCurrentView("categories");
+      }
+    }
+  };
+
+  const restoreSession = (session) => {
+    isRestoringSessionRef.current = true;
+    sessionIdRef.current = session.session_id || crypto.randomUUID();
+    allQuestionsRef.current = session.questions;
+    const idx = session.current_index || 0;
+    const currentQ = session.questions[idx];
+
+    // Restore domain selection context
+    if (session.domain) setSelectedDomain(session.domain);
+    if (session.category) setSelectedCategory(session.category);
+    if (session.subCategory) setSelectedSubCategory(session.subCategory);
+    if (session.topic) setSelectedTopic(session.topic);
+    setCurrentView('quiz');
+
+    setSessionQCount(idx);
+    setSessionScore(session.session_score || 0);
+    setScore(session.score || 0);
+    setCorrectCount(session.correct_count || 0);
+    setQuestionsAnswered(session.questions_answered || idx);
+    setChatHistory(session.answers_map || []);
+    setSelectedDifficulty(session.difficulty || 'medium');
+
+    if (currentQ) {
+      setCurrentQuestion(currentQ.question);
+      setCorrectAnswer(currentQ.answer || "");
+      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
+    }
+    setIsLoading(false);
+    setTimer(30);
+    setTimerActive(false);
+    setTranscript('');
+    setFeedback('');
+    setShowResult(false);
+    setIsAnswering(false);
+    setError('');
+    questionStartTimeRef.current = Date.now();
+    isRestoringSessionRef.current = false;
+    // The page was closed after answering, before the next question arrived
+    if (!currentQ) fetchQuestion(session.domain, session.category, session.subCategory, session.topic, session.difficulty);
+    toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
+  };
+
+  const loadActiveSession = async () => {
+    try {
+      if (!isAuthenticated()) return false;
+
+      const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
+      if (data?.session) {
+        const s = data.session;
+        const { domain, category, subCategory, topic } = s.config || {};
+        if (!domain) {
+          router.replace('/inquizzo/RandomQuiz?resume=true');
+          return true;
+        }
+        // The saved topic may no longer exist
+        if (!QUIZ_STRUCTURE[domain]?.categories[category]?.subCategories[subCategory]?.topics[topic]) return false;
+        sessionIdRef.current = s.sessionId;
+        setQuestionsAnswered(s.questionsAnswered);
+        setCorrectCount(s.correctCount);
+        setScore(s.totalScore);
+        setSessionScore(s.totalScore);
+        setSessionQCount(s.questionsAnswered);
+
+        // Restore Domain/Category structure
+        setSelectedDomain(s.config?.domain);
+        setSelectedCategory(s.config?.category);
+        setSelectedSubCategory(s.config?.subCategory);
+        setSelectedTopic(s.config?.topic);
+        setSelectedDifficulty(s.config?.difficulty || "medium");
+        setChatHistory(s.chatHistory || []);
+
+        if (s.questionsAnswered >= SESSION_LENGTH) {
+          setShowSessionEnd(true);
+          setCurrentView("quiz");
+          return true;
+        }
+
+        if (s.config?.topic) {
+          setCurrentView("quiz");
+          fetchQuestion(s.config.domain, s.config.category, s.config.subCategory, s.config.topic, s.config.difficulty);
+          return true;
+        }
+      }
+      return false;
+    } catch (err) {
+      console.error("Failed to load active session:", err);
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    parseCurrentURL();
+    setParticles([...Array(20)].map(() => ({ left: `${Math.random() * 100}%`, top: `${Math.random() * 100}%`, delay: `${Math.random() * 5}s` })));
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) setIsBrowserSupported(false);
+    // Check for existing session to resume
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const session = JSON.parse(saved);
+        if (session && session.quiz_id && session.quiz_id !== 'random' && Array.isArray(session.questions) && session.questions.length > 0 && session.current_index > 0 && session.current_index < SESSION_LENGTH) {
+          if (!hasRestoredRef.current) {
+            hasRestoredRef.current = true;
+            if (shouldResume) {
+              // Navigated from dashboard — resume immediately without the toast
+              restoreSession(session);
+            } else {
+              const pct = Math.round((session.current_index / SESSION_LENGTH) * 100);
+              toast(
+                `You have an incomplete quiz (${pct}% completed). Would you like to resume or start a new session?`,
+                {
+                  duration: 15000,
+                  action: {
+                    label: 'Resume',
+                    onClick: () => restoreSession(session),
+                  },
+                  cancel: {
+                    label: 'New Session',
+                    onClick: () => {
+                      localStorage.removeItem(STORAGE_KEY);
+                    },
+                  },
+                }
+              );
+            }
+          }
+        } else if (shouldResume && !hasRestoredRef.current) {
+          // No valid localStorage session but ?resume=true — try the DB
+          hasRestoredRef.current = true;
+          loadActiveSession();
+        }
+      } else if (shouldResume && !hasRestoredRef.current) {
+        // No localStorage session at all but ?resume=true — try the DB
+        hasRestoredRef.current = true;
+        loadActiveSession();
+      }
+    } catch (e) {
+      console.warn('Failed to check saved session:', e);
+      if (shouldResume && !hasRestoredRef.current) {
+        hasRestoredRef.current = true;
+        loadActiveSession();
+      }
+    }
+    return dropRecognition;
+  }, []);
+
+  const clearSession = () => {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Failed to clear session:', e); }
+  };
+
+  const stopListening = (useAbort = false) => {
+    isManualStopRef.current = true;
+    setTimerActive(false);
+    setIsListening(false);
+    setIsManualStop(true);
+    if (recognitionRef.current) {
+      if (recognitionRef.current._setIntentionalStop) recognitionRef.current._setIntentionalStop();
+      try {
+        if (useAbort) recognitionRef.current.abort();
+        else recognitionRef.current.stop();
+      } catch { }
+      recognitionRef.current = null;
+    }
+  };
+
+  // Grades on the server, which also saves the attempt and only then reveals the answer.
+  // Offline backup questions have no id and are practice only.
+  const gradeAnswer = async ({ userAnswer = "", outcome = "answer", timeTaken }) => {
+    const { id, question, answer } = currentQuestionRef.current;
+    if (!id && outcome !== "answer") {
+      return {
+        isCorrect: false, correctAnswer: answer, score: 0,
+        feedback: outcome === "timeout" ? `Time's up! The correct answer is: ${answer}` : "You chose to skip this question.",
+      };
+    }
+    const { result } = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
+      method: "POST",
+      body: JSON.stringify(id
+        ? { questionId: id, sessionId: sessionIdRef.current, userAnswer, outcome, timeTaken }
+        : { question, correctAnswer: answer, userAnswer }),
+    });
+    setCorrectAnswer(result.correctAnswer);
+    return result;
+  };
+
+  const deleteActiveSession = async () => {
+    try {
+      if (!isAuthenticated()) return;
+      await authFetch("/api/inquizzo/active-session", {
+        method: "DELETE",
+      });
+    } catch (err) {
+      console.error("Failed to delete active session:", err);
+    }
+  };
+
+  const saveActiveSession = async (overrideData = {}) => {
+    try {
+      if (!isAuthenticated() || !sessionIdRef.current || showSessionEnd) return;
+
+      const sessionData = {
+        sessionId: sessionIdRef.current,
+        gameType: 'voice',
+        config: {
+          domain: selectedDomain,
+          category: selectedCategory,
+          subCategory: selectedSubCategory,
+          topic: selectedTopic,
+          difficulty: selectedDifficulty
+        },
+        questionsAnswered,
+        correctCount,
+        totalScore: score,
+        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
+        ...overrideData
+      };
+
+      await authFetch("/api/inquizzo/active-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sessionData),
+      });
+    } catch (err) {
+      console.error("Failed to save active session:", err);
+    }
+  };
+
+  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
+  const syncActiveSession = (answered, result) =>
+    answered >= SESSION_LENGTH
+      ? deleteActiveSession()
+      : saveActiveSession({
+        questionsAnswered: answered,
+        correctCount: correctCount + (result.isCorrect ? 1 : 0),
+        totalScore: score + (result.score || 0),
+        chatHistory: [...chatHistory, result].slice(-5),
+      });
+
+  const handleTimeout = async () => {
+    stopListening(true); // Ensure mic is killed immediately
+    setTranscript("Time's up!");
+    setIsTimeout(true);
+    setLastIsCorrect(false);
+    setTimerActive(false);
+    setIsAnswering(true);
+    let result;
+    try {
+      result = await gradeAnswer({ outcome: "timeout", timeTaken: 30 });
+    } catch {
+      result = { correctAnswer: "", feedback: "Time's up! The answer could not be loaded." };
+    }
+    setFeedback(result.feedback);
+    setIsAnswering(false);
+    setShowResult(true);
+    const newCount = sessionQCount + 1;
+    setSessionQCount(newCount);
+    setQuestionsAnswered((p) => p + 1);
+    setIsManualStop(false);
+
+    // Auto-save session after timeout
+    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: result.correctAnswer, isCorrect: false, score: 0 };
+    setChatHistory((prev) => [...prev, timeoutResult]);
+    saveSession({
+      current_index: newCount,
+      answers_map: [...chatHistory, timeoutResult],
+      questions_answered: questionsAnswered + 1,
+    });
+
+    if (newCount >= SESSION_LENGTH) {
+      setShowSessionEnd(true);
+      clearSession();
+      stopListening(true); // CRITICAL: Stop mic on timeout session end
+    }
+    await syncActiveSession(newCount, timeoutResult);
+  };
+
+  useEffect(() => {
+    if (currentView === "quiz" && timerActive && timer > 0 && !showResult) {
+      const interval = setInterval(() => setTimer((prev) => Math.max(0, prev - 1)), 1000);
+      return () => clearInterval(interval);
+    }
+    if (currentView === "quiz" && timerActive && timer === 0 && !showResult) handleTimeout();
+  }, [currentView, timerActive, timer, showResult]);
+
+  const resetToHome = async () => {
+    await deleteActiveSession();
+    isTransitioningRef.current = true;
+    stopListening(true);
+    setCurrentView("domains"); setSelectedDomain(null); setSelectedCategory(null);
+    setSelectedSubCategory(null); setSelectedTopic(null); setScore(0);
+    setQuestionsAnswered(0); setCurrentQuestion(""); setTranscript("");
+    setFeedback(""); setShowResult(false); setTimer(30); setTimerActive(false); setError(""); setIsTimeout(false);
+    sessionIdRef.current = null;
+    setSessionQCount(0); setSessionScore(0); setShowSessionEnd(false); setChatHistory([]);
+    updateURL(null, null, null, null);
+  };
+
+  const handleDomainSelect = (k) => { setSelectedDomain(k); setCurrentView("categories"); updateURL(k, null, null, null); };
+  const handleCategorySelect = (k) => { setSelectedCategory(k); setCurrentView("subCategories"); updateURL(selectedDomain, k, null, null); };
+  const handleSubCategorySelect = (k) => { setSelectedSubCategory(k); setCurrentView("topics"); updateURL(selectedDomain, selectedCategory, k, null); };
+  const handleTopicSelect = async (k) => { setSelectedTopic(k); setCurrentView("quiz"); updateURL(selectedDomain, selectedCategory, selectedSubCategory, k); await fetchQuestion(selectedDomain, selectedCategory, selectedSubCategory, k); };
 
   const startListening = () => {
     if (typeof window === "undefined") return;
@@ -681,146 +858,10 @@ const QuizDomainSelectionInner = () => {
     }
   };
 
-  const stopListening = (useAbort = false) => {
-    isManualStopRef.current = true;
-    setTimerActive(false);
-    setIsListening(false);
-    setIsManualStop(true);
-    if (recognitionRef.current) {
-      if (recognitionRef.current._setIntentionalStop) recognitionRef.current._setIntentionalStop();
-      try {
-        if (useAbort) recognitionRef.current.abort();
-        else recognitionRef.current.stop();
-      } catch { }
-      recognitionRef.current = null;
-    }
-  };
-
-  // Grades on the server, which also saves the attempt and only then reveals the answer.
-  // Offline backup questions have no id and are practice only.
-  const gradeAnswer = async ({ userAnswer = "", outcome = "answer", timeTaken }) => {
-    const { id, question, answer } = currentQuestionRef.current;
-    if (!id && outcome !== "answer") {
-      return {
-        isCorrect: false, correctAnswer: answer, score: 0,
-        feedback: outcome === "timeout" ? `Time's up! The correct answer is: ${answer}` : "You chose to skip this question.",
-      };
-    }
-    const { result } = await makeAuthenticatedRequest("/api/inquizzo/evaluate", {
-      method: "POST",
-      body: JSON.stringify(id
-        ? { questionId: id, sessionId: sessionIdRef.current, userAnswer, outcome, timeTaken }
-        : { question, correctAnswer: answer, userAnswer }),
-    });
-    setCorrectAnswer(result.correctAnswer);
-    return result;
-  };
-
-  const saveActiveSession = async (overrideData = {}) => {
-    try {
-      if (!isAuthenticated() || !sessionIdRef.current || showSessionEnd) return;
-
-      const sessionData = {
-        sessionId: sessionIdRef.current,
-        gameType: 'voice',
-        config: {
-          domain: selectedDomain,
-          category: selectedCategory,
-          subCategory: selectedSubCategory,
-          topic: selectedTopic,
-          difficulty: selectedDifficulty
-        },
-        questionsAnswered,
-        correctCount,
-        totalScore: score,
-        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
-        ...overrideData
-      };
-
-      await authFetch("/api/inquizzo/active-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(sessionData),
-      });
-    } catch (err) {
-      console.error("Failed to save active session:", err);
-    }
-  };
-
-  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
-  const syncActiveSession = (answered, result) =>
-    answered >= SESSION_LENGTH
-      ? deleteActiveSession()
-      : saveActiveSession({
-        questionsAnswered: answered,
-        correctCount: correctCount + (result.isCorrect ? 1 : 0),
-        totalScore: score + (result.score || 0),
-        chatHistory: [...chatHistory, result].slice(-5),
-      });
-
-  const loadActiveSession = async () => {
-    try {
-      if (!isAuthenticated()) return false;
-
-      const data = await makeAuthenticatedRequest("/api/inquizzo/active-session");
-      if (data?.session) {
-        const s = data.session;
-        const { domain, category, subCategory, topic } = s.config || {};
-        if (!domain) {
-          router.replace('/inquizzo/RandomQuiz?resume=true');
-          return true;
-        }
-        // The saved topic may no longer exist
-        if (!QUIZ_STRUCTURE[domain]?.categories[category]?.subCategories[subCategory]?.topics[topic]) return false;
-        sessionIdRef.current = s.sessionId;
-        setQuestionsAnswered(s.questionsAnswered);
-        setCorrectCount(s.correctCount);
-        setScore(s.totalScore);
-        setSessionScore(s.totalScore);
-        setSessionQCount(s.questionsAnswered);
-
-        // Restore Domain/Category structure
-        setSelectedDomain(s.config?.domain);
-        setSelectedCategory(s.config?.category);
-        setSelectedSubCategory(s.config?.subCategory);
-        setSelectedTopic(s.config?.topic);
-        setSelectedDifficulty(s.config?.difficulty || "medium");
-        setChatHistory(s.chatHistory || []);
-
-        if (s.questionsAnswered >= SESSION_LENGTH) {
-          setShowSessionEnd(true);
-          setCurrentView("quiz");
-          return true;
-        }
-
-        if (s.config?.topic) {
-          setCurrentView("quiz");
-          fetchQuestion(s.config.domain, s.config.category, s.config.subCategory, s.config.topic, s.config.difficulty);
-          return true;
-        }
-      }
-      return false;
-    } catch (err) {
-      console.error("Failed to load active session:", err);
-      return false;
-    }
-  };
-
-  const deleteActiveSession = async () => {
-    try {
-      if (!isAuthenticated()) return;
-      await authFetch("/api/inquizzo/active-session", {
-        method: "DELETE",
-      });
-    } catch (err) {
-      console.error("Failed to delete active session:", err);
-    }
-  };
-
   const submitAnswer = async (textOverride = null, isTimeoutCall = false) => {
     const finalAnswer = textOverride || transcript;
     if (!finalAnswer.trim()) { setError("Please provide an answer."); return; }
-    const timeTaken = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
+    const timeTaken = secondsSince(questionStartTimeRef.current);
     setIsAnswering(true); setTimerActive(false); setIsManualStop(false);
     try {
       const result = await gradeAnswer({ userAnswer: finalAnswer, timeTaken });
@@ -856,43 +897,6 @@ const QuizDomainSelectionInner = () => {
     finally { setIsAnswering(false); }
   };
 
-  const handleTimeout = async () => {
-    stopListening(true); // Ensure mic is killed immediately
-    setTranscript("Time's up!");
-    setIsTimeout(true);
-    setLastIsCorrect(false);
-    setTimerActive(false);
-    setIsAnswering(true);
-    let result;
-    try {
-      result = await gradeAnswer({ outcome: "timeout", timeTaken: 30 });
-    } catch {
-      result = { correctAnswer: "", feedback: "Time's up! The answer could not be loaded." };
-    }
-    setFeedback(result.feedback);
-    setIsAnswering(false);
-    setShowResult(true);
-    const newCount = sessionQCount + 1;
-    setSessionQCount(newCount);
-    setQuestionsAnswered((p) => p + 1);
-    setIsManualStop(false);
-
-    // Auto-save session after timeout
-    const timeoutResult = { question: currentQuestionRef.current.question, userAnswer: '(Timeout)', correctAnswer: result.correctAnswer, isCorrect: false, score: 0 };
-    setChatHistory((prev) => [...prev, timeoutResult]);
-    saveSession({
-      current_index: newCount,
-      answers_map: [...chatHistory, timeoutResult],
-      questions_answered: questionsAnswered + 1,
-    });
-
-    if (newCount >= SESSION_LENGTH) {
-      setShowSessionEnd(true);
-      clearSession();
-      stopListening(true); // CRITICAL: Stop mic on timeout session end
-    }
-    await syncActiveSession(newCount, timeoutResult);
-  };
   const nextQuestion = (diffOverride = null) => {
     isTransitioningRef.current = true;
     const v = ["easy", "medium", "hard"];
@@ -1263,6 +1267,7 @@ const QuizDomainSelectionInner = () => {
                     <div className="mt-8 mb-8 p-6 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-700 dark:text-red-400 flex flex-col items-center gap-4">
                       <XCircle className="w-10 h-10 mb-2" />
                       <p className="font-medium text-sm">{error}</p>
+                      {/* eslint-disable-next-line react-hooks/refs -- runs on click only; the rule can't tell inside a render helper */}
                       <button onClick={() => fetchQuestion(selectedDomain, selectedCategory, selectedSubCategory, selectedTopic)} className="px-4 py-1.5 rounded-full border border-red-500/30 text-xs font-bold uppercase hover:bg-red-500/10 transition-all">Retry</button>
                     </div>
                   )}
@@ -1319,6 +1324,7 @@ const QuizDomainSelectionInner = () => {
                           </button>
                           <button
                             data-cursor="button"
+                            // eslint-disable-next-line react-hooks/refs -- runs on click only; the rule can't tell inside a render helper
                             onClick={() => submitAnswer(transcript)}
                             className="px-6 py-2 rounded-full bg-purple-600 text-sm font-bold uppercase hover:bg-purple-700 transition-all text-white shadow-lg shadow-purple-900/20"
                           >

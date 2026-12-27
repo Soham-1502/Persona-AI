@@ -86,3 +86,8 @@ test("every image named in the code exists", () => {
     }
   }
 });
+
+test("GitHub checks the lint rules, and the warnings can't grow", () => {
+  assert.match(read(".github/workflows/test.yml"), /npm run lint -- --max-warnings=\d+/);
+  assert.doesNotMatch(read("eslint.config.mjs"), /"off"/);
+});

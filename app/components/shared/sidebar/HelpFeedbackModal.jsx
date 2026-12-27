@@ -98,7 +98,7 @@ export default function HelpFeedbackModal({ isOpen, onClose }) {
                 {/* Modal Body */}
                 <div className="px-6 py-5">
                     <DialogDescription className="mb-6">
-                        Encountered an issue or have a brilliant idea for InQuizzo? We'd love to hear from you.
+                        Encountered an issue or have a brilliant idea for InQuizzo? We&apos;d love to hear from you.
                     </DialogDescription>
 
                     <form id="feedback-form" onSubmit={handleSubmit} className="space-y-4">

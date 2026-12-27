@@ -65,7 +65,7 @@ export function DeleteReminderAlert({ children, reminder, onReminderDeleted }) {
           <AlertDialogDescription>
             This action cannot be undone. This will permanently delete the reminder:
             <span className="font-semibold text-foreground block mt-1 italic">
-              "{reminder.title}"
+              &quot;{reminder.title}&quot;
             </span>
           </AlertDialogDescription>
         </AlertDialogHeader>

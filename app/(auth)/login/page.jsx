@@ -114,7 +114,7 @@ export default function SignInPage() {
       {/* Mobile Footer */}
       <div className="lg:hidden fixed bottom-8 w-full text-center px-6">
         <p className="text-muted-foreground text-sm flex items-center justify-center gap-2">
-          Don't have an account?{' '}
+          Don&apos;t have an account?{' '}
           <Link href="/signup" className="text-primary font-bold hover:underline">
             Sign Up
           </Link>

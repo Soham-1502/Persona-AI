@@ -88,7 +88,7 @@ export default function ForgotPassword() {
                 Forgot Password
               </h1>
               <p className="text-muted-foreground text-sm">
-                Enter the email address associated with your account and we'll send you a code to reset your password.
+                Enter the email address associated with your account and we&apos;ll send you a code to reset your password.
               </p>
             </div>
 
@@ -123,7 +123,7 @@ export default function ForgotPassword() {
 
             <div className="text-center mt-6">
               <p className="text-sm text-muted-foreground">
-                Don't have an account?{' '}
+                Don&apos;t have an account?{' '}
                 <Link href="/signup" className="text-primary hover:text-primary/80 font-medium transition-colors">
                   Sign up
                 </Link>

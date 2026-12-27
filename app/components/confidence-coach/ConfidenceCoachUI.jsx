@@ -153,6 +153,107 @@ export function ConfidenceCoachUI() {
             .catch(() => {});
     }, []);
 
+    const fetchAiFeedback = async (metrics, transcript, questionText, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
+        if (!metrics) return;
+        setIsGeneratingFeedback(true);
+        setAiFeedbackError(false);
+        setAiFeedback([]); // Clear old feedback immediately
+        try {
+            const res = await authFetch('/api/confidence-coach/generate-feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId: forSession,
+                    metrics,
+                    scenarioType: scenario,
+                    difficulty: level,
+                    question: questionText || question,
+                    userTranscript: transcript || userAnswer
+                })
+            });
+            const data = await res.json();
+            if (data.success && Array.isArray(data.feedback) && data.feedback.length > 0) {
+                setAiFeedback(data.feedback);
+            } else {
+                setAiFeedbackError(true);
+            }
+        } catch (err) {
+            console.error("❌ Failed to fetch AI feedback:", err);
+            setAiFeedbackError(true);
+        } finally {
+            setIsGeneratingFeedback(false);
+        }
+    };
+
+    const fetchRecommendedTraining = async (metrics) => {
+        setIsLoadingTraining(true);
+        try {
+            // 1. Find weakest area
+            const candidates = [
+                { name: 'eyeContact', value: metrics.eyeContact, cat: 'posture' },
+                { name: 'posture', value: metrics.posture, cat: 'posture' },
+                { name: 'vocalStability', value: metrics.vocalStability, cat: 'communication' },
+                { name: 'pacing', value: metrics.pacing, cat: 'communication' }
+            ];
+
+            // Sort ascending to get lowest score
+            candidates.sort((a, b) => a.value - b.value);
+            const weakArea = candidates[0];
+            const categoryKey = weakArea.cat;
+
+            // 2. Get playlist IDs for this category
+            const playlistIds = CATEGORY_MAP[categoryKey];
+            if (!playlistIds) throw new Error("Category not found");
+
+            // 3. Fetch playlist details from our API
+            const res = await authFetch(`/api/micro-learning/playlists?ids=${playlistIds}`);
+            if (!res.ok) throw new Error("Failed to fetch playlists");
+
+            const data = await res.json();
+            if (Array.isArray(data) && data.length > 0) {
+                // 4. Pick a random playlist from the results
+                const randomPlaylist = data[Math.floor(Math.random() * data.length)];
+                setRecommendedTraining({
+                    ...randomPlaylist,
+                    categoryKey: categoryKey,
+                    weakMetric: weakArea.name
+                });
+            }
+        } catch (err) {
+            console.error("❌ Failed to fetch recommended training:", err);
+            setRecommendedTraining(null);
+        } finally {
+            setIsLoadingTraining(false);
+        }
+    };
+
+    const fetchIdealAnswer = async (questionText, transcript, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
+        if (!questionText) return;
+        setIsGeneratingIdeal(true);
+        setIdealAnswer(null);
+        try {
+            const res = await authFetch('/api/confidence-coach/ideal-answer', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    sessionId: forSession,
+                    question: questionText,
+                    userTranscript: transcript || '',
+                    scenarioType: scenario,
+                    difficulty: level
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                setIdealAnswer({ idealAnswer: data.idealAnswer, annotation: data.annotation });
+            }
+        } catch (err) {
+            console.error('❌ Failed to generate ideal answer:', err);
+        } finally {
+            setIsGeneratingIdeal(false);
+        }
+    };
+
     // Fetch historical session if navigated via Review button
     useEffect(() => {
         if (!urlSessionId) return;
@@ -638,77 +739,23 @@ export function ConfidenceCoachUI() {
         }
     };
 
-    const fetchAiFeedback = async (metrics, transcript, questionText, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
-        if (!metrics) return;
-        setIsGeneratingFeedback(true);
-        setAiFeedbackError(false);
-        setAiFeedback([]); // Clear old feedback immediately
+    const saveCoachSession = async (payload) => {
         try {
-            const res = await authFetch('/api/confidence-coach/generate-feedback', {
+            const res = await authFetch('/api/confidence-coach/session', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    sessionId: forSession,
-                    metrics,
-                    scenarioType: scenario,
-                    difficulty: level,
-                    question: questionText || question,
-                    userTranscript: transcript || userAnswer
-                })
+                body: JSON.stringify(payload),
             });
-            const data = await res.json();
-            if (data.success && Array.isArray(data.feedback) && data.feedback.length > 0) {
-                setAiFeedback(data.feedback);
-            } else {
-                setAiFeedbackError(true);
-            }
+            // 409: an earlier try did arrive
+            if (!res.ok && res.status !== 409) throw new Error(`Status ${res.status}`);
+            setSavedSessionId(payload.sessionId);
+            pipSay(`Saved: ${payload.score}/10. Pick one thing to improve next time.`, { mood: "cheer" });
         } catch (err) {
-            console.error("❌ Failed to fetch AI feedback:", err);
-            setAiFeedbackError(true);
-        } finally {
-            setIsGeneratingFeedback(false);
-        }
-    };
-
-    const fetchRecommendedTraining = async (metrics) => {
-        setIsLoadingTraining(true);
-        try {
-            // 1. Find weakest area
-            const candidates = [
-                { name: 'eyeContact', value: metrics.eyeContact, cat: 'posture' },
-                { name: 'posture', value: metrics.posture, cat: 'posture' },
-                { name: 'vocalStability', value: metrics.vocalStability, cat: 'communication' },
-                { name: 'pacing', value: metrics.pacing, cat: 'communication' }
-            ];
-
-            // Sort ascending to get lowest score
-            candidates.sort((a, b) => a.value - b.value);
-            const weakArea = candidates[0];
-            const categoryKey = weakArea.cat;
-
-            // 2. Get playlist IDs for this category
-            const playlistIds = CATEGORY_MAP[categoryKey];
-            if (!playlistIds) throw new Error("Category not found");
-
-            // 3. Fetch playlist details from our API
-            const res = await authFetch(`/api/micro-learning/playlists?ids=${playlistIds}`);
-            if (!res.ok) throw new Error("Failed to fetch playlists");
-
-            const data = await res.json();
-            if (Array.isArray(data) && data.length > 0) {
-                // 4. Pick a random playlist from the results
-                const randomPlaylist = data[Math.floor(Math.random() * data.length)];
-                setRecommendedTraining({
-                    ...randomPlaylist,
-                    categoryKey: categoryKey,
-                    weakMetric: weakArea.name
-                });
-            }
-        } catch (err) {
-            console.error("❌ Failed to fetch recommended training:", err);
-            setRecommendedTraining(null);
-        } finally {
-            setIsLoadingTraining(false);
+            console.error("❌ Failed to save session:", err);
+            toast.error("Your session could not be saved.", {
+                duration: Infinity,
+                action: { label: "Try again", onClick: () => saveCoachSession(payload) },
+            });
         }
     };
 
@@ -853,53 +900,6 @@ export function ConfidenceCoachUI() {
         startSessionRef.current = startSession;
         endSessionRef.current = endSession;
     });
-
-    const saveCoachSession = async (payload) => {
-        try {
-            const res = await authFetch('/api/confidence-coach/session', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
-            });
-            // 409: an earlier try did arrive
-            if (!res.ok && res.status !== 409) throw new Error(`Status ${res.status}`);
-            setSavedSessionId(payload.sessionId);
-            pipSay(`Saved: ${payload.score}/10. Pick one thing to improve next time.`, { mood: "cheer" });
-        } catch (err) {
-            console.error("❌ Failed to save session:", err);
-            toast.error("Your session could not be saved.", {
-                duration: Infinity,
-                action: { label: "Try again", onClick: () => saveCoachSession(payload) },
-            });
-        }
-    };
-
-    const fetchIdealAnswer = async (questionText, transcript, scenario = scenarioCategory, level = difficulty, forSession = sessionId) => {
-        if (!questionText) return;
-        setIsGeneratingIdeal(true);
-        setIdealAnswer(null);
-        try {
-            const res = await authFetch('/api/confidence-coach/ideal-answer', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    sessionId: forSession,
-                    question: questionText,
-                    userTranscript: transcript || '',
-                    scenarioType: scenario,
-                    difficulty: level
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                setIdealAnswer({ idealAnswer: data.idealAnswer, annotation: data.annotation });
-            }
-        } catch (err) {
-            console.error('❌ Failed to generate ideal answer:', err);
-        } finally {
-            setIsGeneratingIdeal(false);
-        }
-    };
 
     const getProgressColor = (value) => {
         if (value < 40) return "bg-red-500";

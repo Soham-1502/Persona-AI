@@ -52,7 +52,7 @@ Then open http://localhost:3000.
 `npm test` never touches your database. It starts its own temporary MongoDB, and Google, email and the
 AI services are replaced by stand-ins. The first run downloads MongoDB, so it takes longer.
 
-GitHub runs the tests and the build on every push (`.github/workflows/test.yml`).
+GitHub runs the lint check, the tests and the build on every push (`.github/workflows/test.yml`).
 
 ## Where things are
 

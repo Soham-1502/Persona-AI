@@ -90,7 +90,7 @@ export function Notifications() {
     const fetchNotifications = async () => {
         if (!isAuthenticated()) {
             clearAuth();
-            window.location.href = '/login';
+            window.location.assign('/login'); // a full load, so nothing of this login stays in memory
             return;
         }
 

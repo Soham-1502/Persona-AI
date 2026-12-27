@@ -1,1 +1,2 @@
-export default { createTransport: () => ({ sendMail: (mail) => globalThis.standIns.sendMail(mail) }) };
+const nodemailer = { createTransport: () => ({ sendMail: (mail) => globalThis.standIns.sendMail(mail) }) };
+export default nodemailer;

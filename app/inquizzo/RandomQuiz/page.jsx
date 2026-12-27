@@ -61,7 +61,7 @@ const QuizInner = () => {
   const [sessionScore, setSessionScore] = useState(0);
   const [showSessionEnd, setShowSessionEnd] = useState(false);
   const [isTimeout, setIsTimeout] = useState(false);
-  const questionStartTimeRef = useRef(Date.now());
+  const questionStartTimeRef = useRef(0); // set when a question is shown
   const isRestoringSessionRef = useRef(false);
   const hasRestoredRef = useRef(false);  // guard against StrictMode double-fire
   // Refs for session persistence (used to read latest state in saveSession)
@@ -95,6 +95,164 @@ const QuizInner = () => {
   const needsDbResumeRef = useRef(false); // set in init, consumed by a later effect
 
   // ── Init ───────────────────────────────────────────────────
+  const handleAuthError = () => {
+    setIsAuthenticated(false);
+    setError("Authentication failed. Please login again.");
+  };
+
+  const makeAuthenticatedRequest = async (url, options = {}) => {
+    if (!hasLogin()) { handleAuthError(); throw new Error("Authentication failed"); }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 120000); // 2-minute timeout limit
+
+    const config = {
+      ...options,
+      headers: { "Content-Type": "application/json", ...options.headers },
+      signal: controller.signal
+    };
+
+    try {
+      const response = await authFetch(url, config);
+      clearTimeout(timeoutId);
+
+      if (response.status === 401) { handleAuthError(); throw new Error("Authentication failed"); }
+      if (!response.ok) {
+        let errorMsg = `HTTP error! status: ${response.status}`;
+        try { const errorData = await response.json(); if (errorData?.message) errorMsg = errorData.message; } catch { }
+        throw new Error(errorMsg);
+      }
+      return await response.json();
+    } catch (error) {
+      clearTimeout(timeoutId);
+      console.error("API call error:", error);
+      throw error;
+    }
+  };
+
+  // ── Helpers ────────────────────────────────────────────────
+  const getSeenQuestionsKey = () => {
+    const userStr = localStorage.getItem("user");
+    if (userStr) { try { const u = JSON.parse(userStr); return `quiz_seen_${u.id || u.email || "default"}`; } catch { return "quiz_seen_default"; } }
+    return "quiz_seen_default";
+  };
+
+  const saveSeenQuestion = (question) => {
+    if (!question) return;
+    const key = getSeenQuestionsKey();
+    const seen = seenQuestionsRef.current;
+    if (!seen.includes(question)) {
+      seen.push(question);
+      if (seen.length > 500) seen.splice(0, seen.length - 500);
+      seenQuestionsRef.current = seen;
+      localStorage.setItem(key, JSON.stringify(seen));
+    }
+  };
+
+  // ── Session Persistence Helpers ────────────────────────────
+  const saveSession = (overrides = {}) => {
+    try {
+      const sessionData = {
+        quiz_id: 'random',
+        session_id: sessionIdRef.current,
+        questions: overrides.questions || allQuestionsRef.current,
+        current_index: overrides.current_index ?? sessionQCount,
+        answers_map: overrides.answers_map ?? chatHistory,
+        score: overrides.score ?? score,
+        accuracy: questionsAnswered > 0 ? Math.round((correctCount / questionsAnswered) * 100) : 0,
+        start_time: overrides.start_time || Date.now(),
+        difficulty: selectedDifficulty,
+        correct_count: overrides.correct_count ?? correctCount,
+        questions_answered: overrides.questions_answered ?? questionsAnswered,
+        session_score: overrides.session_score ?? sessionScore,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData));
+    } catch (e) {
+      console.warn('Failed to save session:', e);
+    }
+  };
+
+  const getAIQuestion = async (diffOverride = null) => {
+    if (!hasLogin()) { setError("Please login to access quiz questions."); setIsAuthenticated(false); return; }
+    setIsLoading(true); setError("");
+    const actualDifficulty = (typeof diffOverride === "string" && ["easy", "medium", "hard"].includes(diffOverride)) ? diffOverride : (selectedDifficulty || "medium");
+    const topics = ["general knowledge", "science", "history", "geography", "technology", "sports", "mathematics", "coding"];
+    const randomTopic = topics[Math.floor(Math.random() * topics.length)];
+
+    try {
+      const data = await makeAuthenticatedRequest("/api/inquizzo/ask", {
+        method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
+      });
+
+      // Simple retry loop for duplicates (max 3)
+      let currentData = data;
+      let retryCount = 0;
+      while (seenQuestionsRef.current.includes(currentData?.question) && retryCount < 3) {
+        console.warn(`🔄 AI gave a duplicate question (Attempt ${retryCount + 1}). Retrying...`);
+        retryCount++;
+        currentData = await makeAuthenticatedRequest("/api/inquizzo/ask", {
+          method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
+        });
+      }
+
+      if (currentData?.question) {
+        setCurrentQuestion(currentData.question); setCorrectAnswer(""); setQuestionId(currentData.questionId);
+        saveSeenQuestion(currentData.question);
+        // Track question for session persistence
+        allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
+        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsAnswering(false);
+        questionStartTimeRef.current = Date.now();
+        // Auto-save session after fetching a new question
+        saveSession({ questions: allQuestionsRef.current });
+      } else throw new Error("Invalid data");
+    } catch (err) {
+      // The server already falls back to stored questions, so this means it could not be reached
+      // or refused the request. Show why, with the Retry button, instead of a made-up question.
+      console.warn("Could not get a question:", err);
+      setError(err.name === "AbortError" || err instanceof TypeError
+        ? "Can't reach the server. Check your connection and try again."
+        : err.message);
+      setQuestionId(null); setCurrentQuestion(""); setCorrectAnswer("");
+    }
+    finally { setIsLoading(false); }
+  };
+
+  const restoreSession = (session) => {
+    isRestoringSessionRef.current = true;
+    sessionIdRef.current = session.session_id || crypto.randomUUID();
+    allQuestionsRef.current = session.questions;
+    const idx = session.current_index || 0;
+    const currentQ = session.questions[idx];
+
+    setSessionQCount(idx);
+    setSessionScore(session.session_score || 0);
+    setScore(session.score || 0);
+    setCorrectCount(session.correct_count || 0);
+    setQuestionsAnswered(session.questions_answered || idx);
+    setChatHistory(session.answers_map || []);
+    setSelectedDifficulty(session.difficulty || 'medium');
+
+    if (currentQ) {
+      setCurrentQuestion(currentQ.question);
+      setCorrectAnswer(currentQ.answer || "");
+      setQuestionId(currentQ.id || null);
+      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
+    }
+    setIsLoading(false);
+    setTimer(30);
+    setTimerActive(false);
+    setTranscript('');
+    setFeedback('');
+    setShowResult(false);
+    setIsAnswering(false);
+    setError('');
+    questionStartTimeRef.current = Date.now();
+    isRestoringSessionRef.current = false;
+    // The page was closed after answering, before the next question arrived
+    if (!currentQ) getAIQuestion(session.difficulty);
+    toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
+  };
+
   useEffect(() => {
     const userStr = localStorage.getItem("user");
     if (hasLogin() && userStr) {
@@ -136,115 +294,14 @@ const QuizInner = () => {
     return dropRecognition;
   }, []);
 
-  // ── Session Persistence Helpers ────────────────────────────
-  const saveSession = (overrides = {}) => {
-    try {
-      const sessionData = {
-        quiz_id: 'random',
-        session_id: sessionIdRef.current,
-        questions: overrides.questions || allQuestionsRef.current,
-        current_index: overrides.current_index ?? sessionQCount,
-        answers_map: overrides.answers_map ?? chatHistory,
-        score: overrides.score ?? score,
-        accuracy: questionsAnswered > 0 ? Math.round((correctCount / questionsAnswered) * 100) : 0,
-        start_time: overrides.start_time || Date.now(),
-        difficulty: selectedDifficulty,
-        correct_count: overrides.correct_count ?? correctCount,
-        questions_answered: overrides.questions_answered ?? questionsAnswered,
-        session_score: overrides.session_score ?? sessionScore,
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sessionData));
-    } catch (e) {
-      console.warn('Failed to save session:', e);
-    }
-  };
-
   const clearSession = () => {
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) { console.warn('Failed to clear session:', e); }
-  };
-
-  const restoreSession = (session) => {
-    isRestoringSessionRef.current = true;
-    sessionIdRef.current = session.session_id || crypto.randomUUID();
-    allQuestionsRef.current = session.questions;
-    const idx = session.current_index || 0;
-    const currentQ = session.questions[idx];
-
-    setSessionQCount(idx);
-    setSessionScore(session.session_score || 0);
-    setScore(session.score || 0);
-    setCorrectCount(session.correct_count || 0);
-    setQuestionsAnswered(session.questions_answered || idx);
-    setChatHistory(session.answers_map || []);
-    setSelectedDifficulty(session.difficulty || 'medium');
-
-    if (currentQ) {
-      setCurrentQuestion(currentQ.question);
-      setCorrectAnswer(currentQ.answer || "");
-      setQuestionId(currentQ.id || null);
-      currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
-    }
-    setIsLoading(false);
-    setTimer(30);
-    setTimerActive(false);
-    setTranscript('');
-    setFeedback('');
-    setShowResult(false);
-    setIsAnswering(false);
-    setError('');
-    questionStartTimeRef.current = Date.now();
-    isRestoringSessionRef.current = false;
-    // The page was closed after answering, before the next question arrived
-    if (!currentQ) getAIQuestion(session.difficulty);
-    toast.success(`Quiz resumed at question ${idx + 1}/${SESSION_LENGTH}`);
-  };
-
-  // ── Helpers ────────────────────────────────────────────────
-  const getSeenQuestionsKey = () => {
-    const userStr = localStorage.getItem("user");
-    if (userStr) { try { const u = JSON.parse(userStr); return `quiz_seen_${u.id || u.email || "default"}`; } catch { return "quiz_seen_default"; } }
-    return "quiz_seen_default";
   };
 
   useEffect(() => {
     const key = getSeenQuestionsKey();
     try { const stored = JSON.parse(localStorage.getItem(key) || "[]"); seenQuestionsRef.current = Array.isArray(stored) ? stored : []; } catch { seenQuestionsRef.current = []; }
   }, []);
-
-  const handleAuthError = () => {
-    setIsAuthenticated(false);
-    setError("Authentication failed. Please login again.");
-  };
-
-  const makeAuthenticatedRequest = async (url, options = {}) => {
-    if (!hasLogin()) { handleAuthError(); throw new Error("Authentication failed"); }
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 120000); // 2-minute timeout limit
-
-    const config = {
-      ...options,
-      headers: { "Content-Type": "application/json", ...options.headers },
-      signal: controller.signal
-    };
-
-    try {
-      const response = await authFetch(url, config);
-      clearTimeout(timeoutId);
-
-      if (response.status === 401) { handleAuthError(); throw new Error("Authentication failed"); }
-      if (!response.ok) {
-        let errorMsg = `HTTP error! status: ${response.status}`;
-        try { const errorData = await response.json(); if (errorData?.message) errorMsg = errorData.message; } catch { }
-        throw new Error(errorMsg);
-      }
-      return await response.json();
-    } catch (error) {
-      clearTimeout(timeoutId);
-      console.error("API call error:", error);
-      throw error;
-    }
-  };
 
   useEffect(() => {
     currentQuestionRef.current = { id: questionId, question: currentQuestion, answer: correctAnswer };
@@ -375,6 +432,56 @@ const QuizInner = () => {
     setCorrectAnswer(result.correctAnswer);
     return result;
   };
+
+  const deleteActiveSession = async () => {
+    try {
+      if (!hasLogin()) return;
+      await authFetch("/api/inquizzo/active-session", {
+        method: "DELETE",
+      });
+    } catch (err) {
+      console.error("Failed to delete active session:", err);
+    }
+  };
+
+  const saveActiveSession = async (overrideData = {}) => {
+    try {
+      if (!hasLogin() || !sessionIdRef.current || showSessionEnd) return;
+
+      const sessionData = {
+        sessionId: sessionIdRef.current,
+        gameType: 'voice',
+        config: {
+          topic: 'Random Quiz',
+          difficulty: selectedDifficulty
+        },
+        questionsAnswered,
+        correctCount,
+        totalScore: score,
+        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
+        ...overrideData
+      };
+
+      await authFetch("/api/inquizzo/active-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(sessionData),
+      });
+    } catch (err) {
+      console.error("Failed to save active session:", err);
+    }
+  };
+
+  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
+  const syncActiveSession = (answered, result) =>
+    answered >= SESSION_LENGTH
+      ? deleteActiveSession()
+      : saveActiveSession({
+        questionsAnswered: answered,
+        correctCount: correctCount + (result.isCorrect ? 1 : 0),
+        totalScore: score + (result.score || 0),
+        chatHistory: [...chatHistory, result].slice(-5),
+      });
 
   // ── Evaluate Answer ────────────────────────────────────────
   const checkAnswer = async (spokenText, isTimeoutCall = false) => {
@@ -560,57 +667,6 @@ const QuizInner = () => {
     }
   }, [timer, timerActive, showResult]);
 
-  const saveSeenQuestion = (question) => {
-    if (!question) return;
-    const key = getSeenQuestionsKey();
-    const seen = seenQuestionsRef.current;
-    if (!seen.includes(question)) {
-      seen.push(question);
-      if (seen.length > 500) seen.splice(0, seen.length - 500);
-      seenQuestionsRef.current = seen;
-      localStorage.setItem(key, JSON.stringify(seen));
-    }
-  };
-
-  const saveActiveSession = async (overrideData = {}) => {
-    try {
-      if (!hasLogin() || !sessionIdRef.current || showSessionEnd) return;
-
-      const sessionData = {
-        sessionId: sessionIdRef.current,
-        gameType: 'voice',
-        config: {
-          topic: 'Random Quiz',
-          difficulty: selectedDifficulty
-        },
-        questionsAnswered,
-        correctCount,
-        totalScore: score,
-        chatHistory: chatHistory.slice(-5), // Keep last 5 for context
-        ...overrideData
-      };
-
-      await authFetch("/api/inquizzo/active-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(sessionData),
-      });
-    } catch (err) {
-      console.error("Failed to save active session:", err);
-    }
-  };
-
-  // Keeps the "Continue" row on the dashboard in step. A finished quiz is removed from it.
-  const syncActiveSession = (answered, result) =>
-    answered >= SESSION_LENGTH
-      ? deleteActiveSession()
-      : saveActiveSession({
-        questionsAnswered: answered,
-        correctCount: correctCount + (result.isCorrect ? 1 : 0),
-        totalScore: score + (result.score || 0),
-        chatHistory: [...chatHistory, result].slice(-5),
-      });
-
   const loadActiveSession = async () => {
     try {
       if (!hasLogin()) return false;
@@ -642,62 +698,6 @@ const QuizInner = () => {
       console.error("Failed to load active session:", err);
       return false;
     }
-  };
-
-  const deleteActiveSession = async () => {
-    try {
-      if (!hasLogin()) return;
-      await authFetch("/api/inquizzo/active-session", {
-        method: "DELETE",
-      });
-    } catch (err) {
-      console.error("Failed to delete active session:", err);
-    }
-  };
-
-  const getAIQuestion = async (diffOverride = null) => {
-    if (!hasLogin()) { setError("Please login to access quiz questions."); setIsAuthenticated(false); return; }
-    setIsLoading(true); setError("");
-    const actualDifficulty = (typeof diffOverride === "string" && ["easy", "medium", "hard"].includes(diffOverride)) ? diffOverride : (selectedDifficulty || "medium");
-    const topics = ["general knowledge", "science", "history", "geography", "technology", "sports", "mathematics", "coding"];
-    const randomTopic = topics[Math.floor(Math.random() * topics.length)];
-
-    try {
-      const data = await makeAuthenticatedRequest("/api/inquizzo/ask", {
-        method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
-      });
-
-      // Simple retry loop for duplicates (max 3)
-      let currentData = data;
-      let retryCount = 0;
-      while (seenQuestionsRef.current.includes(currentData?.question) && retryCount < 3) {
-        console.warn(`🔄 AI gave a duplicate question (Attempt ${retryCount + 1}). Retrying...`);
-        retryCount++;
-        currentData = await makeAuthenticatedRequest("/api/inquizzo/ask", {
-          method: "POST", body: JSON.stringify({ topic: randomTopic, seenQuestions: seenQuestionsRef.current.slice(-50), difficulty: actualDifficulty }),
-        });
-      }
-
-      if (currentData?.question) {
-        setCurrentQuestion(currentData.question); setCorrectAnswer(""); setQuestionId(currentData.questionId);
-        saveSeenQuestion(currentData.question);
-        // Track question for session persistence
-        allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
-        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsAnswering(false);
-        questionStartTimeRef.current = Date.now();
-        // Auto-save session after fetching a new question
-        saveSession({ questions: allQuestionsRef.current });
-      } else throw new Error("Invalid data");
-    } catch (err) {
-      // The server already falls back to stored questions, so this means it could not be reached
-      // or refused the request. Show why, with the Retry button, instead of a made-up question.
-      console.warn("Could not get a question:", err);
-      setError(err.name === "AbortError" || err instanceof TypeError
-        ? "Can't reach the server. Check your connection and try again."
-        : err.message);
-      setQuestionId(null); setCurrentQuestion(""); setCorrectAnswer("");
-    }
-    finally { setIsLoading(false); }
   };
 
   useEffect(() => {

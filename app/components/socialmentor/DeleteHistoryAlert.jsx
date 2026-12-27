@@ -65,7 +65,7 @@ export function DeleteHistoryAlert({ children, session, onSessionDeleted }) {
                     <AlertDialogDescription>
                         This erases the conversation. It can&apos;t be brought back:
                         <span className="font-semibold text-foreground block mt-1 italic">
-                            "{session.title || "Untitled Session"}"
+                            &quot;{session.title || "Untitled Session"}&quot;
                         </span>
                     </AlertDialogDescription>
                 </AlertDialogHeader>

@@ -126,7 +126,7 @@ const ResetPasswordForm = () => {
                 Reset Password
               </h1>
               <p className="text-muted-foreground text-sm">
-                If an account exists for <span className="text-foreground font-medium">{email}</span>, we've sent it a 6-digit code. Enter it below with your new password.
+                If an account exists for <span className="text-foreground font-medium">{email}</span>, we&apos;ve sent it a 6-digit code. Enter it below with your new password.
               </p>
             </div>
 
@@ -185,7 +185,7 @@ const ResetPasswordForm = () => {
 
             <div className="text-center mt-6">
               <p className="text-sm text-muted-foreground">
-                Didn't receive a code?{' '}
+                Didn&apos;t receive a code?{' '}
                 <button
                   onClick={handleResend}
                   disabled={isLoading}
@@ -210,7 +210,7 @@ const ResetPasswordForm = () => {
               Almost There!
             </h2>
             <p className="text-white/90 text-sm leading-relaxed">
-              Once you reset your password, you'll be able to access your full PersonaAI dashboard again. Remember to use a strong, unique password.
+              Once you reset your password, you&apos;ll be able to access your full PersonaAI dashboard again. Remember to use a strong, unique password.
             </p>
           </div>
         </div>
