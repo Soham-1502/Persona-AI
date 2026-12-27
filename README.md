@@ -15,6 +15,8 @@ Built with Next.js 16 (App Router), React 19, MongoDB (Mongoose) and Tailwind CS
 
 XP, streaks and recommendations are worked out on the server in `lib/progress.js` and `lib/activity.js`; the choices and their wording are in `lib/personalize.js`. Pip, the mascot, is in `app/components/pip/`.
 
+Text is read aloud with the voices of the browser (`lib/speak.js`), so no speech service or key is needed. Which voices there are depends on the browser and the device, and some are processed by the browser maker.
+
 ## Start it on your computer
 
 You need Node.js 22 or newer and a MongoDB database.

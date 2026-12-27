@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { avatarSpeech, loudness, mouthShapes } from "../lib/avatar-speech.js";
+import { avatarSpeech, mouthShapes } from "../lib/avatar-speech.js";
 
 const at = (text, char) => mouthShapes(text).shapes.find((shape) => shape.char === char).shape;
 
@@ -61,13 +61,4 @@ test("the mouth keeps moving when the voice is slower than expected", () => {
     }
     assert.ok(seen.size > 3);
   });
-});
-
-test("loud parts of a sound open the mouth and silence closes it", () => {
-  const rate = 6000;
-  const samples = Float32Array.from({ length: rate }, (_, i) => (i < rate / 2 ? 0 : Math.sin(i) * 0.4));
-  const steps = loudness(samples, rate);
-  assert.equal(steps.length, 60);
-  assert.equal(steps[10], 0);
-  assert.ok(steps[45] > 0.9 && steps[45] <= 1);
 });

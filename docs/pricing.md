@@ -71,7 +71,6 @@ fees and tax. If not, lower limits before launch, not after.
 | Vercel Hobby is [non-commercial only](https://vercel.com/docs/limits/fair-use-guidelines) | Charging users breaks it | Move to Pro |
 | YouTube [forbids charging to watch embedded videos](https://developers.google.com/youtube/terms/developer-policies) | Micro-Learning depends on them | Never gate videos; get the AI-extras limit reviewed |
 | Transcript fetching (`youtube-transcript-plus`) | Unofficial access to YouTube | Legal review; fall back to own or licensed lessons |
-| `google-tts-api` | Unofficial speech service | Replace with a licensed one |
 | Gmail for sign-up codes | Low daily sending limit | Use a transactional email service |
 | Children's data | India's DPDP Rules need [parental consent for under-18s](https://www.bassberry.com/news/indias-data-privacy-rules-what-your-business-needs-to-know/) from May 2027 | Launch 18+ and say so at sign-up |
 

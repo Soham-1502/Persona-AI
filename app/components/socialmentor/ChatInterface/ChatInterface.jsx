@@ -8,6 +8,7 @@ import { toast } from "sonner";
 
 import { authFetch } from "@/lib/auth-client";
 import { avatarSpeech } from "@/lib/avatar-speech";
+import { chooseVoice, speak, stopSpeaking, useCanSpeak, voicesFor, watchVoices } from "@/lib/speak";
 import { conversationOf } from "@/lib/mentor-chat";
 import { readEvents } from "@/lib/sse";
 import SessionRewards from "@/app/components/pip/SessionRewards";
@@ -25,17 +26,16 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
     const [isLoading, setIsLoading] = useState(false);
     const [showWrapUp, setShowWrapUp] = useState(false);
     const [announcement, setAnnouncement] = useState(""); // the finished reply, for screen readers
-    const [maleVoices, setMaleVoices] = useState([]);
-    const [femaleVoices, setFemaleVoices] = useState([]);
-    const [selectedMaleVoice, setSelectedMaleVoice] = useState("");
-    const [selectedFemaleVoice, setSelectedFemaleVoice] = useState("");
+    const [voices, setVoices] = useState([]);
+    const [chosenVoices, setChosenVoices] = useState({}); // the voice the user picked for each mentor
+    const speechSupported = useCanSpeak();
+    const mentorVoices = voicesFor(voices, avatarType);
+    const chosenVoice = chosenVoices[avatarType] || chooseVoice(voices, { gender: avatarType }).voice?.name || "";
+    // Read when the reply arrives, because the mentor can be switched while it is on its way
+    const voiceRef = useRef({});
     const messagesEndRef = useRef(null);
     const abortControllerRef = useRef(null);
     const saveQueueRef = useRef(Promise.resolve());
-    const ttsTimeoutRef = useRef(null);
-    const speechIdRef = useRef(0); // the number of the speech that is playing or loading now
-    const audioRef = useRef(null);
-    const audioQueueRef = useRef([]);
     const sessionStartTimeRef = useRef(null);
     const recognitionRef = useRef(null);
     const isMicEnabledRef = useRef(false);
@@ -64,20 +64,10 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
 
         return () => {
             setAnnouncement("");
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
             if (abortControllerRef.current) {
                 abortControllerRef.current.abort();
             }
-            if (ttsTimeoutRef.current) {
-                clearTimeout(ttsTimeoutRef.current);
-            }
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.currentTime = 0;
-            }
-            speechIdRef.current++;
+            stopSpeaking();
             avatarSpeech.stop();
             onAvatarStateChange?.("idle");
         };
@@ -110,67 +100,15 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
         scrollToBottom();
     }, [messages]);
 
-    // Speech Recognition & Voice Loading
+    useEffect(() => watchVoices(setVoices), []);
+
+    useEffect(() => {
+        voiceRef.current = { gender: avatarType, name: chosenVoices[avatarType] };
+    }, [avatarType, chosenVoices]);
+
+    // Speech Recognition
     useEffect(() => {
         if (typeof window !== "undefined") {
-            // Load voices for the dropdown
-            const loadVoices = () => {
-                const voices = window.speechSynthesis.getVoices();
-                // Filter for English male voices
-                const filteredMale = voices.filter(v => {
-                    const name = v.name.toLowerCase();
-                    const isEnglish = v.lang.startsWith('en');
-                    const hasMaleIndicator = name.includes('male') || name.includes('david') || name.includes('mark') ||
-                        name.includes('james') || name.includes('guy') || name.includes('christopher') ||
-                        name.includes('george') || name.includes('oliver') || name.includes('harry') ||
-                        name.includes('stefan') || name.includes('danny') || name.includes('marcus') ||
-                        name.includes('ravi') || name.includes('prabhat');
-                    const hasFemaleIndicator = name.includes('female') || name.includes('zira') || name.includes('heera') ||
-                        name.includes('aria') || name.includes('jenny') || name.includes('sara') ||
-                        name.includes('helena') || name.includes('catherine') || name.includes('linda') ||
-                        name.includes('susan') || name.includes('hazel') || name.includes('libby');
-                    return isEnglish && hasMaleIndicator && !hasFemaleIndicator;
-                });
-                setMaleVoices(filteredMale);
-
-                // Filter for English female voices
-                const filteredFemale = voices.filter(v => {
-                    const name = v.name.toLowerCase();
-                    const isEnglish = v.lang.startsWith('en');
-                    const hasFemaleIndicator = name.includes('female') || name.includes('zira') || name.includes('heera') ||
-                        name.includes('aria') || name.includes('jenny') || name.includes('sara') ||
-                        name.includes('helena') || name.includes('catherine') || name.includes('linda') ||
-                        name.includes('susan') || name.includes('hazel') || name.includes('libby');
-                    const hasMaleIndicator = name.includes('male') && !name.includes('female');
-                    return isEnglish && hasFemaleIndicator && !hasMaleIndicator;
-                });
-                setFemaleVoices(filteredFemale);
-
-                // Auto-select defaults
-                if (!selectedMaleVoice && filteredMale.length > 0) {
-                    const best =
-                        filteredMale.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('male')) ||
-                        filteredMale.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('george')) ||
-                        filteredMale.find(v => v.name.includes('Christopher')) ||
-                        filteredMale[0];
-                    setSelectedMaleVoice(best.name);
-                }
-                if (!selectedFemaleVoice && filteredFemale.length > 0) {
-                    const best =
-                        filteredFemale.find(v => v.name.includes('Aria') && v.name.includes('Neural')) ||
-                        filteredFemale.find(v => v.name.includes('Jenny') && v.name.includes('Neural')) ||
-                        filteredFemale.find(v => v.name.toLowerCase().includes('google') && v.name.toLowerCase().includes('female')) ||
-                        filteredFemale.find(v => v.name.includes('Zira')) ||
-                        filteredFemale[0];
-                    setSelectedFemaleVoice(best.name);
-                }
-            };
-
-            loadVoices();
-            if (window.speechSynthesis.onvoiceschanged !== undefined) {
-                window.speechSynthesis.onvoiceschanged = loadVoices;
-            }
-
             if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
                 console.warn("Speech Recognition not supported");
                 return;
@@ -251,194 +189,32 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
 
     // Safely stop ALL talking
     const stopTalking = () => {
-        speechIdRef.current++; // whatever was still loading or ending no longer counts
+        stopSpeaking();
         avatarSpeech.stop();
-        if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-        }
-        if (ttsTimeoutRef.current) {
-            clearTimeout(ttsTimeoutRef.current);
-            ttsTimeoutRef.current = null;
-        }
-        if (audioRef.current) {
-            audioRef.current.pause();
-            audioRef.current.currentTime = 0;
-            audioRef.current = null;
-        }
-        audioQueueRef.current = [];
         onAvatarStateChange?.("idle");
     };
 
     // Speak with a voice of the browser. The avatar's mouth follows the words.
-    const speakWithBrowser = (utterance) => {
-        const id = ++speechIdRef.current;
-        // A cancelled voice reports its end late, and must not stop the one that came after it
-        const finish = () => {
-            if (id === speechIdRef.current) stopTalking();
-        };
-        const wordCount = utterance.text.split(/\s+/).length;
-        const estimatedMs = Math.ceil((wordCount / 130) * 60 * 1000) + 3000;
-
-        utterance.onstart = () => {
-            if (id !== speechIdRef.current) return;
-            avatarSpeech.startText(utterance.text, utterance.rate);
-            onAvatarStateChange?.("talking");
-            ttsTimeoutRef.current = setTimeout(finish, estimatedMs);
-        };
-        utterance.onboundary = (event) => {
-            if (id === speechIdRef.current) avatarSpeech.word(event.charIndex);
-        };
-        utterance.onend = finish;
-        utterance.onerror = finish;
-        window.speechSynthesis.speak(utterance);
+    const handleSpeakMessage = (text) => {
+        stopTalking();
+        const rate = 1.05; // slightly faster for a natural feel
+        speak(text, {
+            ...voiceRef.current,
+            rate,
+            onStart: () => {
+                avatarSpeech.startText(text, rate);
+                onAvatarStateChange?.("talking");
+            },
+            onWord: (char) => avatarSpeech.word(char),
+            onEnd: () => {
+                avatarSpeech.stop();
+                onAvatarStateChange?.("idle");
+            },
+        });
     };
 
-    const playAudioQueue = async () => {
-        if (audioQueueRef.current.length === 0) {
-            stopTalking();
-            return;
-        }
-
-        const { base64, shortText } = audioQueueRef.current.shift();
-        const audio = new Audio("data:audio/mp3;base64," + base64);
-        audioRef.current = audio;
-
-        audio.onplay = () => {
-            avatarSpeech.startAudio(audio, base64, shortText);
-            onAvatarStateChange?.("talking");
-        };
-        audio.onended = () => {
-            if (audioQueueRef.current.length > 0) {
-                playAudioQueue();
-            } else {
-                stopTalking();
-            }
-        };
-        audio.onerror = () => stopTalking();
-
-        try {
-            await audio.play();
-        } catch (error) {
-            console.error("Audio playback failed:", error);
-            stopTalking();
-        }
-    };
-
-    const handleSpeakMessage = async (text) => {
-        // Only stop if we're not already transitioning 
-        // to a new audio fetch for the female avatar
-        if (avatarType !== "female") {
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
-            stopTalking();
-        } else {
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
-            // Just clear previous audio without sending the avatar back to idle
-            if (audioRef.current) {
-                audioRef.current.pause();
-                audioRef.current.currentTime = 0;
-                audioRef.current = null;
-            }
-            audioQueueRef.current = [];
-        }
-
-        if (!text) {
-            stopTalking();
-            return;
-        }
-
-        if (avatarType === "female") {
-            // Check if user has selected a system voice for female
-            if (typeof window !== "undefined" && 'speechSynthesis' in window && selectedFemaleVoice) {
-                const voices = window.speechSynthesis.getVoices();
-                const v = voices.find(v => v.name === selectedFemaleVoice);
-                if (v) {
-                    const utterance = new SpeechSynthesisUtterance(text);
-                    utterance.voice = v;
-                    utterance.pitch = 1.0;
-                    utterance.rate = 1.05;
-                    speakWithBrowser(utterance);
-                    return;
-                }
-            }
-
-            // Fallback to API if no free voice selected or found
-            const id = ++speechIdRef.current;
-            try {
-                console.log("[TTS] Requesting audio for text length:", text.length);
-                onAvatarStateChange?.("thinking");
-
-                const res = await authFetch('/api/tts', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ text, lang: 'en' })
-                });
-
-                if (!res.ok) {
-                    const errorData = await res.json();
-                    throw new Error(errorData.details || "TTS API failed");
-                }
-
-                const data = await res.json();
-                if (id !== speechIdRef.current) return; // stopped while loading
-                console.log("[TTS] Received chunks:", data.chunks?.length);
-
-                if (data.chunks && data.chunks.length > 0) {
-                    audioQueueRef.current = data.chunks;
-                    playAudioQueue();
-                } else {
-                    console.warn("[TTS] No audio chunks returned");
-                    stopTalking();
-                }
-            } catch (error) {
-                console.error("[TTS] Google TTS error:", error);
-                if (id === speechIdRef.current) stopTalking();
-            }
-        } else {
-            // Male Avatar uses standard browser TTS
-            if (typeof window !== "undefined" && 'speechSynthesis' in window) {
-                const utterance = new SpeechSynthesisUtterance(text);
-
-                // Better Male Voice Selection logic
-                const voices = window.speechSynthesis.getVoices();
-                if (voices.length > 0) {
-                    // 1. Try to use the user-selected voice from the UI
-                    let bestMaleVoice = voices.find(v => v.name === selectedMaleVoice);
-
-                    // 2. Fallback to auto-detection if no selection or selection not found
-                    if (!bestMaleVoice) {
-                        bestMaleVoice =
-                            voices.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('male')) ||
-                            voices.find(v => v.name.toLowerCase().includes('uk') && v.name.toLowerCase().includes('george')) ||
-                            voices.find(v => v.name.includes('Christopher') && v.name.includes('Neural')) ||
-                            voices.find(v => v.name.includes('Christopher')) ||
-                            voices.find(v => (v.name.includes('Neural') || v.name.includes('Natural')) && (v.name.includes('Guy') || v.name.includes('Christopher') || v.name.includes('Gary'))) ||
-                            voices.find(v => v.name.toLowerCase().includes('google') && v.name.toLowerCase().includes('male')) ||
-                            voices.find(v => v.name.includes('Microsoft James') || v.name.includes('Microsoft Mark') || v.name.includes('Microsoft Ravi')) ||
-                            voices.find(v => v.name.toLowerCase().includes('male')) ||
-                            voices.find(v => v.name.includes('David'));
-                    }
-
-                    if (bestMaleVoice) {
-                        utterance.voice = bestMaleVoice;
-                        // David is harsh at default, so we lower the pitch slightly to soften it
-                        if (bestMaleVoice.name.includes('David')) {
-                            utterance.pitch = 0.9;
-                            utterance.rate = 1.0;
-                        } else {
-                            utterance.pitch = 1.0;
-                            utterance.rate = 1.05; // Slightly faster for natural feel
-                        }
-                    }
-                }
-
-                speakWithBrowser(utterance);
-            }
-        }
-    };
+    // Switching the mentor ends what the other one was saying
+    useEffect(() => stopTalking, [avatarType]);
 
     const handleSend = () => {
         if (!input.trim() || isLoading) return;
@@ -550,16 +326,16 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                                 {isLoading ? "🤔 Thinking..." : "✓ Synchronized"}
                             </p>
                             <div className="flex items-center gap-0">
-                                {(avatarType === "male" ? maleVoices : femaleVoices).length > 0 && (
+                                {speechSupported && mentorVoices.length > 0 && (
                                     <>
                                         <select
-                                            value={avatarType === "male" ? selectedMaleVoice : selectedFemaleVoice} aria-label="Voice"
-                                            onChange={(e) => avatarType === "male" ? setSelectedMaleVoice(e.target.value) : setSelectedFemaleVoice(e.target.value)}
+                                            value={chosenVoice} aria-label="Voice"
+                                            onChange={(e) => setChosenVoices((prev) => ({ ...prev, [avatarType]: e.target.value }))}
                                             suppressHydrationWarning
                                             className="text-[9px] font-bold uppercase bg-transparent border-none focus:ring-0 cursor-pointer p-0 h-auto -mr-1"
                                             style={{ color: t.primary }}
                                         >
-                                            {(avatarType === "male" ? maleVoices : femaleVoices).map(v => (
+                                            {mentorVoices.map(v => (
                                                 <option key={v.name} value={v.name} className="bg-white dark:bg-slate-900 text-black dark:text-white">
                                                     {v.name.replace('Microsoft', '').replace('Google', '').trim()}
                                                 </option>
@@ -643,7 +419,7 @@ export function ChatInterface({ onAvatarStateChange, onListeningChange, sessionI
                                 </button>
                             )}
                             <div className="flex items-center justify-between mt-2">
-                                {msg.role === "ai" && !msg.failed && !isLoading && msg.text && (
+                                {speechSupported && msg.role === "ai" && !msg.failed && !isLoading && msg.text && (
                                     <div className="flex items-center gap-2">
                                         <button
                                             onClick={(e) => { e.stopPropagation(); handleSpeakMessage(msg.text); }}

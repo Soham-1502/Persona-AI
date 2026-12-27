@@ -24,7 +24,7 @@ const sections = [
   {
     heading: 'Who receives your data',
     body: [
-      'What you type or say in an AI feature is sent to AI providers (Groq, Google Gemini and OpenAI) to create the reply. Text that is read aloud is sent to Google or Microsoft speech services.',
+      'What you type or say in an AI feature is sent to AI providers (Groq, Google Gemini and OpenAI) to create the reply. Text that is read aloud is spoken by the voices of your browser. Some of those voices are processed by the browser maker.',
       'We also use MongoDB to store data, Vercel to run the website, Google for sign-in and email, and YouTube for videos.',
     ],
   },
@@ -48,5 +48,5 @@ const sections = [
 ];
 
 export default function PrivacyPage() {
-  return <LegalPage title="Privacy Policy" updated="26 December 2026" sections={sections} />;
+  return <LegalPage title="Privacy Policy" updated="27 December 2026" sections={sections} />;
 }

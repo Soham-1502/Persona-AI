@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aiRequests, api, fetchReplies, load, model, newUser, setAiReply, together, User } from "./helpers/app.mjs";
+import { aiRequests, api, load, model, newUser, setAiReply, together, User } from "./helpers/app.mjs";
 
 const ChatSession = await model("chatSession.model"); // one test needs its unique index
 
@@ -118,17 +118,6 @@ test("a reply is complete wherever the network cuts it", async () => {
     for await (const data of readEvents(body)) received.push(JSON.parse(data));
     assert.deepEqual(received, parts, `cut every ${size} bytes`);
   }
-});
-
-test("text for the speech service is escaped", async () => {
-  const { token } = await newUser();
-  let sent;
-  fetchReplies.set("speech.platform.bing.com", ({ body }) => {
-    sent = body;
-    return new Response("mp3");
-  });
-  await api("POST", "inquizzo/tts", { token, body: { text: "a</prosody>&" } });
-  assert.ok(sent.includes("a&lt;/prosody&gt;&amp;"));
 });
 
 test("archiving and deleting a chat don't change its date", async () => {

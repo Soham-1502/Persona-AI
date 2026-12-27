@@ -15,6 +15,7 @@ import NoiseMesh from '@/app/components/inquizzo/NoiseMesh';
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { speak, stopSpeaking, useCanSpeak } from "@/lib/speak";
 import { authFetch, isAuthenticated as hasLogin } from "@/lib/auth-client";
 import { isSkipRequest } from "@/lib/skip-phrases";
 import SoftOrb from '@/app/components/shared/SoftOrb';
@@ -88,7 +89,7 @@ const QuizInner = () => {
   };
   const currentQuestionRef = useRef({ question: "", answer: "" });
   const seenQuestionsRef = useRef([]);
-  const voicesRef = useRef([]);
+  const speechSupported = useCanSpeak();
   const transcriptRef = useRef("");
   const isManualStopRef = useRef(false);
   const needsDbResumeRef = useRef(false); // set in init, consumed by a later effect
@@ -208,14 +209,6 @@ const QuizInner = () => {
   useEffect(() => {
     const key = getSeenQuestionsKey();
     try { const stored = JSON.parse(localStorage.getItem(key) || "[]"); seenQuestionsRef.current = Array.isArray(stored) ? stored : []; } catch { seenQuestionsRef.current = []; }
-  }, []);
-
-  useEffect(() => {
-    if ("speechSynthesis" in window) {
-      const loadVoices = () => { voicesRef.current = speechSynthesis.getVoices(); };
-      loadVoices();
-      speechSynthesis.onvoiceschanged = loadVoices;
-    }
   }, []);
 
   const handleAuthError = () => {
@@ -451,34 +444,10 @@ const QuizInner = () => {
   };
 
   // ── TTS ────────────────────────────────────────────────────
-  const speakQuestion = async () => {
-    if (!currentQuestion) return;
-    try {
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      const response = await authFetch("/api/inquizzo/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: currentQuestion })
-      });
-      if (!response.ok) throw new Error("TTS proxy failed");
-      const audioBlob = await response.blob();
-      const audioUrl = URL.createObjectURL(audioBlob);
-      const audio = new Audio(audioUrl);
-      audio.onended = () => URL.revokeObjectURL(audioUrl);
-      audio.play().catch(e => console.error("Audio play failed:", e));
-    } catch (err) {
-      console.warn("Proxy TTS failed, using browser fallback", err);
-      if ("speechSynthesis" in window) {
-        const utterance = new SpeechSynthesisUtterance(currentQuestion);
-        utterance.rate = 0.95;
-        const voices = voicesRef.current.length > 0 ? voicesRef.current : window.speechSynthesis.getVoices();
-        // Priority: Natural/Neural voices -> English -> First available
-        utterance.voice = voices.find((v) => v.lang.startsWith("en") && (v.name.includes("Natural") || v.name.includes("Neural"))) ||
-          voices.find((v) => v.lang.startsWith("en")) || voices[0];
-        window.speechSynthesis.speak(utterance);
-      }
-    }
-  };
+  const speakQuestion = () => speak(currentQuestion, { rate: 0.95 });
+
+  // The question is not read on after it has gone, or after the user has left
+  useEffect(() => stopSpeaking, [currentQuestion]);
 
   // ── Quiz Management ────────────────────────────────────────
   const resetQuiz = (diffOverride = null) => {
@@ -1042,7 +1011,7 @@ const QuizInner = () => {
               </div>
 
               {/* Speaker button */}
-              {!isLoading && currentQuestion && (
+              {speechSupported && !isLoading && currentQuestion && (
                 <button
                   data-cursor="button"
                   onClick={speakQuestion}

@@ -62,3 +62,9 @@ test("the chat buttons don't wait for the mouse", () => {
     assert.doesNotMatch(read(file), /opacity-0/, file);
   }
 });
+
+test("speech uses no hidden Google or Microsoft address", () => {
+  for (const file of [...sources, "package.json", "package-lock.json", "README.md", "docs/pricing.md"]) {
+    assert.doesNotMatch(read(file), /translate\.google|speech\.platform\.bing|google-tts-api/, file);
+  }
+});

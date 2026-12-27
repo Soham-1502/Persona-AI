@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
 import { QUIZ_STRUCTURE } from "@/lib/quizData";
 import { toast, Toaster } from "sonner";
+import { speak, stopSpeaking, useCanSpeak } from "@/lib/speak";
 import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import SoftOrb from '@/app/components/shared/SoftOrb';
 import SessionRewards from '@/app/components/pip/SessionRewards';
@@ -187,7 +188,7 @@ const QuizDomainSelectionInner = () => {
     recognition?.abort();
   };
   const currentQuestionRef = useRef({ question: "", answer: "" });
-  const voicesRef = useRef([]);
+  const speechSupported = useCanSpeak();
   const transcriptRef = useRef("");
   const isManualStopRef = useRef(false);
 
@@ -530,12 +531,6 @@ const QuizDomainSelectionInner = () => {
     }
     if (currentView === "quiz" && timerActive && timer === 0 && !showResult) handleTimeout();
   }, [currentView, timerActive, timer, showResult]);
-
-  useEffect(() => {
-    const loadVoices = () => { const v = window.speechSynthesis.getVoices(); if (v.length > 0) voicesRef.current = v; };
-    loadVoices();
-    if (window.speechSynthesis.onvoiceschanged !== undefined) window.speechSynthesis.onvoiceschanged = loadVoices;
-  }, []);
 
   const resetToHome = async () => {
     await deleteActiveSession();
@@ -995,33 +990,10 @@ const QuizDomainSelectionInner = () => {
     document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(link.href);
   };
 
-  const speakQuestion = async () => {
-    if (!currentQuestion) return;
-    try {
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      const response = await authFetch("/api/inquizzo/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: currentQuestion })
-      });
-      if (!response.ok) throw new Error("TTS proxy failed");
-      const audioBlob = await response.blob();
-      const audioUrl = URL.createObjectURL(audioBlob);
-      const audio = new Audio(audioUrl);
-      audio.onended = () => URL.revokeObjectURL(audioUrl);
-      audio.play().catch(e => console.error("Audio play failed:", e));
-    } catch (err) {
-      console.warn("Proxy TTS failed, using browser fallback", err);
-      if ("speechSynthesis" in window) {
-        const utterance = new SpeechSynthesisUtterance(currentQuestion);
-        utterance.rate = 0.95;
-        const voices = voicesRef.current.length > 0 ? voicesRef.current : window.speechSynthesis.getVoices();
-        utterance.voice = voices.find((v) => v.lang.startsWith("en") && (v.name.includes("Natural") || v.name.includes("Neural"))) ||
-          voices.find((v) => v.lang.startsWith("en")) || voices[0];
-        window.speechSynthesis.speak(utterance);
-      }
-    }
-  };
+  const speakQuestion = () => speak(currentQuestion, { rate: 0.95 });
+
+  // The question is not read on after it has gone, or after the user has left
+  useEffect(() => stopSpeaking, [currentQuestion]);
 
   // ─── RENDER HELPERS ────────────────────────────────────────────────────────
   const isCorrectResult = feedback && (feedback.toLowerCase().includes("correct") || feedback.includes("✅"));
@@ -1256,7 +1228,7 @@ const QuizDomainSelectionInner = () => {
                   </span>
                 </div>
 
-                {!isLoading && currentQuestion && (
+                {speechSupported && !isLoading && currentQuestion && (
                   <button
                     data-cursor="button" onClick={speakQuestion} aria-label="Listen to question"
                     className="absolute top-4 right-4 md:top-6 md:right-6 w-10 h-10 rounded-xl flex items-center justify-center hover:scale-110 active:scale-95 transition-all group/btn"
