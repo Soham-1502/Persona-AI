@@ -21,6 +21,7 @@ import { isSkipRequest } from "@/lib/skip-phrases";
 import SoftOrb from '@/app/components/shared/SoftOrb';
 import SessionRewards from '@/app/components/pip/SessionRewards';
 import { pipAnswer } from '@/lib/pip';
+import { useAnswerMic } from "@/lib/use-answer-mic";
 
 /* ═══════════════════════════════════════════════════════════════
    COMPONENT
@@ -29,10 +30,7 @@ const QuizInner = () => {
   const searchParams = useSearchParams();
   const shouldResume = searchParams.get('resume') === 'true' || !!searchParams.get('sessionId');
   // ── State ──────────────────────────────────────────────────
-  const [isListening, setIsListening] = useState(false);
-  const [transcript, setTranscript] = useState("");
   const [feedback, setFeedback] = useState("");
-  const [timer, setTimer] = useState(30);
   const [correctAnswer, setCorrectAnswer] = useState("");
   const [questionId, setQuestionId] = useState(null);
   const [score, setScore] = useState(0);
@@ -44,14 +42,12 @@ const QuizInner = () => {
   const [error, setError] = useState("");
   const [username, setUsername] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [timerActive, setTimerActive] = useState(false);
   const [lastGainedScore, setLastGainedScore] = useState(0);
   const [isBrowserSupported, setIsBrowserSupported] = useState(true);
   const [selectedDifficulty, setSelectedDifficulty] = useState("medium");
   const [lastIsCorrect, setLastIsCorrect] = useState(false);
   const [correctCount, setCorrectCount] = useState(0);
   const [mounted, setMounted] = useState(false);
-  const [isManualStop, setIsManualStop] = useState(false);
 
   // Session tracking (10 questions per session)
   const SESSION_LENGTH = 10;
@@ -61,7 +57,6 @@ const QuizInner = () => {
   const [sessionScore, setSessionScore] = useState(0);
   const [showSessionEnd, setShowSessionEnd] = useState(false);
   const [isTimeout, setIsTimeout] = useState(false);
-  const questionStartTimeRef = useRef(0); // set when a question is shown
   const isRestoringSessionRef = useRef(false);
   const hasRestoredRef = useRef(false);  // guard against StrictMode double-fire
   // Refs for session persistence (used to read latest state in saveSession)
@@ -79,19 +74,18 @@ const QuizInner = () => {
     if (showResult && last) pipAnswer(last.isCorrect, last.feedback);
   }, [chatHistory.length]); // eslint-disable-line react-hooks/exhaustive-deps -- once per answer
 
-  const isTransitioningRef = useRef(false);
-  const recognitionRef = useRef(null);
-  // For leaving the page: cleared first, so that onend doesn't submit a half-spoken answer
-  const dropRecognition = () => {
-    const recognition = recognitionRef.current;
-    recognitionRef.current = null;
-    recognition?.abort();
-  };
   const currentQuestionRef = useRef({ question: "", answer: "" });
   const seenQuestionsRef = useRef([]);
   const speechSupported = useCanSpeak();
-  const transcriptRef = useRef("");
-  const isManualStopRef = useRef(false);
+
+  // The microphone and the 30 second clock, which stop and go on together
+  const mic = useAnswerMic({
+    onSubmit: (text) => checkAnswer(text),
+    onTimeUp: (text) => (text ? checkAnswer(text, true) : handleTimeout(sessionQCount)),
+  });
+  const { isListening, transcript, secondsLeft } = mic;
+  // Stopped by the user or by a microphone error, with the answer still open
+  const isPaused = mic.isPaused && !showResult && !isAnswering;
   const needsDbResumeRef = useRef(false); // set in init, consumed by a later effect
 
   // ── Init ───────────────────────────────────────────────────
@@ -200,8 +194,7 @@ const QuizInner = () => {
         saveSeenQuestion(currentData.question);
         // Track question for session persistence
         allQuestionsRef.current = [...allQuestionsRef.current, { id: currentData.questionId, question: currentData.question }];
-        setTimer(30); setTimerActive(false); setTranscript(""); setFeedback(""); setShowResult(false); setIsAnswering(false);
-        questionStartTimeRef.current = Date.now();
+        mic.reset(); setFeedback(""); setShowResult(false); setIsAnswering(false);
         // Auto-save session after fetching a new question
         saveSession({ questions: allQuestionsRef.current });
       } else throw new Error("Invalid data");
@@ -239,14 +232,11 @@ const QuizInner = () => {
       currentQuestionRef.current = { id: currentQ.id, question: currentQ.question, answer: currentQ.answer };
     }
     setIsLoading(false);
-    setTimer(30);
-    setTimerActive(false);
-    setTranscript('');
+    mic.reset();
     setFeedback('');
     setShowResult(false);
     setIsAnswering(false);
     setError('');
-    questionStartTimeRef.current = Date.now();
     isRestoringSessionRef.current = false;
     // The page was closed after answering, before the next question arrived
     if (!currentQ) getAIQuestion(session.difficulty);
@@ -279,7 +269,7 @@ const QuizInner = () => {
             hasRestoredRef.current = true;
             restoreSession(session);
           }
-          return dropRecognition;
+          return;
         }
       }
     } catch (e) {
@@ -291,7 +281,6 @@ const QuizInner = () => {
     if (shouldResume && !hasRestoredRef.current) {
       needsDbResumeRef.current = true;
     }
-    return dropRecognition;
   }, []);
 
   const clearSession = () => {
@@ -309,108 +298,10 @@ const QuizInner = () => {
 
   // ── Speech Recognition ─────────────────────────────────────
   const startListening = () => {
-    if (typeof window === 'undefined') return;
     if (!currentQuestion) return;
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) { setFeedback("Speech Recognition not supported."); setIsBrowserSupported(false); return; }
-
-    if (!isListening) {
-      if (recognitionRef.current) { try { recognitionRef.current.abort(); } catch { } }
-      isTransitioningRef.current = false;
-      setTranscript(""); transcriptRef.current = ""; setFeedback(""); setTimer(30); setTimerActive(true);
-      setIsManualStop(false);
-
-      let intentionalStop = false;
-      let silenceTimer;
-      const startSilenceTimer = (timeoutMs = 31000) => {
-        clearTimeout(silenceTimer);
-        silenceTimer = setTimeout(() => {
-          isManualStopRef.current = false;
-          recognition.stop();
-        }, timeoutMs);
-      };
-
-      const recognition = new SpeechRecognition();
-      recognition.continuous = true; recognition.interimResults = true; recognition.lang = "en-US"; recognition.maxAlternatives = 1;
-
-      recognition.onstart = () => {
-        if (recognitionRef.current !== recognition) return;
-        setIsListening(true);
-        startSilenceTimer(31000); // Initial durability: 31s
-      };
-      recognition.onresult = (event) => {
-        if (recognitionRef.current !== recognition) return;
-        startSilenceTimer(3000); // Fast evaluation: 3s after speech detection
-        let finalTranscript = ""; let interimTranscript = "";
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          if (event.results[i].isFinal) finalTranscript += event.results[i][0].transcript;
-          else interimTranscript += event.results[i][0].transcript;
-        }
-        if (finalTranscript) { const t = (transcriptRef.current + " " + finalTranscript).trim(); transcriptRef.current = t; setTranscript(t); }
-        else if (interimTranscript) setTranscript((transcriptRef.current + " " + interimTranscript).trim());
-      };
-      recognition.onend = () => {
-        if (recognitionRef.current !== recognition) return;
-        clearTimeout(silenceTimer);
-
-        if (isManualStopRef.current) {
-          setIsListening(false);
-          recognitionRef.current = null;
-          setIsManualStop(true);
-          return;
-        }
-
-        if (transcriptRef.current.trim()) {
-          setIsListening(false);
-          recognitionRef.current = null;
-          checkAnswer(transcriptRef.current);
-        } else if (!isTransitioningRef.current && timerActive && timer > 0) {
-          // AUTO-RESTART for no-speech/silence
-          try {
-            recognition.start();
-          } catch (e) {
-            console.error("Mic restart failed:", e);
-            setIsListening(false);
-            recognitionRef.current = null;
-          }
-        } else {
-          setIsListening(false);
-          recognitionRef.current = null;
-        }
-      };
-      recognition.onerror = (event) => {
-        if (recognitionRef.current !== recognition) return;
-        clearTimeout(silenceTimer);
-
-        // no-speech often triggers onend immediately after, so we let onend handle the restart
-        if (event.error === "no-speech" || event.error === "aborted") return;
-
-        intentionalStop = true;
-        setIsListening(false);
-        recognitionRef.current = null;
-        setFeedback(`Mic Error: ${event.error}`);
-      };
-      recognition._setIntentionalStop = () => { intentionalStop = true; };
-      recognitionRef.current = recognition; recognition.start();
-    }
-  };
-
-  const stopListening = (useAbort = false) => {
-    isManualStopRef.current = true;
-    setTimerActive(false);
-    setIsListening(false);
-    setIsManualStop(true);
-
-    if (recognitionRef.current) {
-      if (recognitionRef.current._setIntentionalStop) recognitionRef.current._setIntentionalStop();
-      try {
-        if (useAbort) recognitionRef.current.abort();
-        else recognitionRef.current.stop();
-      } catch (e) {
-        console.error("Error stopping recognition:", e);
-      }
-      recognitionRef.current = null;
-    }
+    if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) { setFeedback("Speech Recognition not supported."); setIsBrowserSupported(false); return; }
+    setFeedback("");
+    mic.start();
   };
 
   // Grades on the server, which also saves the attempt and only then reveals the answer.
@@ -488,8 +379,9 @@ const QuizInner = () => {
     const { question } = currentQuestionRef.current;
     if (!question) { setFeedback("Error: Missing question data."); setShowResult(true); return; }
 
+    const timeTaken = mic.timeTaken(); // pauses don't count
+    mic.close();
     setIsAnswering(true);
-    const timeTaken = Math.round((Date.now() - questionStartTimeRef.current) / 1000);
 
     if (isSkipRequest(spokenText)) {
       let result;
@@ -558,48 +450,27 @@ const QuizInner = () => {
 
   // ── Quiz Management ────────────────────────────────────────
   const resetQuiz = (diffOverride = null) => {
-    isTransitioningRef.current = true;
-    // Robustly stop any active recognition
-    stopListening(true);
 
     const validLevels = ["easy", "medium", "hard"];
     const actualOverride = typeof diffOverride === "string" && validLevels.includes(diffOverride) ? diffOverride : null;
-
-    setIsListening(false);
-    setTranscript("");
-    transcriptRef.current = "";
+    mic.reset();
     setFeedback("");
     setShowResult(false);
     setIsAnswering(false);
-    setTimer(30);
-    setTimerActive(false);
     setError("");
     setIsTimeout(false);
-    setIsManualStop(false);
 
-    questionStartTimeRef.current = Date.now();
     getAIQuestion(actualOverride);
   };
 
   const nextQuestion = (actualOverride = null) => {
-    isTransitioningRef.current = true; // Set flag to indicate a transition is happening
-    stopListening(true); // Robustly stop any active recognition
-    setIsListening(false);
-    setTranscript("");
-    transcriptRef.current = "";
+    mic.reset();
     setFeedback("");
     setShowResult(false);
     setIsAnswering(false);
-    setTimer(30);
-    setTimerActive(false);
     setError("");
     setIsTimeout(false);
-    setIsManualStop(false);
 
-    // CRITICAL: Force stop any active mic before moving to next question
-    stopListening(true);
-
-    questionStartTimeRef.current = Date.now();
     getAIQuestion(actualOverride);
   };
 
@@ -645,27 +516,6 @@ const QuizInner = () => {
       clearSession();
     }
   };
-
-  useEffect(() => {
-    if (timer > 0 && timerActive && !showResult) {
-      const countdown = setInterval(() => setTimer((t) => t - 1), 1000);
-      return () => clearInterval(countdown);
-    } else if (timer === 0 && timerActive) {
-      setTimerActive(false);
-      // Force immediate mic release on timeout
-      stopListening(true);
-
-      const sessionQIdx = sessionQCount;
-      const finalTranscript = transcript || transcriptRef.current;
-
-      if (finalTranscript) {
-        checkAnswer(finalTranscript, true);
-      } else {
-        // No answer given - Timeout
-        handleTimeout(sessionQIdx);
-      }
-    }
-  }, [timer, timerActive, showResult]);
 
   const loadActiveSession = async () => {
     try {
@@ -1072,9 +922,9 @@ const QuizInner = () => {
                   )}
                   <button
                     data-cursor="button"
-                    onClick={isListening ? stopListening : startListening}
+                    onClick={isListening ? mic.stop : startListening}
                     aria-label={isListening ? "Stop listening" : "Start listening"}
-                    disabled={isAnswering || isLoading || !currentQuestion}
+                    disabled={isAnswering || isLoading || showResult || !currentQuestion}
                     className="relative z-10 w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center shadow-xl hover:scale-105 active:scale-90 transition-transform duration-300 group"
                     style={isListening
                       ? { backgroundColor: '#dc2626', boxShadow: '0 0 30px rgba(239,68,68,0.4)' }
@@ -1093,13 +943,13 @@ const QuizInner = () => {
                     <div className="w-4 h-4 border-2 rounded-full animate-spin" style={{ borderColor: t.primary, borderTopColor: 'transparent' }} />
                     EVALUATING...
                   </div>
-                ) : !isListening && transcript.trim() && isManualStop ? (
+                ) : isPaused && transcript.trim() ? (
                   <div className="flex flex-col items-center gap-4">
                     <div className="flex items-center gap-3">
                       <button
                         data-cursor="button"
                         onClick={() => startListening()}
-                        className="px-6 py-2 rounded-full border border-purple-500/30 text-sm font-bold uppercase hover:bg-purple-500/10 transition-all text-purple-400"
+                        className="px-6 py-2 rounded-full border border-purple-500/30 text-sm font-bold uppercase hover:bg-purple-500/10 transition-all text-purple-700 dark:text-purple-400"
                       >
                         Resume Answer
                       </button>
@@ -1120,8 +970,10 @@ const QuizInner = () => {
                   </p>
                 )}
 
+                {mic.micError && <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-400">Mic Error: {mic.micError}</p>}
+
                 {/* Live transcript */}
-                {isListening && transcript && (
+                {(isListening || isPaused) && transcript && (
                   <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -1151,8 +1003,8 @@ const QuizInner = () => {
                   if (showResult) {
                     resetQuiz();
                   } else if (isListening) {
-                    stopListening();
-                  } else if (!isListening && transcript.trim() && isManualStop) {
+                    mic.stop();
+                  } else if (isPaused && transcript.trim()) {
                     checkAnswer(transcript);
                   } else if (!isAnswering) {
                     startListening();
@@ -1160,13 +1012,13 @@ const QuizInner = () => {
                 }}
                 className="flex-[2] py-3 md:py-4 rounded-xl font-bold text-white shadow-lg transition-all hover:scale-[1.01] active:scale-[0.98] text-sm md:text-base whitespace-nowrap"
                 style={{
-                  backgroundColor: isListening ? '#dc2626' : (!isListening && transcript.trim() && isManualStop) ? '#047857' : t.btnPrimaryBg,
+                  backgroundColor: isListening ? '#dc2626' : (isPaused && transcript.trim()) ? '#047857' : t.btnPrimaryBg,
                   boxShadow: isListening ? '0 10px 25px rgba(239, 68, 68, 0.3)' : `0 10px 25px ${t.micShadow}`
                 }}
               >
                 {showResult ? "Next Question"
                   : isListening ? "Stop Answering"
-                    : (!isListening && transcript.trim() && isManualStop) ? "Evaluate Answer"
+                    : (isPaused && transcript.trim()) ? "Evaluate Answer"
                       : "Start Answering"}
               </button>
             </div>
@@ -1300,9 +1152,9 @@ const QuizInner = () => {
               <h4 className="font-bold mb-3 text-xs md:text-sm" style={{ color: t.textSecondary }}>Your Session</h4>
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 rounded-lg" style={{ backgroundColor: t.statBg }}>
-                  <p className="text-[10px] font-bold uppercase" style={{ color: t.statLabel }}>Timer</p>
-                  <p className={cn("text-lg md:text-xl font-bold tabular-nums font-display", timer <= 10 && isListening && "text-red-500")} style={!(timer <= 10 && isListening) ? { color: t.statValue } : undefined}>
-                    {isListening ? `0:${timer < 10 ? `0${timer}` : timer}` : "--:--"}
+                  <p className="text-[10px] font-bold uppercase" style={{ color: t.statLabel }}>{isPaused ? "Paused" : "Timer"}</p>
+                  <p className={cn("text-lg md:text-xl font-bold tabular-nums font-display", secondsLeft <= 10 && isListening && "text-red-500")} style={!(secondsLeft <= 10 && isListening) ? { color: t.statValue } : undefined}>
+                    0:{String(secondsLeft).padStart(2, "0")}
                   </p>
                 </div>
                 <div className="p-3 rounded-lg" style={{ backgroundColor: t.statBg }}>
