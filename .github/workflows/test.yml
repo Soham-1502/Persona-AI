@@ -19,7 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
       # No errors, and no more warnings than there are now. Lower the number when you fix one.
-      - run: npm run lint -- --max-warnings=83
+      - run: npm run lint -- --max-warnings=82
       - run: npm test
       - run: npm run build
         env:

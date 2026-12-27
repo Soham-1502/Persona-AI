@@ -1,6 +1,6 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { ApiError, route } from "@/lib/api";
+import { route } from "@/lib/api";
+import { requireCronSecret } from "@/lib/cron";
 import connectDB from "@/lib/db";
 import { eraseDeleted } from "@/lib/erase-deleted";
 import { moveOldPhotos } from "@/lib/profile-photos";
@@ -10,16 +10,10 @@ import { safeError } from "@/lib/safe-error";
 
 export const maxDuration = 60;
 
-const digest = (value) => createHash("sha256").update(value).digest();
-
-// Called once a day by Vercel (see vercel.json), which sends CRON_SECRET as the Bearer token.
-// It is safe to call more often: reminders and summaries are never sent twice.
+// Called once a day by Vercel (see vercel.json). Reminders have their own schedule; they are delivered
+// here too, as a backup. It is safe to call more often: reminders and summaries are never sent twice.
 export const GET = route(async (req) => {
-  const secret = process.env.CRON_SECRET;
-  const given = req.headers.get("authorization") || "";
-  if (!secret || !timingSafeEqual(digest(given), digest(`Bearer ${secret}`))) {
-    throw new ApiError(401, "Unauthorized");
-  }
+  requireCronSecret(req);
 
   // Items deleted before deleting meant erasing. A problem here must not stop the reminders or emails.
   try {

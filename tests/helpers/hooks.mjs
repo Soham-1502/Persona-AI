@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const STAND_INS = { nodemailer: "./nodemailer.mjs", "groq-sdk": "./groq.mjs" };
+const STAND_INS = { nodemailer: "./nodemailer.mjs", "groq-sdk": "./groq.mjs", "web-push": "./web-push.mjs" };
 
 const isOurs = (url) => url.startsWith(pathToFileURL(root).href) && !url.includes("/node_modules/");
 const findFile = (path) =>

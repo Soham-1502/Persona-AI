@@ -79,4 +79,6 @@ Rules worth knowing:
 ## Put it online
 
 The site runs on Vercel, which publishes the `main` branch. Add the values from `.env.example` under
-**Settings > Environment Variables** first. `vercel.json` sets the daily run for reminders, at 8:00 India time.
+**Settings > Environment Variables** first. `vercel.json` sets two
+[Vercel Schedules](https://vercel.com/docs/schedules): reminders are delivered every 15 minutes, and the
+daily summary and cleanup run at 8:00 India time. Schedules run only on the live site.

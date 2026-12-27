@@ -87,6 +87,17 @@ test("every image named in the code exists", () => {
   }
 });
 
+test("both scheduled jobs are set up, and their routes answer GET", () => {
+  const config = JSON.parse(read("vercel.json"));
+  assert.equal(config.crons, undefined); // the same job would run twice
+  const jobs = Object.values(config.schedules).map(({ path, schedule, requestMethod }) => [path, schedule, requestMethod]);
+  assert.deepEqual(jobs, [
+    ["/api/cron/daily", "30 2 * * *", "GET"],
+    ["/api/cron/reminders", "*/15 * * * *", "GET"],
+  ]);
+  for (const [path] of jobs) assert.match(read(`app${path}/route.js`), /export const GET/);
+});
+
 test("GitHub checks the lint rules, and the warnings can't grow", () => {
   assert.match(read(".github/workflows/test.yml"), /npm run lint -- --max-warnings=\d+/);
   assert.doesNotMatch(read("eslint.config.mjs"), /"off"/);

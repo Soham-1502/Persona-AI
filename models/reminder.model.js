@@ -69,6 +69,8 @@ const ReminderSchema = new mongoose.Schema(
 // Index for efficient querying
 ReminderSchema.index({ userId: 1, date: 1 });
 ReminderSchema.index({ userId: 1, status: 1 });
+// Due reminders of everyone, looked for every 15 minutes
+ReminderSchema.index({ status: 1, isDeleted: 1, notifiedAt: 1, date: 1 });
 
 // Virtual for checking if reminder is overdue
 ReminderSchema.virtual('isOverdue').get(function () {

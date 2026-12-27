@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { api, load, mails, model, newUser, together, User } from "./helpers/app.mjs";
+import { api, load, mails, model, newUser, pushes, together, User } from "./helpers/app.mjs";
 
 const Reminder = await model("reminder.model");
 const Notification = await model("notification.model");
@@ -201,4 +201,47 @@ test("a failing cleanup doesn't stop the emails", async () => {
   ChatSession.distinct = distinct;
   assert.equal(result.status, 200);
   assert.ok(mails.some((mail) => mail.to === user.email));
+});
+
+const cron = (path, secret = "cron-secret") =>
+  api("GET", `cron/${path}`, { headers: { authorization: `Bearer ${secret}` } });
+
+/** A user with email and push on. */
+async function reachable(extra = {}) {
+  const endpoint = `https://fcm.googleapis.com/fcm/send/${Math.random()}`;
+  return newUser({
+    settings: { reminderEmails: true, push: true },
+    pushSubscriptions: [{ endpoint, keys: { p256dh: "p", auth: "a" } }],
+    ...extra,
+  });
+}
+const sentTo = ({ email }, title) => mails.filter((mail) => mail.to === email && mail.subject.includes(title));
+
+test("both scheduled routes need the secret", async () => {
+  for (const path of ["daily", "reminders"]) {
+    assert.equal((await cron(path, "wrong")).status, 401);
+    assert.equal((await api("GET", `cron/${path}`)).status, 401);
+  }
+});
+
+test("two scheduled runs and an open page deliver a reminder once", async () => {
+  const user = await reachable();
+  await add(user, { title: "onlyonce", date: soon(-1000) });
+  mails.length = 0;
+  pushes.length = 0;
+  await Promise.all([cron("reminders"), cron("reminders"), notifications(user)]);
+  assert.equal(await Notification.countDocuments({ userId: user.id }), 1);
+  assert.equal(sentTo(user, "onlyonce").length, 1);
+  assert.equal(pushes.filter((push) => push.body.includes("onlyonce")).length, 1);
+});
+
+test("a reminder more than a day late is only shown in the site", async () => {
+  const user = await reachable();
+  await add(user, { title: "stale", date: soon(-25 * 60 * 60 * 1000) });
+  mails.length = 0;
+  pushes.length = 0;
+  await cron("reminders");
+  assert.equal(await Notification.countDocuments({ userId: user.id }), 1);
+  assert.equal(sentTo(user, "stale").length, 0);
+  assert.equal(pushes.filter((push) => push.body.includes("stale")).length, 0);
 });

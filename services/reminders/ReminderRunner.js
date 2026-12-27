@@ -7,6 +7,9 @@ import Reminder from "@/models/reminder.model";
 import User from "@/models/User";
 import { safeError } from "@/lib/safe-error";
 
+// Later than this, only the site tells: a pile of old reminders must not arrive by email or push
+const TOO_LATE = 24 * 60 * 60 * 1000;
+
 const dueBefore = (now) => ({
   date: { $lte: now },
   status: "pending",
@@ -65,7 +68,7 @@ export async function runReminderJob({ userId, limit = 50, deadline = Infinity }
       await Notification.deleteMany({ reminderId: reminder._id });
       continue;
     }
-    await sendOutsideApp(reminder);
+    if (now - reminder.date <= TOO_LATE) await sendOutsideApp(reminder);
   }
 
   return { triggered };
