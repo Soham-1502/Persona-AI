@@ -1,0 +1,44 @@
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(180deg, #0b0718 0%, #150d2e 55%, #1d1038 100%);
+}
+
+.layer,
+.clouds {
+  position: absolute;
+  inset: -30px;
+  width: calc(100% + 60px);
+  height: calc(100% + 60px);
+}
+
+.layer {
+  fill: #e9e2ff;
+}
+
+/* Soft by their gradients alone: nothing is blurred */
+.clouds {
+  background:
+    radial-gradient(45% 35% at 18% 30%, rgba(138, 92, 246, 0.22), transparent 70%),
+    radial-gradient(40% 30% at 82% 68%, rgba(214, 92, 170, 0.15), transparent 70%),
+    radial-gradient(55% 40% at 62% 12%, rgba(88, 110, 235, 0.16), transparent 70%);
+}
+
+:global(.light) .sky {
+  background: linear-gradient(180deg, #e4dcfb 0%, #f1e6fb 45%, #fdeef2 100%);
+}
+
+:global(.light) .layer {
+  fill: #7c62b8;
+  opacity: 0.45;
+}
+
+:global(.light) .clouds {
+  background:
+    radial-gradient(45% 35% at 18% 30%, rgba(160, 130, 240, 0.28), transparent 70%),
+    radial-gradient(40% 30% at 82% 68%, rgba(255, 170, 200, 0.35), transparent 70%),
+    radial-gradient(55% 40% at 62% 12%, rgba(140, 180, 255, 0.3), transparent 70%);
+}

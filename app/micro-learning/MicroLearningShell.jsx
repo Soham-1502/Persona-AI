@@ -1,5 +1,6 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 import './micro-learning.css';
@@ -17,6 +18,8 @@ export default function MicroLearningShell({ children }) {
     }, []);
 
     const isLight = resolvedTheme === 'light';
+    // The galaxy, the guides and the path have their own sky
+    const journey = /^\/micro-learning(\/(category|playlist)\/[^/]+)?\/?$/.test(usePathname());
 
     // Ambient orb colors
     const orbColors = isLight ? {
@@ -37,12 +40,12 @@ export default function MicroLearningShell({ children }) {
 
     return (
         <ProtectedRoute>
-        <div className="ml-mesh-bg" style={{ position: 'relative', minHeight: '100vh' }}>
+        <div className="ml-mesh-bg" style={{ position: 'relative', minHeight: '100vh', isolation: journey ? 'isolate' : undefined }}>
             {/* Inquizzo-style NoiseMesh (animated orbs + grain + grid) */}
-            <MicroLearningNoiseMesh />
+            {!journey && <MicroLearningNoiseMesh />}
 
             {/* Ambient blur orbs */}
-            {mounted && (
+            {mounted && !journey && (
                 <>
                     <SoftOrb size={400} blur={80} color={orbColors.orb1} className="ml-ambient-orb ml-ambient-orb-pulse" style={{ top: '-80px', left: '-80px', '--base-opacity': orbColors.opacity1 }} />
                     <SoftOrb size={300} blur={80} color={orbColors.orb2} className="ml-ambient-orb ml-ambient-orb-pulse" style={{ bottom: '40px', right: '40px', '--base-opacity': orbColors.opacity2 }} />

@@ -9,6 +9,10 @@
   --ml-text-primary: #ffffff;
   --ml-text-muted: #94A3B8;
   --ml-input-bg: rgba(255, 255, 255, 0.04);
+  /* For the galaxy, the guides and the path */
+  --ml-glass: rgba(30, 18, 60, 0.72);
+  --ml-solid: #1a1133;
+  --ml-halo: #0d0820;
 }
 
 .light {
@@ -19,6 +23,9 @@
   --ml-text-primary: #242038;
   --ml-text-muted: #655A7C;
   --ml-input-bg: rgba(144, 103, 198, 0.03);
+  --ml-glass: rgba(255, 255, 255, 0.7);
+  --ml-solid: #ffffff;
+  --ml-halo: #ffffff;
 }
 
 /* ----------------------------------------
