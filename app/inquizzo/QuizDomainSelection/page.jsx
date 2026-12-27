@@ -29,7 +29,7 @@ import { speak, stopSpeaking, useCanSpeak } from "@/lib/speak";
 import { authFetch, isAuthenticated } from "@/lib/auth-client";
 import SoftOrb from '@/app/components/shared/SoftOrb';
 import SessionRewards from '@/app/components/pip/SessionRewards';
-import { pipAnswer } from '@/lib/pip';
+import { pipActivity, pipAnswer } from '@/lib/pip';
 import { useAnswerMic } from "@/lib/use-answer-mic";
 
 // ─── ICON MAPS ───────────────────────────────────────────────────────────────
@@ -185,6 +185,12 @@ const QuizDomainSelectionInner = () => {
   const { isListening, transcript, secondsLeft } = mic;
   // Stopped by the user or by a microphone error, with the answer still open
   const isPaused = mic.isPaused && !showResult && !isAnswering;
+
+  // The corner Pip listens and thinks along
+  useEffect(() => {
+    pipActivity(isListening ? "listen" : isAnswering && !showResult ? "think" : null);
+    return () => pipActivity(null);
+  }, [isListening, isAnswering, showResult]);
 
   const { resolvedTheme } = useTheme();
   const isLight = resolvedTheme === 'light';

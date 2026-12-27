@@ -1,0 +1,125 @@
+.pip {
+  overflow: visible;
+}
+
+.drop,
+.move,
+.breathe,
+.sparks {
+  transform-origin: 50px 80px;
+}
+.tail {
+  transform-origin: 36px 76px;
+}
+.eyes {
+  transform-origin: 50px 44px;
+  transition: transform 0.07s;
+}
+.mouth {
+  transform-origin: 50px 65px;
+}
+.spark {
+  transform-origin: 89px 13px;
+  animation: float 3.4s ease-in-out infinite;
+}
+.breathe {
+  animation: breathe 3.8s ease-in-out infinite;
+}
+.pip[data-blink] .eyes {
+  transform: scaleY(0.08);
+}
+.pip[data-drop] .drop {
+  animation: drop 0.7s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+
+/* Moods */
+.pip[data-mood="hello"] .move {
+  animation: tilt 4.5s ease-in-out infinite;
+}
+.pip[data-mood="hello"] .tail,
+.pip[data-mood="talk"] .tail {
+  animation: wiggle 1.5s ease-in-out infinite;
+}
+.pip[data-mood="think"] .gaze {
+  transform: translate(2px, -5px);
+}
+.dot {
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.pip[data-mood="cheer"] .move {
+  animation: jump 0.8s ease-in-out 3;
+}
+.sparks {
+  animation: burst 0.8s ease-out 3;
+}
+.pip[data-mood="oops"] .move {
+  animation: shake 0.5s ease-in-out;
+}
+.pip[data-mood="oops"] .gaze {
+  transform: translateY(2px);
+}
+.pip[data-mood="listen"] .move {
+  transform: rotate(9deg) scale(1.03);
+}
+.ring {
+  animation: pulse 1s ease-in-out infinite;
+}
+.pip[data-mood="talk"] .mouth {
+  animation: talk 0.42s ease-in-out infinite;
+}
+
+.pip[data-idle] * {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pip * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@keyframes drop {
+  0% { transform: translateY(-60px) scale(0.92, 1.1); opacity: 0; }
+  45% { transform: translateY(0) scale(1.14, 0.84); opacity: 1; }
+  70% { transform: translateY(-6px) scale(0.95, 1.06); }
+  100% { transform: none; }
+}
+@keyframes breathe {
+  50% { transform: scale(1.015, 0.975); }
+}
+@keyframes float {
+  50% { transform: translateY(-4px) rotate(20deg); }
+}
+@keyframes tilt {
+  0%, 55%, 100% { transform: none; }
+  68%, 86% { transform: rotate(-7deg); }
+}
+@keyframes wiggle {
+  0%, 60%, 100% { transform: none; }
+  70% { transform: rotate(14deg); }
+  80% { transform: rotate(-8deg); }
+  90% { transform: rotate(8deg); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+@keyframes jump {
+  0%, 100% { transform: none; }
+  20% { transform: scale(1.08, 0.9); }
+  55% { transform: translateY(-12px) scale(0.96, 1.06); }
+  80% { transform: scale(1.06, 0.94); }
+}
+@keyframes burst {
+  0% { transform: scale(0.6); opacity: 0; }
+  40% { opacity: 1; }
+  100% { transform: scale(1.12); opacity: 0.85; }
+}
+@keyframes shake {
+  20%, 60% { transform: translateX(-5px) rotate(-3deg); }
+  40%, 80% { transform: translateX(5px) rotate(3deg); }
+}
+@keyframes talk {
+  50% { transform: scaleY(0.4); }
+}

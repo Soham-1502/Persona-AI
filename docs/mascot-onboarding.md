@@ -4,12 +4,31 @@ Links: [product spec](product-spec.md) · [pricing](pricing.md) · [roadmap](roa
 
 ## Pip
 
-PersonaAI's own mascot: a small round purple character with a spark. Koji is the inspiration for the *role*
+PersonaAI's own mascot: a speech bubble that is alive. Koji by Brilliant is the inspiration for the *role*
 (a companion who guides), not the shape, artwork or lines.
 
+**Look** (`app/components/pip/Pip.jsx`, 100 × 100 SVG)
+- A soft, slightly uneven bubble with a small tail at the bottom left.
+- The site's violet: `#d9c6ff` at the top left, `#9b74e0`, and `#6a48b8` at the bottom, with a soft pink glow at the
+  lower edge and one small highlight.
+- Two large white oval eyes with dark pupils and a light dot, a small mouth, and a gold spark floating at the top right.
+- Readable from 44 px to 160 px, on light and dark.
+
 - **Personality:** a practice partner, not a judge. Curious, brief, never sarcastic about a mistake.
-- **Moods:** `hello`, `think`, `cheer`, `oops` (`app/components/pip/Pip.jsx`). Motion stops when the user asks for reduced motion.
-- **Appears:** setup, dashboard, answer reactions, session end, landing sample. It must not cover controls.
+- **Movement:** eyes and face turn towards the mouse or the last touch, it blinks at uneven times, breathes, and
+  drops in the first time. With reduced motion only the face changes. Off screen or in a hidden tab nothing runs.
+
+| Mood | Face and movement | Used |
+|---|---|---|
+| `hello` | Smile, tilts its head and wiggles its tail | Resting |
+| `think` | Looks up, three dots | While a quiz answer is checked |
+| `cheer` | Closed happy eyes, jumps, sparks | Right answer, goal done, after a setup choice |
+| `oops` | Worried brows, short shake | Wrong answer |
+| `listen` | Leans in, sound rings | While the quiz microphone is on |
+| `talk` | Mouth moves, tail wiggles | Setup introduction |
+
+`lib/pip.js`: `pipSay` and `pipAnswer` open a message; `pipActivity` only changes the corner Pip's mood.
+- **Appears:** setup, dashboard, answer reactions, session end, landing sample. It steps out of the way whenever it would cover a control.
 
 **Voice rules**
 - One or two sentences.
@@ -18,6 +37,9 @@ PersonaAI's own mascot: a small round purple character with a spark. Koji is the
 - No health or therapy claims.
 
 ## Setup questions (live at `/onboarding`)
+
+On the first visit Pip drops into the middle, says "Hi, I'm Pip! I'll be your practice partner." and moves up beside
+the first question (under 2 seconds, skipped by any click or key, once per browser).
 
 Five one-tap questions, skippable, editable from Settings.
 

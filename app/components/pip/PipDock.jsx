@@ -6,8 +6,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
 import { cheer } from "@/lib/personalize";
-import { PIP_EVENT } from "@/lib/pip";
+import { PIP_ACTIVITY_EVENT, PIP_EVENT } from "@/lib/pip";
 import Pip from "./Pip";
+import { stayClear } from "./stay-clear";
 
 const WELCOMES = {
   "/inquizzo": "Say your answers out loud. Guessing is allowed.",
@@ -31,7 +32,17 @@ function Dock({ welcome }) {
   const [message, setMessage] = useState({ text: welcome ?? "", mood: "hello", why: "" });
   const [open, setOpen] = useState(Boolean(welcome));
   const [showWhy, setShowWhy] = useState(false);
+  const [activity, setActivity] = useState(null);
   const style = useRef("gentle");
+  const dock = useRef(null);
+
+  useEffect(() => stayClear(dock.current), []);
+
+  useEffect(() => {
+    const listen = ({ detail }) => setActivity(detail);
+    window.addEventListener(PIP_ACTIVITY_EVENT, listen);
+    return () => window.removeEventListener(PIP_ACTIVITY_EVENT, listen);
+  }, []);
 
   useEffect(() => {
     authFetch("/api/preferences")
@@ -57,7 +68,7 @@ function Dock({ welcome }) {
   }, [open, showWhy, message]);
 
   return (
-    <div className="pointer-events-none fixed bottom-3 right-3 z-40 flex max-w-[min(20rem,calc(100vw-1.5rem))] items-end gap-2">
+    <div ref={dock} className="pointer-events-none fixed bottom-3 right-3 z-40 flex max-w-[min(20rem,calc(100vw-1.5rem))] items-end gap-2">
       <div aria-live="polite">
         <AnimatePresence>
           {open && (
@@ -65,7 +76,8 @@ function Dock({ welcome }) {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
-              className="pointer-events-auto relative mb-6 rounded-2xl rounded-br-sm border border-border bg-popover py-3 pl-4 pr-9 text-sm text-popover-foreground shadow-xl"
+              data-part=""
+              className="pointer-events-auto data-covering:invisible relative mb-6 rounded-2xl rounded-br-sm border border-border bg-popover py-3 pl-4 pr-9 text-sm text-popover-foreground shadow-xl"
             >
               <p>{message.text}</p>
               {showWhy && <p className="mt-2 max-h-40 overflow-y-auto text-muted-foreground">{message.why}</p>}
@@ -82,8 +94,8 @@ function Dock({ welcome }) {
         </AnimatePresence>
       </div>
       {(welcome || open) && (
-      <button type="button" onClick={() => setOpen((value) => !value)} aria-label="Show Pip's message" className="pointer-events-auto shrink-0 drop-shadow-lg">
-        <Pip mood={open ? message.mood : "hello"} size={60} />
+      <button type="button" onClick={() => setOpen((value) => !value)} aria-label="Show Pip's message" data-part="" className="pointer-events-auto shrink-0 drop-shadow-lg data-covering:invisible">
+        <Pip mood={activity ?? (open ? message.mood : "hello")} size={60} />
       </button>
       )}
     </div>

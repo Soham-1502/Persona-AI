@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import { ArrowLeft, Check } from "lucide-react";
 import { toast } from "sonner";
 import Pip from "@/app/components/pip/Pip";
@@ -18,11 +18,55 @@ const STEPS = [
   { key: "mentor", options: MENTORS, question: "Who would you like as your Social Mentor?" },
 ];
 
+// Pip introduces itself once per browser, in under 2 seconds with the move to the question
+const INTRO_KEY = "pip-intro-seen";
+const INTRO_MS = 1500;
+let firstVisit;
+const readFirstVisit = () => {
+  firstVisit ??= !localStorage.getItem(INTRO_KEY);
+  return firstVisit;
+};
+const never = () => () => {};
+
+/** null until the browser is asked, then whether the introduction is showing, and how to end it. */
+function useIntro() {
+  const first = useSyncExternalStore(never, readFirstVisit, () => null);
+  const [over, setOver] = useState(false);
+  const showing = first === null ? null : first && !over;
+
+  useEffect(() => {
+    if (!showing) return;
+    localStorage.setItem(INTRO_KEY, "1");
+    const end = () => {
+      firstVisit = false;
+      setOver(true);
+    };
+    const timer = setTimeout(end, INTRO_MS);
+    window.addEventListener("keydown", end);
+    window.addEventListener("pointerdown", end);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", end);
+      window.removeEventListener("pointerdown", end);
+    };
+  }, [showing]);
+
+  return showing;
+}
+
 export default function Onboarding() {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [saving, setSaving] = useState(false);
+  const [pleased, setPleased] = useState(0); // counts choices, so that each one is answered
+  const intro = useIntro();
+
+  useEffect(() => {
+    if (!pleased) return;
+    const timer = setTimeout(() => setPleased(0), 900);
+    return () => clearTimeout(timer);
+  }, [pleased]);
 
   // Coming back to change the choices: show what is saved
   useEffect(() => {
@@ -52,7 +96,19 @@ export default function Onboarding() {
   };
 
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-5 py-6">
+    <LayoutGroup>
+    {intro && (
+      // Takes the click that skips it, so that nothing hidden underneath is pressed
+      <div className="fixed inset-0 z-50 flex cursor-pointer flex-col items-center justify-center gap-5 px-6 text-center">
+        <motion.div layoutId="pip">
+          <Pip mood="talk" size={160} />
+        </motion.div>
+        <p className="max-w-xs rounded-2xl border border-border bg-popover px-5 py-3 font-medium text-popover-foreground shadow-xl">
+          Hi, I&apos;m Pip! I&apos;ll be your practice partner.
+        </p>
+      </div>
+    )}
+    <div className={`mx-auto flex min-h-screen w-full max-w-2xl flex-col px-5 py-6 transition-opacity duration-300 ${intro === false ? "opacity-100" : "invisible opacity-0"}`}>
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => setStep(step - 1)} disabled={step === 0} aria-label="Back" className="text-muted-foreground hover:text-foreground disabled:invisible">
           <ArrowLeft className="size-5" />
@@ -65,18 +121,26 @@ export default function Onboarding() {
         </button>
       </div>
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.2 }} className="flex flex-1 flex-col pt-10">
-          <div className="flex flex-col items-center text-center">
-            <Pip mood={revealing ? "cheer" : answers[current.key] ? "cheer" : "hello"} size={96} />
-            <h1 className="mt-4 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {revealing ? "Here's your starting point" : current.question}
-            </h1>
-            <p className="mt-2 text-muted-foreground">
-              {revealing
-                ? `Your first session takes about ${MODULES[path[0]].minutes} minutes.`
-                : step === 0 ? "Hi, I'm Pip. Five quick questions and I'll set up your plan." : "You can change this later in Settings."}
-            </p>
+          <div className="flex items-center gap-4">
+            <div className="size-22 shrink-0">
+              {intro === false && (
+                <motion.div layoutId="pip" className="visible" transition={{ duration: 0.4 }}>
+                  <Pip mood={revealing || pleased ? "cheer" : "hello"} size={88} />
+                </motion.div>
+              )}
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-3xl">
+                {revealing ? "Here's your starting point" : current.question}
+              </h1>
+              <p className="mt-1.5 text-sm text-muted-foreground sm:text-base">
+                {revealing
+                  ? `Your first session takes about ${MODULES[path[0]].minutes} minutes.`
+                  : step === 0 ? "Five quick questions and I'll set up your plan." : "You can change this later in Settings."}
+              </p>
+            </div>
           </div>
 
           {revealing ? (
@@ -99,7 +163,10 @@ export default function Onboarding() {
                     type="button"
                     role="radio"
                     aria-checked={chosen}
-                    onClick={() => setAnswers({ ...answers, [current.key]: id })}
+                    onClick={() => {
+                      setAnswers({ ...answers, [current.key]: id });
+                      setPleased((count) => count + 1);
+                    }}
                     className={`rounded-2xl border p-5 text-left transition-all hover:-translate-y-0.5 hover:border-primary ${chosen ? "border-primary bg-primary/10 ring-2 ring-primary/30" : "border-border bg-card"}`}
                   >
                     <span className="flex items-center justify-between gap-2 font-semibold text-foreground">
@@ -131,5 +198,6 @@ export default function Onboarding() {
         </motion.div>
       </AnimatePresence>
     </div>
+    </LayoutGroup>
   );
 }
