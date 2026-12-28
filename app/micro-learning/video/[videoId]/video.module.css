@@ -1,7 +1,10 @@
-/* As wide as the video, which is low enough for its title and buttons to fit below it */
-.column {
-  width: min(100%, calc(max(240px, min(60vh, 100vh - 400px)) * 16 / 9));
-  margin: 0 auto;
+/* The video fills the width beside the menu */
+.page:global(.ml-page) {
+  max-width: none;
+  padding-left: 24px;
+  padding-right: 24px;
+  /* What the screen has left for the video, under the header and the back line */
+  --room: max(240px, 100dvh - 132px);
 }
 
 .top {
@@ -32,7 +35,11 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  /* Never taller than the screen. It stays as wide, and YouTube fills the rest in black. */
+  width: 100%;
   aspect-ratio: 16 / 9;
+  max-height: var(--room);
+  container-type: inline-size;
   margin-top: 14px;
   border-radius: 14px;
   overflow: hidden;
@@ -42,6 +49,7 @@
 /* The end page keeps the video's shape, and grows when its buttons need more room */
 .stage[data-over] {
   aspect-ratio: auto;
+  max-height: none;
   border: 1px solid var(--line);
   background: var(--card);
 }
@@ -64,22 +72,30 @@
 
 .end {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 32px;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  /* The video's shape, and taller when its content needs it */
+  min-height: min(56.25cqw, var(--room));
   padding: 24px 20px;
   text-align: center;
   color: var(--quiet);
   animation: appear 0.4s ease;
 }
 
+.over {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 460px;
+}
+
 .end h2 {
   font-family: var(--font-display);
-  font-size: clamp(1.4rem, 2.6vw, 2rem);
+  font-size: clamp(1.4rem, 3.4cqw, 2.5rem);
   font-weight: 500;
   color: var(--strong);
 }
@@ -87,6 +103,53 @@
 .end .actions {
   justify-content: center;
   margin-top: 8px;
+}
+
+.upNext {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 420px);
+  text-align: left;
+}
+
+.upNext span {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.upNext img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  transition: border-color 0.3s;
+}
+
+.upNext:hover img {
+  border-color: var(--primary);
+}
+
+.upNext strong {
+  font-weight: 600;
+  color: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.upNext small {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Two sides when the stage is wide enough */
+@container (min-width: 760px) {
+  .end[data-next] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    padding: 32px 40px;
+  }
 }
 
 @keyframes appear {
@@ -242,17 +305,35 @@
   color: var(--quiet);
 }
 
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px 32px;
+.below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 36px 48px;
   margin-top: 20px;
 }
 
-.about {
-  flex: 1 1 360px;
+.main,
+.side {
   min-width: 0;
+}
+
+.main > .actions {
+  margin-top: 16px;
+}
+
+@media (min-width: 1100px) {
+  .below {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+    align-items: start;
+  }
+}
+
+/* The lesson's words stay in view beside a long list or many notes, unless they are long themselves */
+@media (min-width: 1100px) and (min-height: 700px) {
+  .main:not(:has([aria-expanded="true"])) {
+    position: sticky;
+    top: 80px;
+  }
 }
 
 .title {
@@ -319,7 +400,6 @@
 .tabs {
   display: flex;
   gap: 28px;
-  margin-top: 36px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -435,27 +515,45 @@
 }
 
 .description {
-  margin-top: 16px;
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.description h2 {
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.description .quiet {
+  margin-top: 10px;
+}
+
+.text {
+  max-width: 75ch;
+  margin-top: 10px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   line-height: 1.7;
 }
 
-.description[data-cut] {
+.text[data-cut] {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 8;
   overflow: hidden;
 }
 
-.description a,
-.description button {
+.text a,
+.text button {
   color: var(--primary);
   text-decoration: underline;
   cursor: pointer;
 }
 
-.description + button {
+.text + button {
   margin-top: 8px;
 }
 
@@ -469,7 +567,7 @@
     min-height: 44px;
   }
 
-  .head .actions,
+  .main > .actions,
   .end .actions {
     flex-direction: column;
     align-self: stretch;
@@ -481,14 +579,22 @@
   }
 }
 
+@media (max-width: 767px) {
+  .page:global(.ml-page) {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
 /* The video stays at the top while the rest scrolls under it */
 @media (max-width: 767px) and (min-height: 500px) {
   .stage:not([data-over]) {
     position: sticky;
     top: 64px;
     z-index: 20;
-    margin-left: -20px;
-    margin-right: -20px;
+    width: auto;
+    margin-left: -16px;
+    margin-right: -16px;
     border-radius: 0;
   }
 }

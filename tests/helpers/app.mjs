@@ -5,6 +5,9 @@ import { after } from "node:test";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 
 register("./hooks.mjs", import.meta.url);
+const { background } = await import("./next-server.mjs");
+/** Waits for what routes do after they have answered. */
+export const settle = () => Promise.all(background.splice(0));
 const root = new URL("../../", import.meta.url);
 const require = createRequire(import.meta.url);
 

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { authFetch } from "@/lib/auth-client";
 
 /**
- * Prepares the video's quiz while it plays: from 70% the transcript is asked for,
+ * Prepares the video's quiz while it plays: from 40% the video's words are asked for,
  * and once that is ready, the questions.
  */
 export function useQuizPreparation(player, videoId) {
@@ -15,6 +15,7 @@ export function useQuizPreparation(player, videoId) {
   const [mcqStatus, setMcqStatus] = useState("not_started");
   // Shown with a retry button when the transcript or the questions could not be made
   const [quizError, setQuizError] = useState("");
+  const [canRetry, setCanRetry] = useState(true); // false when this video can never have a quiz
   // Answers that arrive after the page was left are ignored
   const current = useRef(true);
   useEffect(() => {
@@ -50,6 +51,7 @@ export function useQuizPreparation(player, videoId) {
       if (stopped) return;
       if (response && !response.ok) {
         setQuizError(data?.message || "Please try again.");
+        setCanRetry(response.status !== 422);
         setTranscriptStatus("error");
       } else if (data?.status === "ready") {
         setTranscriptStatus("ready");
@@ -71,7 +73,7 @@ export function useQuizPreparation(player, videoId) {
       const duration = player.getDuration?.() ?? 0;
       if (!duration) return;
 
-      if ((currentTime / duration) * 100 >= 70 && !hasAskedForTranscript.current && transcriptStatus === "not_started") {
+      if ((currentTime / duration) * 100 >= 40 && !hasAskedForTranscript.current && transcriptStatus === "not_started") {
         hasAskedForTranscript.current = true;
         setTranscriptStatus("asking");
         try {
@@ -82,12 +84,13 @@ export function useQuizPreparation(player, videoId) {
           });
           const data = await response.json();
           if (!current.current) return;
-          if (!response.ok) throw new Error(data.message);
+          if (!response.ok) throw Object.assign(new Error(data.message), { status: response.status });
           setTranscriptStatus(data.status === "ready" ? "ready" : "waiting");
         } catch (error) {
           if (!current.current) return;
           console.error("Transcript error:", error);
           setQuizError(error.message);
+          setCanRetry(error.status !== 422);
           setTranscriptStatus("error");
         }
       }
@@ -102,12 +105,13 @@ export function useQuizPreparation(player, videoId) {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ videoId }),
           });
-          if (!response.ok) throw new Error((await response.json()).message);
+          if (!response.ok) throw Object.assign(new Error((await response.json()).message), { status: response.status });
           if (current.current) setMcqStatus("ready");
         } catch (error) {
           if (!current.current) return;
           console.error("MCQ generation error:", error);
           setQuizError(error.message);
+          setCanRetry(error.status !== 422);
           setMcqStatus("error");
         }
       }
@@ -117,5 +121,5 @@ export function useQuizPreparation(player, videoId) {
 
   const failed = transcriptStatus === "error" || mcqStatus === "error";
   const preparing = !failed && mcqStatus !== "ready" && transcriptStatus !== "not_started";
-  return { ready: mcqStatus === "ready", preparing, failed, error: quizError, retry };
+  return { ready: mcqStatus === "ready", preparing, failed, error: quizError, canRetry, retry };
 }

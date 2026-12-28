@@ -5,15 +5,19 @@ import { aboutParts } from "@/lib/video-lesson";
 import styles from "./video.module.css";
 
 /** The video's description, as React elements: web addresses are links, times go to that place. */
-export default function About({ description, onSeek, shown }) {
+export default function About({ description, onSeek }) {
   const [open, setOpen] = useState(false);
   const [long, setLong] = useState(false);
   const text = useRef(null);
 
-  // Can only be measured while the tab is open
+  // Whether it is cut off depends on how wide it is
   useEffect(() => {
-    if (shown && !open && text.current) setLong(text.current.scrollHeight > text.current.clientHeight + 4);
-  }, [shown, open, description]);
+    if (open || !text.current) return;
+    const measure = () => setLong(text.current.scrollHeight > text.current.clientHeight + 4);
+    const observer = new ResizeObserver(measure);
+    observer.observe(text.current);
+    return () => observer.disconnect();
+  }, [open, description]);
 
   if (description === null) return <p className={styles.quiet} role="status">Loading the description…</p>;
   if (description === false) return <p className={styles.quiet}>The description couldn&apos;t be loaded.</p>;
@@ -21,7 +25,7 @@ export default function About({ description, onSeek, shown }) {
 
   return (
     <>
-      <p ref={text} className={styles.description} data-cut={!open || undefined}>
+      <p ref={text} className={styles.text} data-cut={!open || undefined}>
         {aboutParts(description).map((part, i) =>
           part.link ? (
             <a key={i} href={part.link} target="_blank" rel="noopener noreferrer">{part.link}</a>

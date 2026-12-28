@@ -11,7 +11,7 @@ const findFile = (path) =>
 
 export function resolve(specifier, context, next) {
   if (STAND_INS[specifier]) return next(new URL(STAND_INS[specifier], import.meta.url).href, context);
-  if (specifier === "next/server") return next("next/server.js", context);
+  if (specifier === "next/server") return next(new URL("./next-server.mjs", import.meta.url).href, context);
   if (specifier.startsWith("@/")) return next(pathToFileURL(findFile(root + specifier.slice(2))).href, context);
   return next(specifier, context);
 }
