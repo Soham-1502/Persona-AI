@@ -1,0 +1,500 @@
+/* As wide as the video, which is low enough for its title and buttons to fit below it */
+.column {
+  width: min(100%, calc(max(240px, min(60vh, 100vh - 400px)) * 16 / 9));
+  margin: 0 auto;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.top a {
+  min-width: 0;
+}
+
+.top a span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.top p {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  aspect-ratio: 16 / 9;
+  margin-top: 14px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #000;
+}
+
+/* The end page keeps the video's shape, and grows when its buttons need more room */
+.stage[data-over] {
+  aspect-ratio: auto;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.player {
+  position: absolute;
+  inset: 0;
+}
+
+.player > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.stage[data-over] .player {
+  visibility: hidden;
+}
+
+.end {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 24px 20px;
+  text-align: center;
+  color: var(--quiet);
+  animation: appear 0.4s ease;
+}
+
+.end h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.6vw, 2rem);
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.end .actions {
+  justify-content: center;
+  margin-top: 8px;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.timeline {
+  margin-top: 8px;
+}
+
+.track {
+  position: relative;
+  height: 64px;
+}
+
+.track svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.track path {
+  fill: none;
+  stroke: var(--primary);
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+
+.ahead path {
+  stroke-width: 1.4;
+  stroke-opacity: 0.32;
+}
+
+:global(.light) .ahead path {
+  stroke-opacity: 0.45;
+}
+
+.behind path {
+  stroke-width: 2;
+}
+
+.track path.echo {
+  opacity: 0.35;
+}
+
+.slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* The ring stays on the line, clear of the buttons under it */
+.slider:focus-visible {
+  outline-offset: -3px !important;
+}
+
+.mark {
+  position: absolute;
+  top: 20px;
+  width: 16px;
+  height: 24px;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+.mark::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 7px;
+  width: 2px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--strong);
+}
+
+.tip {
+  position: absolute;
+  bottom: 100%;
+  z-index: 2;
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: 4px 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 0.8125rem;
+  color: var(--strong);
+  pointer-events: none;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--foreground);
+  cursor: pointer;
+  transition: border-color 0.3s;
+}
+
+.round:hover {
+  border-color: var(--primary);
+}
+
+.round:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.time {
+  margin-left: 6px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.addNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin-left: auto;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.resumed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 12px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px 32px;
+  margin-top: 20px;
+}
+
+.about {
+  flex: 1 1 360px;
+  min-width: 0;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 2.4vw, 1.875rem);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.teacher {
+  margin-top: 4px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ghost {
+  display: inline-block;
+  padding: 9px 24px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--strong);
+  cursor: pointer;
+  transition: border-color 0.3s;
+}
+
+.ghost:hover {
+  border-color: var(--primary);
+}
+
+.ghost:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.link {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.quizLine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 10px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.tabs {
+  display: flex;
+  gap: 28px;
+  margin-top: 36px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  margin-bottom: -1px;
+  padding: 10px 0;
+  border-bottom: 2px solid transparent;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--quiet);
+  cursor: pointer;
+  transition: color 0.3s, border-color 0.3s;
+}
+
+.tabs button[aria-selected="true"] {
+  border-bottom-color: var(--primary);
+  color: var(--strong);
+}
+
+.panel {
+  padding-top: 8px;
+}
+
+.quiet {
+  margin-top: 16px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.lessons > li:first-child > a {
+  border-top-color: transparent;
+}
+
+.listMore {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+/* A sheet of glass to write on */
+.write {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.write label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.write textarea {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--glass);
+  color: var(--foreground);
+  resize: vertical;
+}
+
+.notes {
+  margin-top: 20px;
+}
+
+.notes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.notes li > p {
+  flex: 1 1 240px;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notes li > form {
+  flex: 1 1 240px;
+  margin-top: 0;
+}
+
+.stamp {
+  min-width: 3.5rem;
+  text-align: left;
+  font-family: var(--font-display);
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.noteActions {
+  display: flex;
+  gap: 16px;
+}
+
+.exports {
+  display: flex;
+  gap: 24px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.description {
+  margin-top: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
+.description[data-cut] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  overflow: hidden;
+}
+
+.description a,
+.description button {
+  color: var(--primary);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.description + button {
+  margin-top: 8px;
+}
+
+@media (max-width: 767px) {
+  .round {
+    width: 44px;
+    height: 44px;
+  }
+
+  .addNote {
+    min-height: 44px;
+  }
+
+  .head .actions,
+  .end .actions {
+    flex-direction: column;
+    align-self: stretch;
+    text-align: center;
+  }
+
+  .tabs button {
+    min-height: 44px;
+  }
+}
+
+/* The video stays at the top while the rest scrolls under it */
+@media (max-width: 767px) and (min-height: 500px) {
+  .stage:not([data-over]) {
+    position: sticky;
+    top: 64px;
+    z-index: 20;
+    margin-left: -20px;
+    margin-right: -20px;
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .end {
+    animation: none;
+  }
+}

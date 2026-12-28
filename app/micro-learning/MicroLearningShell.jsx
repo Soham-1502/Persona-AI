@@ -23,8 +23,8 @@ export default function MicroLearningShell({ children }) {
     // The voice lines stay mounted here, so that they keep flowing from the start page to a skill
     const start = pathname === '/micro-learning';
     const skill = pathname.startsWith('/micro-learning/category/');
-    // These three pages have a plain, calm background
-    const plain = start || skill || pathname.startsWith('/micro-learning/playlist/');
+    // These pages have a plain, calm background
+    const plain = start || skill || pathname.startsWith('/micro-learning/playlist/') || pathname.startsWith('/micro-learning/video/');
 
     // Ambient orb colors
     const orbColors = isLight ? {

@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { Fragment, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
-import { clockTime } from "@/lib/duration";
 import { categoryOfPlaylist, modeOf } from "@/lib/skill-catalog";
 import { usePlaylist } from "@/lib/use-playlist";
+import Lesson from "../../Lesson";
 import Recording from "./Recording";
 import styles from "./course.module.css";
 
@@ -29,35 +29,6 @@ function newlyDone(playlistId, done) {
   } catch {
     return [];
   }
-}
-
-function Lesson({ video, index, playlistId, state, next }) {
-  const length = clockTime(video.contentDetails?.duration);
-  const picture = video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url;
-  return (
-    <Link
-      href={`/micro-learning/video/${video.id}?list=${playlistId}`}
-      id={`lesson-${index + 1}`}
-      className={styles.lesson}
-      data-next={next || undefined}
-    >
-      <span className={styles.number}>{index + 1}</span>
-      {picture ? <img src={picture} alt="" loading="lazy" /> : <span className={styles.blank} />}
-      <span className={styles.what}>
-        <strong>{video.snippet.title}</strong>
-        <small>{length}</small>
-      </span>
-      <span className={styles.state}>
-        {next ? "Next" : state === "watched" ? "Watched" : null}
-        {state === "done" && (
-          <>
-            <Check size={18} aria-hidden="true" />
-            <span className="sr-only">Done</span>
-          </>
-        )}
-      </span>
-    </Link>
-  );
 }
 
 function Course({ playlistId }) {
@@ -252,7 +223,7 @@ function Course({ playlistId }) {
                   </li>
                 )}
                 <li>
-                  <Lesson video={video} index={i} playlistId={playlistId} state={stateOf(video)} next={!finished && i === nextIndex} />
+                  <Lesson id={`lesson-${i + 1}`} video={video} index={i} playlistId={playlistId} state={stateOf(video)} next={!finished && i === nextIndex} />
                 </li>
               </Fragment>
             ))}

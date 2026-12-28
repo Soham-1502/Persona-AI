@@ -1,897 +1,328 @@
-'use client'
+"use client";
 
-import { authFetch, isAuthenticated } from "@/lib/auth-client";
-import { useEffect, useRef, useState } from 'react';
-import { useSearchParams, useParams, useRouter } from 'next/navigation';
-import DigitalSmartNotesTab from '@/app/components/micro-learning/DigitalSmartNotesTab';
-import { useTheme } from 'next-themes';
-import BackButton from '@/app/components/micro-learning/BackButton';
-import { isCatalogPlaylist } from '@/lib/skill-catalog';
-import { usePlaylist } from '@/lib/use-playlist';
-import { 
-  FileText, 
-  ChevronLeft, 
-  RefreshCw, 
-  CheckCircle, 
-  RotateCcw, 
-  Play, 
-  Loader2, 
-  Lock, 
-  Check 
-} from 'lucide-react';
-
-// Saves current video progress to the active session API
-// Guard prevents multiple concurrent requests from stacking up
-let _videoSaveInFlight = false;
-async function saveVideoSession({ sessionId, videoId, playlistId, videoTitle, currentTime }) {
-  if (_videoSaveInFlight) return; // Skip if a save is already running
-  _videoSaveInFlight = true;
-  try {
-    if (!isAuthenticated() || !sessionId) return;
-    await authFetch('/api/micro-learning/active-session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId,
-        gameType: 'mcq',
-        moduleId: 'microLearning',
-        title: videoTitle || 'Micro-Learning Video',
-        quizState: {
-          stage: 'video',
-          videoId,
-          playlistId,
-          progress: Math.round(currentTime || 0),
-          videoTitle: videoTitle || 'Micro-Learning Video'
-        }
-      })
-    });
-  } catch { /* silent */ } finally {
-    _videoSaveInFlight = false;
-  }
-}
-
-function saveWatched(videoId, playlistId) {
-  if (!videoId) return;
-  authFetch('/api/micro-learning/journey', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ videoId, playlistId: isCatalogPlaylist(playlistId) ? playlistId : undefined })
-  }).catch(() => {});
-}
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { authFetch } from "@/lib/auth-client";
+import { CATEGORIES, categoryOfPlaylist, isCatalogPlaylist } from "@/lib/skill-catalog";
+import { usePlaylist } from "@/lib/use-playlist";
+import { useNotes } from "@/lib/use-notes";
+import { around, clock } from "@/lib/video-lesson";
+import Lesson from "../../Lesson";
+import About from "./About";
+import Notes from "./Notes";
+import Timeline from "./Timeline";
+import { usePlayer } from "./use-player";
+import { useQuizPreparation } from "./use-quiz-preparation";
+import { useResume } from "./use-resume";
+import styles from "./video.module.css";
 
 // Where Space and the arrows already mean something: controls, and areas that scroll with the keyboard
 const KEEPS_ITS_KEYS = [
-  'button', 'a[href]', 'input', 'textarea', 'select', 'summary', '[tabindex="0"]',
+  "button", "a[href]", "input", "textarea", "select", "summary", '[tabindex="0"]',
   '[contenteditable]:not([contenteditable="false"])',
-  ...['button', 'link', 'menu', 'menuitem', 'tab', 'tablist', 'slider', 'dialog', 'alertdialog', 'listbox', 'textbox']
+  ...["button", "link", "menu", "menuitem", "tab", "tablist", "slider", "dialog", "alertdialog", "listbox", "textbox"]
     .map((role) => `[role="${role}"]`),
-].join(', ');
+].join(", ");
+const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-export default function VideoPlayerPage() {
-  const params = useParams();
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+const TABS = [["lessons", "Lessons"], ["notes", "Notes"], ["about", "About"]];
 
-  const videoId = params.videoId;
-  const playlistId = searchParams.get('list');
-  const urlSessionId = searchParams.get('sessionId');
-  const sessionIdRef = useRef(null);
+function saveWatched(videoId, playlistId) {
+  authFetch("/api/micro-learning/journey", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ videoId, playlistId: isCatalogPlaylist(playlistId) ? playlistId : undefined }),
+  }).catch(() => {});
+}
 
+/** The course's name, and which lessons were watched or done. */
+function useCourse(playlistId) {
+  const [info, setInfo] = useState(null);
+  const [way, setWay] = useState(null);
   useEffect(() => {
-    sessionIdRef.current = `ml_${videoId}_${Date.now()}`;
-  }, [videoId]);
+    if (!playlistId) return;
+    const read = (url) => authFetch(url).then((res) => (res.ok ? res.json() : Promise.reject()));
+    const id = encodeURIComponent(playlistId);
+    read(`/api/micro-learning/playlists?ids=${id}`).then((found) => setInfo(found[0] ?? null)).catch(() => {});
+    read(`/api/micro-learning/journey?playlistId=${id}`).then(setWay).catch(() => {});
+  }, [playlistId]);
+  return { info, way };
+}
 
+function VideoLesson({ videoId, playlistId }) {
   const playlist = usePlaylist(playlistId);
-  const videos = playlist.videos.map(({ id, snippet }) => ({
-    id,
-    title: snippet.title,
-    thumbnail: snippet.thumbnails?.medium?.url || snippet.thumbnails?.default?.url
-  }));
-  const loading = Boolean(playlistId) && !playlist.started && !playlist.error;
-  const [player, setPlayer] = useState(null);
-  const [videoDetails, setVideoDetails] = useState(null);
-  const [activeRightTab, setActiveRightTab] = useState('course');
+  const { videos, started, more, loadMore, loadUntil, error: listError } = playlist;
+  const { info, way } = useCourse(playlistId);
+  const book = useNotes(videoId);
+  const [details, setDetails] = useState(null); // false when they couldn't be loaded
+  const [tab, setTab] = useState(playlistId ? "lessons" : "notes");
+  const [all, setAll] = useState(false);
+  const fieldRef = useRef(null);
+  const tabsRef = useRef(null);
 
-  // Video playback state
-  const [isVideoEnded, setIsVideoEnded] = useState(false);
-  const [isVideoPaused, setIsVideoPaused] = useState(false);
+  const { hostRef, player, playing, ended, finished, broken, seek, toggle, now } = usePlayer(videoId, () => saveWatched(videoId, playlistId));
 
-  // Transcript states: not_started, asking, waiting (the server is still working), ready or error
-  const hasAskedForTranscript = useRef(false);
-  const [transcriptStatus, setTranscriptStatus] = useState('not_started');
-  // Answers that arrive after the video was changed or the page left are ignored
-  const currentVideoRef = useRef(null);
-  useEffect(() => {
-    currentVideoRef.current = videoId;
-    return () => { currentVideoRef.current = null; };
-  }, [videoId]);
+  const index = videos.findIndex((video) => video.id === videoId);
+  const title = details?.title || videos[index]?.snippet.title || "";
+  const teacher = videos[index]?.snippet.videoOwnerChannelTitle || info?.snippet.channelTitle;
+  const total = started && !more ? videos.length : Math.max(videos.length, info?.contentDetails?.itemCount ?? 0);
+  const next = index >= 0 ? videos[index + 1] : null;
+  const nextHref = next && `/micro-learning/video/${next.id}?list=${playlistId}`;
+  const quizHref = `/micro-learning/quiz?videoId=${videoId}${playlistId ? `&list=${encodeURIComponent(playlistId)}` : ""}`;
 
-  // MCQ states
-  const hasSentToMCQ = useRef(false);
-  const [mcqStatus, setMcqStatus] = useState('not_started');
+  const quiz = useQuizPreparation(player, videoId);
+  const resumed = useResume(player, { videoId, playlistId, title });
+  const [hideResumed, setHideResumed] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const isLight = resolvedTheme === 'light';
-
-  const theme = {
-    accent: isLight ? '#643e99' : '#bb9af7',
-    button: isLight ? '#8257b8' : '#8a45e6',
-    bg: isLight ? '#ffffff' : '#0a080d',
-    border: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
-    sidebar: isLight ? 'rgba(144, 103, 198, 0.04)' : 'rgba(147, 76, 240, 0.05)',
-    textPrimary: isLight ? '#242038' : '#ffffff',
-    textMuted: isLight ? '#655A7C' : '#94a3b8',
-    success: '#10b981',
-    isLight: isLight
-  };
-
-  // Shown with a retry button when the transcript or the questions could not be made
-  const [quizError, setQuizError] = useState('');
-
-  const retryQuiz = () => {
-    // The timer below starts the failed step again within five seconds
-    setQuizError('');
-    if (transcriptStatus === 'error') {
-      hasAskedForTranscript.current = false;
-      setTranscriptStatus('not_started');
-    }
-    if (mcqStatus === 'error') {
-      hasSentToMCQ.current = false;
-      setMcqStatus('not_started');
-    }
-  };
-
-  // Reset everything on video change
-  useEffect(() => {
-    hasAskedForTranscript.current = false;
-    hasSentToMCQ.current = false;
-    setTranscriptStatus('not_started');
-    setMcqStatus('not_started');
-    setQuizError('');
+    authFetch(`/api/micro-learning/video-details?videoId=${encodeURIComponent(videoId)}`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`Video fetch failed: ${res.status}`))))
+      .then((item) => {
+        setDetails({ title: item.title, description: item.description || "" });
+        // The quiz and speaking pages carry this on as the lesson's name
+        if (item.title) localStorage.setItem("ml_videoTitle", item.title);
+      })
+      .catch((error) => {
+        console.error("Video details error:", error);
+        setDetails(false);
+      });
   }, [videoId]);
 
   // Transcripts were once kept in the browser, where they could fill all the space it gives a site
   useEffect(() => {
     try {
       Object.keys(localStorage)
-        .filter((key) => key.startsWith('transcript_'))
+        .filter((key) => key.startsWith("transcript_"))
         .forEach((key) => localStorage.removeItem(key));
     } catch { /* storage is off */ }
   }, []);
 
-  // While the server is turning the video's speech into text, ask how it is going every 10 seconds
+  // A lesson further down a long playlist: read on until the list shows it, and the one after it
   useEffect(() => {
-    if (transcriptStatus !== 'waiting') return;
-    let stopped = false;
-    let timer;
-    const ask = async () => {
-      let response;
-      let data;
-      try {
-        response = await authFetch(`/api/micro-learning/generate-transcript?videoId=${encodeURIComponent(videoId)}`);
-        data = await response.json();
-      } catch { /* no connection: ask again */ }
-      if (stopped || currentVideoRef.current !== videoId) return;
-      if (response && !response.ok) {
-        setQuizError(data?.message || 'Please try again.');
-        setTranscriptStatus('error');
-      } else if (data?.status === 'ready') {
-        setTranscriptStatus('ready');
-      } else {
-        timer = setTimeout(ask, 10000);
-      }
-    };
-    timer = setTimeout(ask, 10000);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [transcriptStatus, videoId]);
+    if (playlistId && started && index < 0) loadUntil((list) => list.some((video) => video.id === videoId));
+    else if (index >= 0 && index === videos.length - 1 && more) loadMore();
+  }, [playlistId, started, index, videos.length, more, videoId, loadUntil, loadMore]);
 
-  // Progress checking + transcript + auto-MCQ
+  const addNote = useCallback(() => {
+    setTab("notes");
+    // The tab has to be open before its field can be used
+    requestAnimationFrame(() => fieldRef.current?.focus());
+  }, []);
+
+  // Space plays and pauses, the arrows move 5 seconds, N writes a note
   useEffect(() => {
-    if (!player || !videoId) return;
-
-    const interval = setInterval(async () => {
-      if (player.getCurrentTime && player.getDuration) {
-        const currentTime = player.getCurrentTime();
-        const duration = player.getDuration();
-
-        if (duration > 0) {
-          const progress = (currentTime / duration) * 100;
-
-          // ─── Persist video progress to ActiveSession (every 5s) ───
-          saveVideoSession({
-            sessionId: sessionIdRef.current,
-            videoId,
-            playlistId,
-            videoTitle: videoDetails?.title,
-            currentTime
-          });
-
-          if (progress >= 70 && !hasAskedForTranscript.current && transcriptStatus === 'not_started') {
-            hasAskedForTranscript.current = true;
-            setTranscriptStatus('asking');
-
-            try {
-              const response = await authFetch('/api/micro-learning/generate-transcript', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ videoId }),
-              });
-
-              const data = await response.json();
-              if (currentVideoRef.current !== videoId) return;
-              if (!response.ok) throw new Error(data.message);
-              setTranscriptStatus(data.status === 'ready' ? 'ready' : 'waiting');
-            } catch (err) {
-              if (currentVideoRef.current !== videoId) return;
-              console.error("Transcript error:", err);
-              setQuizError(err.message);
-              setTranscriptStatus('error');
-            }
-          }
-
-          if (transcriptStatus === 'ready' && !hasSentToMCQ.current && mcqStatus === 'not_started') {
-            hasSentToMCQ.current = true;
-            setMcqStatus('generating');
-            console.log("Transcript ready → Starting MCQ generation");
-
-            // The server builds the quiz from its own copy of the transcript
-            try {
-              const mcqResponse = await authFetch('/api/micro-learning/mcq', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ videoId }),
-              });
-
-              if (currentVideoRef.current !== videoId) return;
-              if (mcqResponse.ok) {
-                setMcqStatus('ready');
-                console.log("MCQs generated and cached");
-              } else {
-                throw new Error((await mcqResponse.json()).message);
-              }
-            } catch (err) {
-              if (currentVideoRef.current !== videoId) return;
-              console.error("MCQ generation error:", err);
-              setQuizError(err.message);
-              setMcqStatus('error');
-            }
-          }
-        }
-      }
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [player, videoId, playlistId, videoDetails?.title, transcriptStatus, mcqStatus]);
-
-  // A lesson further down a long playlist: read on until the list shows it
-  const shown = !playlistId || videos.some((video) => video.id === videoId);
-  const { loadUntil, started } = playlist;
-  useEffect(() => {
-    if (started && !shown) loadUntil((list) => list.some((video) => video.id === videoId));
-  }, [started, shown, videoId, loadUntil]);
-
-  // The player keeps its first callbacks when the video changes, so they read the playlist from here
-  const playlistRef = useRef(playlistId);
-  useEffect(() => {
-    playlistRef.current = playlistId;
-  }, [playlistId]);
-
-  // Fetch video details
-  useEffect(() => {
-    if (!videoId) return;
-    setIsVideoEnded(false);
-
-    async function fetchVideoDetails() {
-      try {
-        const res = await authFetch(`/api/micro-learning/video-details?videoId=${encodeURIComponent(videoId)}`);
-        if (!res.ok) throw new Error(`Video fetch failed: ${res.status}`);
-        const item = await res.json();
-        if (item.title) {
-          setVideoDetails({
-            title: item.title,
-            description: item.description || "No description available."
-          });
-          // Store title so quiz/articulation pages can carry it forward as session label
-          localStorage.setItem('ml_videoTitle', item.title);
-        }
-      } catch (err) {
-        console.error("Video details error:", err);
-      }
-    }
-    fetchVideoDetails();
-  }, [videoId]);
-
-  // YouTube player init
-  useEffect(() => {
-    if (!videoId || player) return;
-
-    let intervalId = null;
-
-    const initPlayer = () => {
-      const playerElement = document.getElementById('youtube-player');
-      if (!playerElement) return;
-
-      const newPlayer = new window.YT.Player('youtube-player', {
-        videoId: videoId,
-        playerVars: {
-          autoplay: 1,
-          modestbranding: 1,
-          rel: 0,
-          iv_load_policy: 3,
-          cc_load_policy: 0,
-          origin: typeof window !== 'undefined' ? window.location.origin : '',
-          disablekb: 1
-        },
-        events: {
-          onReady: () => console.log("YouTube Player ready"),
-          onStateChange: (event) => {
-            const state = event.data;
-            if (state === window.YT.PlayerState.ENDED) {
-              setIsVideoEnded(true);
-              setIsVideoPaused(false);
-              saveWatched(currentVideoRef.current, playlistRef.current);
-            } else if (state === window.YT.PlayerState.PAUSED) {
-              setIsVideoPaused(true);
-            } else if (state === window.YT.PlayerState.PLAYING) {
-              setIsVideoPaused(false);
-              setIsVideoEnded(false);
-            }
-          }
-        }
-      });
-
-      setPlayer(newPlayer);
-      clearInterval(intervalId);
-    };
-
-    if (!window.YT) {
-      const tag = document.createElement('script');
-      tag.src = "https://www.youtube.com/iframe_api";
-      document.body.appendChild(tag);
-    }
-
-    intervalId = setInterval(() => {
-      if (window.YT && window.YT.Player) initPlayer();
-    }, 100);
-
-    return () => clearInterval(intervalId);
-  }, [videoId, player]);
-
-  // Keyboard controls: Space = play/pause, Left = -5s, Right = +5s
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      // Keys that something else has used, shortcuts of the browser, and keys on a control are left alone
+    const onKey = (e) => {
+      // Keys that something else has used, and shortcuts of the browser, are left alone
       if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
-      if (e.target.closest?.(KEEPS_ITS_KEYS)) return;
-      if (!player) return;
-
-      // Space → Play/Pause
-      if (e.code === 'Space' || e.key === ' ') {
-        e.preventDefault(); // prevent page scroll
-        const state = player.getPlayerState();
-        if (state === window.YT.PlayerState.PLAYING) {
-          player.pauseVideo();
-        } else {
-          player.playVideo();
-        }
-      }
-
-      // Arrow Left → -5 seconds
-      else if (e.code === 'ArrowLeft') {
+      if (e.key.toLowerCase() === "n" && !e.target.closest?.(TYPING)) {
         e.preventDefault();
-        const current = player.getCurrentTime();
-        player.seekTo(Math.max(0, current - 5), true); // true = allow seek during buffering
+        addNote();
+        return;
       }
-
-      // Arrow Right → +5 seconds
-      else if (e.code === 'ArrowRight') {
-        e.preventDefault();
-        const current = player.getCurrentTime();
-        const duration = player.getDuration() || 999999;
-        player.seekTo(Math.min(duration, current + 5), true);
-      }
+      if (!player || e.target.closest?.(KEEPS_ITS_KEYS)) return;
+      if (e.key === " ") toggle();
+      else if (e.key === "ArrowLeft") seek(now() - 5);
+      else if (e.key === "ArrowRight") seek(now() + 5);
+      else return;
+      e.preventDefault(); // no page scroll
     };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [player, toggle, seek, now, addNote]);
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [player]);
-
-  const switchVideo = (newId) => {
-    if (player && player.loadVideoById) {
-      player.loadVideoById(newId);
-      router.push(`/micro-learning/video/${newId}?list=${playlistId}`);
-    }
+  const tabKeys = (event) => {
+    const at = TABS.findIndex(([key]) => key === tab);
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: TABS.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const [key] = TABS[(to + TABS.length) % TABS.length];
+    setTab(key);
+    tabsRef.current.querySelector(`#tab-${key}`).focus();
   };
 
-  if (!mounted) return null;
+  const goTo = (seconds) => {
+    seek(seconds);
+    player?.playVideo();
+  };
 
-  if (loading && videos.length === 0) {
-    return <div style={{ background: 'transparent', color: theme.textPrimary, height: '100vh', padding: '40px' }}>Loading...</div>;
-  }
+  const category = playlistId ? categoryOfPlaylist(playlistId) : null;
+  const done = new Set(way?.done);
+  const watched = new Set(way?.watched);
+  if (finished) watched.add(videoId);
+  const range = all || index < 0 ? { start: 0, end: all ? videos.length : Math.min(5, videos.length) } : around(videos.length, index);
 
-  const isAssessmentEnabled = isVideoEnded && mcqStatus === 'ready';
+  const quizLine = quiz.failed
+    ? `The quiz couldn't be prepared. ${quiz.error}`
+    : quiz.preparing
+      ? "We're preparing your quiz. This can take a few minutes."
+      : !finished
+        ? "The quiz opens when the lesson ends."
+        : quiz.ready
+          ? "Your quiz is ready."
+          : "We're preparing your quiz. This can take a few minutes.";
+
+  const takeQuiz = finished && quiz.ready && <Link href={quizHref} className="ml-button">Take the quiz</Link>;
+  const nextLesson = (className) => nextHref && <Link href={nextHref} className={className}>Next lesson</Link>;
 
   return (
-    <div
-      className="ml-video-root"
-      style={{
-        display: 'flex',
-        flexDirection: 'row',
-        width: '100%',
-        maxWidth: '100%',
-        backgroundColor: 'transparent',
-        color: theme.textPrimary,
-        height: '115vh', // Slightly more than screen size
-        overflowY: 'auto', // Allow root scroll
-        overflowX: 'hidden',
-        position: 'relative',
-      }}
-    >
-      <BackButton target={`/micro-learning/playlist/${playlistId}`} />
-      {/* Left: Video + Info */}
-      <div
-        style={{
-          flex: 1,
-          padding: '24px',
-          paddingTop: '32px',
-          display: 'flex',
-          flexDirection: 'column',
-          height: '100%',
-          minHeight: 0,
-          overflow: 'hidden',
-          position: 'relative',
-          zIndex: 10,
-        }}
-        className="ml-video-main"
-      >
-        {/* Top: Video + Controls (Fixed) */}
-        <div style={{ flexShrink: 0 }}>
-        <div style={{
-          position: 'relative',
-          width: '100%',
-          aspectRatio: '16/9',
-          backgroundColor: '#000',
-          borderRadius: '24px',
-          overflow: 'hidden',
-          background: theme.sidebar,
-          border: `1px solid ${theme.border}`,
-          boxShadow: isLight ? '0 25px 50px -12px rgba(144, 103, 198, 0.1)' : '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-        }}>
-          {/* Smart overlay: blocks YouTube suggested video clicks when paused/ended */}
-          {(isVideoPaused || isVideoEnded) && (
-            <button
-              type="button"
-              aria-label={isVideoEnded ? 'Play again' : 'Play video'}
-              onClick={() => {
-                if (player) {
-                  if (isVideoEnded) {
-                    player.seekTo(0, true);
-                    player.playVideo();
-                  } else {
-                    player.playVideo();
-                  }
-                }
-              }}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                zIndex: 10,
-                width: '100%',
-                border: 'none',
-                padding: 0,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: isLight ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.45)',
-                backdropFilter: 'blur(2px)',
-                transition: 'opacity 0.3s ease',
-              }}
-            >
-              <div style={{
-                width: '80px',
-                height: '80px',
-                borderRadius: '50%',
-                background: theme.button,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: `0 0 30px ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(147, 76, 240, 0.5)'}`,
-                transition: 'transform 0.2s ease',
-              }}>
-                {isVideoEnded ? (
-                  <RotateCcw size={32} strokeWidth={2.5} color="#fff" />
-                ) : (
-                  <Play size={36} fill="#fff" color="#fff" />
-                )}
+    <div className="ml-page">
+      <div className={styles.column}>
+        <div className={styles.top}>
+          <Link href={playlistId ? `/micro-learning/playlist/${playlistId}` : "/micro-learning"} className="ml-back">
+            <ArrowLeft size={16} aria-hidden="true" />
+            <span>{playlistId ? (info?.snippet.title ?? "Back to the course") : "Micro-Learning"}</span>
+          </Link>
+          {index >= 0 && total > 0 && <p>Lesson {index + 1} of {total}</p>}
+        </div>
+
+        <div className={styles.stage} data-over={ended || broken || undefined}>
+          {/* YouTube's own controls stay usable: nothing lies over the player */}
+          <div ref={hostRef} className={styles.player} />
+          {broken ? (
+            <div className={styles.end} role="alert">
+              <h2>This video can&apos;t be played here</h2>
+              <div className={styles.actions}>
+                <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="ml-button">
+                  Watch on YouTube
+                </a>
+                {nextLesson(styles.ghost)}
               </div>
-              <span style={{
-                position: 'absolute',
-                bottom: '20px',
-                color: isLight ? theme.textPrimary : 'rgba(255,255,255,0.7)',
-                fontSize: '0.85rem',
-                fontWeight: '600',
-                letterSpacing: '0.05em',
-              }}>
-                {isVideoEnded ? 'Click to Replay' : 'Click to Resume'}
-              </span>
-            </button>
-          )}
-          {/* Top bar overlay to block YouTube logo click */}
-          <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '42px', zIndex: 9, background: 'transparent' }} />
-          <div id="youtube-player" style={{ width: '100%', height: '100%' }} />
-        </div>
-
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          marginTop: '32px',
-          gap: '24px',
-        }}>
-          <div style={{ flex: 1 }}>
-            <h1 style={{
-              fontSize: '1.8rem',
-              fontWeight: '800',
-              margin: 0,
-              letterSpacing: '-0.02em',
-              lineHeight: 1.2,
-              color: theme.textPrimary,
-            }}>
-              {videoDetails?.title || "Loading..."}
-            </h1>
-
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '16px',
-              marginTop: '16px',
-            }}>
-              {(transcriptStatus === 'asking' || transcriptStatus === 'waiting') && (
-                <div role="status" style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  color: theme.accent,
-                  fontSize: '0.9rem',
-                  fontWeight: '600',
-                }}>
-                  <Loader2 size={16} strokeWidth={2.5} className="animate-spin" />
-                  <span>Preparing your quiz. This can take a few minutes.</span>
-                </div>
-              )}
-
-              {transcriptStatus === 'ready' && mcqStatus === 'generating' && (
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  color: theme.accent,
-                  fontSize: '0.9rem',
-                  fontWeight: '600',
-                }}>
-                   <Loader2 size={16} strokeWidth={2.5} className="animate-spin" />
-                  <span>Transcript Ready. Generating Questions...</span>
-                </div>
-              )}
-
-              {(transcriptStatus === 'error' || mcqStatus === 'error') && (
-                <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: '12px', color: theme.textMuted, fontSize: '0.9rem' }}>
-                  <span>The quiz could not be prepared. {quizError}</span>
-                  <button
-                    onClick={retryQuiz}
-                    style={{ padding: '6px 16px', borderRadius: '999px', border: `1px solid ${theme.border}`, color: theme.accent, fontWeight: '700', cursor: 'pointer' }}
-                  >
-                    Try again
-                  </button>
-                </div>
-              )}
-
-              {mcqStatus === 'ready' && (
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  color: theme.success,
-                  fontSize: '0.9rem',
-                  fontWeight: '600',
-                }}>
-                  <CheckCircle size={16} strokeWidth={2.5} />
-                  <span>Questions Ready!</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <button
-            disabled={!isAssessmentEnabled}
-            onClick={() => router.push(`/micro-learning/quiz?videoId=${videoId}${playlistId ? `&list=${encodeURIComponent(playlistId)}` : ''}`)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              padding: '16px 32px',
-              borderRadius: '16px',
-              whiteSpace: 'nowrap',
-              fontSize: '0.85rem',
-              fontWeight: '800',
-              letterSpacing: '0.1em',
-              cursor: isAssessmentEnabled ? 'pointer' : 'not-allowed',
-              transition: 'all 0.3s ease',
-              background: isAssessmentEnabled
-                ? `linear-gradient(135deg, ${theme.button} 0%, #4338CA 100%)`
-                : isLight ? 'rgba(144, 103, 198, 0.08)' : 'rgba(255, 255, 255, 0.03)',
-              color: isAssessmentEnabled ? '#fff' : theme.textMuted,
-              border: isAssessmentEnabled
-                ? 'none'
-                : `1px solid ${theme.border}`,
-              boxShadow: isAssessmentEnabled
-                ? `0 0 20px ${isLight ? 'rgba(144, 103, 198, 0.2)' : 'rgba(147, 76, 240, 0.3)'}`
-                : 'none',
-            }}
-          >
-            {isAssessmentEnabled ? (
-              <Check size={18} strokeWidth={2.5} />
-            ) : (
-              <Lock size={18} strokeWidth={2} style={{ opacity: 0.5 }} />
-            )}
-            <span>{isAssessmentEnabled ? "TAKE ASSESSMENT" : "LOCKED"}</span>
-          </button>
-        </div>
-      </div>
-
-        {/* Bottom Area: Description (Scrollable) */}
-        <div 
-          style={{
-            height: 'auto',
-            maxHeight: '800px',
-            overflowY: 'auto',
-            minHeight: 0,
-            marginTop: '32px',
-            paddingRight: '12px',
-            overscrollBehaviorY: 'contain',
-          }} 
-          tabIndex={0}
-          className="custom-scrollbar-area"
-        >
-        <div style={{
-          marginTop: '32px',
-          padding: '24px',
-          background: theme.sidebar,
-          border: `1px solid ${theme.border}`,
-          borderRadius: '16px',
-          transition: 'all 0.4s ease',
-          marginBottom: '24px',
-        }}>
-          <p style={{
-            color: theme.textMuted,
-            fontSize: '1rem',
-            lineHeight: '1.7',
-            whiteSpace: 'pre-wrap',
-            margin: 0,
-          }}>
-            {videoDetails?.description || "Loading description..."}
-          </p>
-        </div>
-      </div>
-    </div>
-
-      {/* Right: Sidebar */}
-      <div
-        className="ml-video-sidebar"
-        style={{
-          width: '400px',
-          maxWidth: '100%',
-          background: theme.sidebar,
-          borderLeft: `1px solid ${theme.border}`,
-          display: 'flex',
-          flexDirection: 'column',
-          height: '100%',
-          minHeight: 0,
-          position: 'relative',
-          zIndex: 10,
-          flexShrink: 0,
-        }}
-      >
-        <div style={{
-          padding: '24px',
-          borderBottom: `1px solid ${theme.border}`,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px'
-        }}>
-          <h2 style={{
-            fontSize: '10px',
-            letterSpacing: '0.2em',
-            color: theme.accent,
-            fontWeight: '900',
-            margin: 0,
-            textTransform: 'uppercase',
-          }}>
-            {activeRightTab === 'course' ? 'COURSE CONTENT' : 'DIGITAL SMART NOTES'}
-          </h2>
-
-          <button
-            onClick={() => setActiveRightTab(activeRightTab === 'course' ? 'notes' : 'course')}
-            style={{
-              background: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(255, 255, 255, 0.05)',
-              border: `1px solid ${theme.border}`,
-              color: theme.textMuted,
-              padding: '6px 12px',
-              borderRadius: '8px',
-              cursor: 'pointer',
-              fontSize: '0.75rem',
-              fontWeight: '700',
-              transition: 'all 0.2s',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-            }}
-          >
-            {activeRightTab === 'course' ? <><FileText size={14} /> Notes</> : <><ChevronLeft size={14} /> Back to Course</>}
-          </button>
-        </div>
-
-        <div style={{
-          flex: 1,
-          overflowY: 'auto',
-          minHeight: 0,
-          padding: '16px',
-          overscrollBehaviorY: 'contain',
-        }} tabIndex={0} className="custom-scrollbar-area">
-
-          {activeRightTab === 'course' ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {videos.map((v, index) => (
-                <button
-                  key={`${v.id}-${index}`}
-                  type="button"
-                  aria-current={videoId === v.id ? 'true' : undefined}
-                  onClick={() => switchVideo(v.id)}
-                  className="playlist-item-el"
-                  style={{
-                    width: '100%',
-                    font: 'inherit',
-                    textAlign: 'left',
-                    display: 'flex',
-                    gap: '16px',
-                    padding: '12px',
-                    borderRadius: '12px',
-                    cursor: 'pointer',
-                    backgroundColor: videoId === v.id ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.1)') : 'transparent',
-                    border: `1px solid ${videoId === v.id ? theme.accent + '33' : theme.border}`,
-                    transition: 'all 0.3s ease',
-                  }}
-                >
-                  <div style={{
-                    width: '120px',
-                    aspectRatio: '16/9',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
-                    flexShrink: 0,
-                  }}>
-                    <img
-                      src={v.thumbnail}
-                      alt=""
-                      style={{
-                        width: '100%',
-                        height: '100%',
-                        objectFit: 'cover',
-                      }}
-                    />
-                  </div>
-                  <div style={{
-                    flex: 1,
-                    fontSize: '0.85rem',
-                    fontWeight: '600',
-                    lineHeight: '1.4',
-                    color: videoId === v.id ? theme.textPrimary : theme.textMuted,
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                    paddingTop: '4px',
-                  }}>
-                    {v.title}
-                  </div>
-                </button>
-              ))}
-              {playlist.started && playlist.more && (
-                <button type="button" onClick={playlist.loadMore} className="playlist-item-el"
-                  style={{ font: 'inherit', fontWeight: 700, padding: '12px', borderRadius: '12px', cursor: 'pointer', background: 'transparent', border: `1px solid ${theme.border}`, color: theme.accent }}>
-                  Load more
-                </button>
-              )}
             </div>
           ) : (
-            <DigitalSmartNotesTab
-              player={player}
-              videoId={videoId}
-              theme={theme}
-              videoTitle={videoDetails?.title}
-            />
+            ended && (
+              <div className={styles.end}>
+                <h2>Lesson finished</h2>
+                <p>{quizLine}</p>
+                {quiz.failed && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
+                <div className={styles.actions}>
+                  {takeQuiz}
+                  {nextLesson(styles.ghost)}
+                  <button type="button" className={styles.ghost} onClick={() => goTo(0)}>Watch again</button>
+                </div>
+              </div>
+            )
           )}
         </div>
+
+        {!broken && (
+          <Timeline
+            player={player}
+            playing={playing}
+            voice={(category ?? CATEGORIES[0]).voice}
+            notes={book.notes}
+            onSeek={seek}
+            onToggle={toggle}
+            onAddNote={addNote}
+          />
+        )}
+
+        {resumed > 0 && !hideResumed && (
+          <p className={styles.resumed} role="status">
+            Continued at {clock(resumed)}
+            <button
+              type="button"
+              className={styles.link}
+              onClick={() => {
+                goTo(0);
+                setHideResumed(true);
+              }}
+            >
+              Start from the beginning
+            </button>
+          </p>
+        )}
+
+        <header className={styles.head}>
+          <div className={styles.about}>
+            <h1 className={styles.title}>{title || "Loading the lesson…"}</h1>
+            {teacher && <p className={styles.teacher}>{teacher}</p>}
+          </div>
+          {/* Once the video has ended, its end page holds these */}
+          {!ended && !broken && (
+            <div className={styles.actions}>
+              {nextLesson(finished && quiz.ready ? styles.ghost : "ml-button")}
+              {takeQuiz}
+            </div>
+          )}
+        </header>
+
+        <div className={styles.quizLine}>
+          {/* Read out once when it changes. After the video it is shown on the end page. */}
+          <p aria-live="polite" className={ended ? "sr-only" : undefined}>{quizLine}</p>
+          {quiz.failed && !ended && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
+        </div>
+
+        <div className={styles.tabs} role="tablist" aria-label="About this lesson" ref={tabsRef} onKeyDown={tabKeys}>
+          {TABS.map(([key, name]) => (
+            <button
+              key={key}
+              id={`tab-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              aria-controls={`panel-${key}`}
+              tabIndex={tab === key ? 0 : -1}
+              onClick={() => setTab(key)}
+            >
+              {name}
+              {key === "notes" && book.notes.length > 0 && ` (${book.notes.length})`}
+            </button>
+          ))}
+        </div>
+
+        {/* All three stay on the page, so that a text being written isn't lost */}
+        <section id="panel-lessons" role="tabpanel" aria-labelledby="tab-lessons" hidden={tab !== "lessons"} className={styles.panel}>
+          {!playlistId && <p className={styles.quiet}>This lesson isn&apos;t part of a course.</p>}
+          {playlistId && !started && !listError && <p className={styles.quiet} role="status">Loading the lessons…</p>}
+          {listError && (
+            <p className={styles.quiet} role="alert">
+              {listError} <button type="button" className={styles.link} onClick={loadMore}>Try again</button>
+            </p>
+          )}
+          {videos.length > 0 && (
+            <ol className={styles.lessons} aria-label="Lessons">
+              {videos.slice(range.start, range.end).map((video, i) => (
+                <li key={video.id}>
+                  <Lesson
+                    video={video}
+                    index={range.start + i}
+                    playlistId={playlistId}
+                    state={done.has(video.id) ? "done" : watched.has(video.id) ? "watched" : "new"}
+                    playing={video.id === videoId}
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
+          <div className={styles.listMore}>
+            {(videos.length > 5 || more) && videos.length > 0 && (
+              <button type="button" className={styles.link} aria-expanded={all} onClick={() => setAll(!all)}>
+                {all ? "Show fewer lessons" : "Show all lessons"}
+              </button>
+            )}
+            {all && more && <button type="button" className={styles.ghost} onClick={loadMore}>Load more</button>}
+          </div>
+        </section>
+
+        <section id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden={tab !== "notes"} className={styles.panel}>
+          <Notes videoId={videoId} title={title} book={book} player={player} now={now} onSeek={goTo} fieldRef={fieldRef} />
+        </section>
+
+        <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden={tab !== "about"} className={styles.panel}>
+          <About description={details && details.description} onSeek={goTo} shown={tab === "about"} />
+        </section>
       </div>
-
-      {/* Scoped CSS for layout, scrollbar, hover effects, animations */}
-      <style>{`
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-        .animate-spin {
-          animation: spin 1s linear infinite;
-        }
-
-        /* Layout responsiveness */
-        .ml-video-root {
-          flex-direction: column;
-        }
-
-        @media (min-width: 1024px) {
-          .ml-video-root {
-            flex-direction: row;
-          }
-          .ml-video-main {
-            padding: 40px;
-            height: 115vh;
-          }
-          .ml-video-sidebar {
-            width: 400px;
-            height: 115vh;
-          }
-        }
-
-        @media (max-width: 1023px) {
-          .ml-video-root {
-            flex-direction: column !important;
-            height: auto !important;
-          }
-          .ml-video-main {
-            flex: none !important;
-            height: auto !important;
-            overflow: visible !important;
-          }
-          .ml-video-sidebar {
-            width: 100% !important;
-            height: auto !important;
-            border-left: none;
-            border-top: 1px solid ${theme.border};
-          }
-        }
-
-        .custom-scrollbar-area::-webkit-scrollbar {
-          width: 4px;
-        }
-        .custom-scrollbar-area::-webkit-scrollbar-track {
-          background: rgba(255, 255, 255, 0.02);
-        }
-        .custom-scrollbar-area::-webkit-scrollbar-thumb {
-          background: ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(147, 76, 240, 0.3)'};
-          border-radius: 10px;
-        }
-        .custom-scrollbar-area::-webkit-scrollbar-thumb:hover {
-          background: ${isLight ? 'rgba(144, 103, 198, 0.6)' : 'rgba(147, 76, 240, 0.6)'};
-        }
-        .custom-scrollbar-area {
-          scrollbar-width: thin;
-          scrollbar-color: ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(147, 76, 240, 0.3)'} transparent;
-        }
-        .playlist-item-el:hover {
-          background: ${isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.1)'} !important;
-          border-color: ${theme.accent}33 !important;
-        }
-      `}</style>
     </div>
   );
+}
+
+export default function VideoPlayerPage() {
+  const { videoId } = useParams();
+  const list = useSearchParams().get("list");
+  // Old links can say "null" where there is no course
+  const playlistId = list && list !== "null" && list !== "undefined" ? list : null;
+  // Another video is another lesson: everything starts afresh
+  return <VideoLesson key={`${videoId}:${playlistId}`} videoId={videoId} playlistId={playlistId} />;
 }
