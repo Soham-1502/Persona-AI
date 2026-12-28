@@ -1,0 +1,294 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 20px 40px;
+  margin-top: 20px;
+}
+
+.about {
+  flex: 1 1 420px;
+  min-width: 0;
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 3.8vw, 3rem);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.teacher {
+  margin-top: 10px;
+  font-size: 1.0625rem;
+}
+
+.count {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.recording {
+  margin-top: 32px;
+}
+
+.wave {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  height: 160px;
+  margin: 0 auto;
+  padding-top: 26px;
+}
+
+.tip {
+  position: absolute;
+  top: 0;
+  width: max-content;
+  max-width: min(360px, 80vw);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  color: var(--strong);
+}
+
+.peak {
+  flex: 1;
+  min-width: 0;
+}
+
+.peak svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.peak path {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  stroke-opacity: 0.32;
+  vector-effect: non-scaling-stroke;
+  transition: stroke-opacity 0.3s;
+}
+
+.peak[data-state="watched"] path {
+  stroke-opacity: 0.62;
+}
+
+.peak[data-state="done"] path {
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+
+.peak[data-next] path {
+  stroke: var(--strong);
+  stroke-opacity: 1;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px var(--primary));
+}
+
+.peak:hover path {
+  stroke-opacity: 1;
+}
+
+.peak path.echo {
+  opacity: 0.35;
+}
+
+/* A lesson just finished lights up once, slowly */
+.peak[data-fresh] path {
+  animation: light 2.6s ease 0.3s 1;
+}
+
+@keyframes light {
+  50% {
+    stroke: var(--strong);
+    filter: drop-shadow(0 0 10px var(--primary));
+  }
+}
+
+.pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.pages button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.pages button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.listTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.listTop h2 {
+  font-weight: 600;
+}
+
+.jump {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jump input {
+  width: 80px;
+  padding: 5px 4px;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--foreground);
+}
+
+.jump button {
+  padding: 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.list {
+  margin-top: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.group {
+  padding: 28px 0 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.lesson {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 8px 12px 14px;
+  border-top: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  scroll-margin: 96px 0;
+}
+
+.lesson[data-next] {
+  border-left-color: var(--primary);
+}
+
+.number {
+  flex: none;
+  min-width: 2ch;
+  font-family: var(--font-display);
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.lesson img,
+.blank {
+  flex: none;
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.what strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  transition: color 0.3s;
+}
+
+.what small {
+  font-size: 0.8125rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.lesson:hover strong {
+  color: var(--primary);
+}
+
+.state {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  min-width: 4.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+@media (max-width: 767px) {
+  .lesson {
+    gap: 10px;
+    padding-left: 8px;
+    padding-right: 0;
+  }
+
+  .lesson img,
+  .blank {
+    width: 76px;
+  }
+
+  .state {
+    min-width: 3.5rem;
+  }
+
+  .wave {
+    height: 130px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peak[data-fresh] path {
+    animation: none;
+  }
+}
+
+:global(.light) .peak:not([data-state="done"], [data-state="watched"], [data-next]) path {
+  stroke-opacity: 0.48;
+}

@@ -1,0 +1,252 @@
+.title {
+  margin-top: 20px;
+  max-width: 16ch;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 4rem);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--strong);
+  text-shadow: 0 0 18px var(--background), 0 0 8px var(--background);
+}
+
+.intro {
+  max-width: 520px;
+  margin-top: 16px;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  text-shadow: 0 0 12px var(--background), 0 0 6px var(--background);
+}
+
+.count {
+  margin-top: 8px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.featured {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 40px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+}
+
+.picture {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  border-radius: 12px;
+  object-fit: cover;
+  align-self: center;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.name {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--strong);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.first {
+  align-self: stretch;
+  min-height: 93px;
+  margin: 14px 0 18px;
+  font-size: 0.875rem;
+}
+
+.first li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 31px;
+  border-top: 1px solid var(--line);
+}
+
+.first span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.first span:first-child,
+.first span:nth-child(3) {
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.info > a {
+  margin-top: auto;
+}
+
+.heading {
+  margin-top: 48px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--quiet);
+}
+
+.list {
+  margin-top: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+
+.number {
+  flex: none;
+  width: 2ch;
+  font-family: var(--font-display);
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.thumb {
+  flex: none;
+  width: 88px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.what strong {
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  transition: color 0.3s;
+}
+
+.what small {
+  font-size: 0.8125rem;
+  color: var(--quiet);
+}
+
+.row:hover strong,
+.row[data-active] strong {
+  color: var(--primary);
+}
+
+.teacher,
+.length,
+.kind {
+  display: none;
+}
+
+.share {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--primary);
+  transform-origin: left;
+}
+
+@media (min-width: 1024px) {
+  .thumb,
+  .what small {
+    display: none;
+  }
+
+  .teacher,
+  .length,
+  .kind {
+    display: block;
+    flex: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.875rem;
+    color: var(--quiet);
+  }
+
+  .teacher {
+    width: 24%;
+  }
+
+  .length {
+    width: 11ch;
+    text-align: right;
+  }
+
+  .kind {
+    width: 8ch;
+    text-align: right;
+  }
+}
+
+@media (min-width: 1024px) {
+  .featured {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+    height: 320px;
+  }
+}
+
+/* The featured course stays in view while the list scrolls under it */
+@media (min-width: 1024px) and (min-height: 700px) {
+  .featured {
+    position: sticky;
+    top: 76px;
+    z-index: 2;
+    box-shadow: 0 -16px 0 var(--background), 0 16px 24px var(--background);
+  }
+
+  .row {
+    scroll-margin-top: 420px;
+  }
+}
+
+.appear {
+  animation: appear 0.4s ease;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

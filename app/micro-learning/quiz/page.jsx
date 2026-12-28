@@ -29,6 +29,7 @@ function QuizContent() {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [videoId, setVideoId] = useState(() => searchParams.get('videoId'));
+  const [playlistId, setPlaylistId] = useState(() => searchParams.get('list'));
   const [results, setResults] = useState([]);
   const [xpEarned, setXpEarned] = useState(0);
   const [startTime] = useState(() => Date.now());
@@ -98,6 +99,7 @@ function QuizContent() {
             currentIndex: idx,
             maxReached: maxAcc,
             videoId: videoId,
+            playlistId,
             videoTitle
           }
         })
@@ -136,6 +138,7 @@ function QuizContent() {
               // Keep the same session, so the finished quiz is scored once
               setSessionId(s.sessionId);
               if (s.quizState?.videoId) setVideoId(s.quizState.videoId);
+              if (s.quizState?.playlistId) setPlaylistId(s.quizState.playlistId);
               setLoading(false);
               return; // Successfully restored, don't fetch new
             }
@@ -233,6 +236,7 @@ function QuizContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           videoId,
+          playlistId,
           sessionId,
           answers: selectedAnswers,
           timeTaken: Math.round((Date.now() - startTime) / 1000),
@@ -510,6 +514,7 @@ function QuizContent() {
             onClick={() => {
               localStorage.setItem('ml_sessionId', sessionId);
               localStorage.setItem('ml_videoId', videoId);
+              localStorage.setItem('ml_playlistId', playlistId || '');
               router.push('/micro-learning/articulation-round');
             }}
             style={{

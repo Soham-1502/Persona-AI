@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { ApiError, readJson, requireUser, route, text } from "@/lib/api";
+import { saveLesson } from "@/lib/lesson-progress";
 import { videoIdField } from "@/lib/micro-learning";
+import { isCatalogPlaylist } from "@/lib/skill-catalog";
 import { doOnce } from "@/lib/scoring";
 import User from "@/models/User";
 import UserAttempt from "@/models/UserAttempt";
@@ -63,6 +65,10 @@ export const POST = route(async (req) => {
       },
     ),
   );
+
+  // Only now is the lesson "done". A playlist that is not in the catalogue is not stored.
+  const playlistId = isCatalogPlaylist(body.playlistId) ? body.playlistId : undefined;
+  await saveLesson(user._id, videoId, { playlistId, field: "doneAt" });
 
   return NextResponse.json({ success: true, results, correctCount, xpEarned: earned ? xp : 0 });
 });

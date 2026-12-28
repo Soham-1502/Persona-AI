@@ -1,286 +1,284 @@
-'use client';
+"use client";
+
+import Link from "next/link";
+import { Fragment, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Check } from "lucide-react";
 import { authFetch } from "@/lib/auth-client";
-import { useState, useEffect } from 'react';
-import { formatDistanceToNow } from "date-fns";
-import { useTheme } from 'next-themes';
-import BackButton from '@/app/components/micro-learning/BackButton';
+import { clockTime } from "@/lib/duration";
+import { categoryOfPlaylist, modeOf } from "@/lib/skill-catalog";
+import { usePlaylist } from "@/lib/use-playlist";
+import Recording from "./Recording";
+import styles from "./course.module.css";
 
-// Helper to convert ISO 8601 duration (PT#M#S) to readable text
-function formatYouTubeDuration(duration) {
-  if (!duration) return "";
-  const match = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
-  if (!match) return "";
-  const hours = match[1];
-  const minutes = match[2];
-  const seconds = match[3];
+const NARROW = "(max-width: 767px)";
+const onResize = (changed) => {
+  const query = window.matchMedia(NARROW);
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+const isNarrow = () => window.matchMedia(NARROW).matches;
 
-  let result = "";
-  if (hours) result += `${hours}h `;
-  if (minutes) result += `${minutes}m `;
-  if (seconds) result += `${seconds}s`;
-  return result.trim() || "0s";
+/** The lessons done since the last visit, so that their peaks can light up once. */
+function newlyDone(playlistId, done) {
+  try {
+    const key = `ml_done:${playlistId}`;
+    const before = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify(done));
+    return before ? done.filter((id) => !before.includes(id)) : [];
+  } catch {
+    return [];
+  }
 }
 
-export default function PlaylistVideos({ params }) {
-  const [playlistId, setPlaylistId] = useState(null);
-  const [videos, setVideos] = useState([]);
-  const [channelLogos, setChannelLogos] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const { resolvedTheme } = useTheme();
+function Lesson({ video, index, playlistId, state, next }) {
+  const length = clockTime(video.contentDetails?.duration);
+  const picture = video.snippet.thumbnails?.medium?.url || video.snippet.thumbnails?.default?.url;
+  return (
+    <Link
+      href={`/micro-learning/video/${video.id}?list=${playlistId}`}
+      id={`lesson-${index + 1}`}
+      className={styles.lesson}
+      data-next={next || undefined}
+    >
+      <span className={styles.number}>{index + 1}</span>
+      {picture ? <img src={picture} alt="" loading="lazy" /> : <span className={styles.blank} />}
+      <span className={styles.what}>
+        <strong>{video.snippet.title}</strong>
+        <small>{length}</small>
+      </span>
+      <span className={styles.state}>
+        {next ? "Next" : state === "watched" ? "Watched" : null}
+        {state === "done" && (
+          <>
+            <Check size={18} aria-hidden="true" />
+            <span className="sr-only">Done</span>
+          </>
+        )}
+      </span>
+    </Link>
+  );
+}
+
+function Course({ playlistId }) {
+  const router = useRouter();
+  const asked = useSearchParams().get("category");
+  const category = categoryOfPlaylist(playlistId, asked);
+  const { videos, error, started, more, loadMore, loadUntil } = usePlaylist(playlistId);
+  const [info, setInfo] = useState(null);
+  const [way, setWay] = useState(null);
+  const [fresh, setFresh] = useState(() => new Set());
+  const [chosen, setChosen] = useState(null); // the page of the recording the user went to
+  const [number, setNumber] = useState("");
+  const [goTo, setGoTo] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const end = useRef(null);
+  const size = useSyncExternalStore(onResize, isNarrow, () => false) ? 20 : 50;
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const resolvedParams = await params;
-        const pId = resolvedParams.playlistId;
-        setPlaylistId(pId);
+    const read = (url) => authFetch(url).then((res) => (res.ok ? res.json() : Promise.reject()));
+    const id = encodeURIComponent(playlistId);
+    read(`/api/micro-learning/playlists?ids=${id}`).then((found) => setInfo(found[0] ?? null)).catch(() => {});
+    read(`/api/micro-learning/journey?playlistId=${id}`)
+      .then((found) => {
+        setWay(found);
+        setFresh(new Set(newlyDone(playlistId, found.done)));
+      })
+      .catch(() => setWay({ done: [], watched: [], playlists: {} }));
+  }, [playlistId, attempt]);
 
-        // Fetch using an internal API route or directly if keys are exposed to client
-        // Given the original code was 'async' (server-side), we'll simulate the same logic
-        // but it's better to fetch from a proxy API to hide the YOUTUBE_API_KEY.
-        // For restoration, I'll use the logic provided in the earlier viewed content.
-        
-        const res = await authFetch(`/api/micro-learning/playlist-details?playlistId=${pId}`);
-        if (!res.ok) throw new Error("Failed to fetch playlist details");
-        const data = await res.json();
-        
-        setVideos(data.videos || []);
-        setChannelLogos(data.channelLogos || {});
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, [params]);
+  const done = new Set(way?.done);
+  const watched = new Set(way?.watched);
+  const stateOf = (video) => (done.has(video.id) ? "done" : watched.has(video.id) ? "watched" : "new");
+  const open = way?.current?.videoId;
+  const openHere = open && way.current.playlistId === playlistId ? open : null;
+  const openIndex = videos.findIndex((video) => video.id === open);
+  const unseen = videos.findIndex((video) => !done.has(video.id) && !watched.has(video.id));
+  // The open lesson, otherwise the first that isn't watched or done. -1 when all are, or it isn't loaded yet.
+  const nextIndex = openIndex >= 0 ? openIndex : unseen;
+  const finished = Boolean(way) && started && !more && videos.length > 0 && nextIndex < 0;
+  const total = started && !more ? videos.length : Math.max(videos.length, info?.contentDetails?.itemCount ?? 0);
+  const doneCount = Math.min(total, Math.max(way?.playlists[playlistId]?.done ?? 0, videos.filter((video) => done.has(video.id)).length));
+  const begun = Boolean(openHere) || Boolean(way?.playlists[playlistId]) || videos.some((video) => stateOf(video) !== "new");
+  const page = Math.min(chosen ?? Math.floor(Math.max(nextIndex, 0) / size), Math.max(0, Math.ceil(total / size) - 1));
 
-  if (loading) return <div style={styles.container}><h1 style={styles.pageTitle}>Loading...</h1></div>;
-  if (error) return <div style={styles.container}><h1 style={styles.pageTitle}>Error</h1><p>{error}</p></div>;
+  // A long playlist: read on until the next lesson is there
+  useEffect(() => {
+    if (!way) return;
+    const seen = new Set([...way.done, ...way.watched]);
+    loadUntil((list) => list.some((video) => (openHere ? video.id === openHere : !seen.has(video.id))));
+  }, [way, openHere, loadUntil]);
+
+  // The recording was moved past what is loaded
+  useEffect(() => {
+    if (chosen !== null) loadUntil((list) => list.length >= (chosen + 1) * size);
+  }, [chosen, size, loadUntil]);
+
+  useEffect(() => {
+    if (!goTo) return;
+    loadUntil((list) => list.length >= goTo).then((list) => {
+      // Drawn by the next frame
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const link = document.getElementById(`lesson-${Math.min(goTo, list.videos.length)}`);
+          const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          link?.scrollIntoView({ block: "center", behavior: still ? "auto" : "smooth" });
+          link?.focus({ preventScroll: true });
+        }),
+      );
+      setGoTo(0);
+    });
+  }, [goTo, loadUntil]);
+
+  // The next 50 are asked for shortly before the end of the list is reached
+  useEffect(() => {
+    if (!way || !started || !more || error || !end.current) return;
+    const watcher = new IntersectionObserver(([entry]) => entry.isIntersecting && loadMore(), { rootMargin: "400px" });
+    watcher.observe(end.current);
+    return () => watcher.disconnect();
+  }, [way, started, more, error, loadMore, videos.length]);
+
+  const academic = category && modeOf(category) === "academic";
+  const back = category ? `/micro-learning/category/${category.slug}?course=${playlistId}${academic ? "&mode=academic" : ""}` : null;
+
+  const target = finished ? videos[0] : videos[nextIndex];
+  const href =
+    openHere && target?.id === openHere
+      ? way.current.href
+      : target && `/micro-learning/video/${target.id}?list=${playlistId}`;
+  const action = finished ? "Watch again" : begun ? "Continue" : "Start";
 
   return (
-    <div style={styles.container}>
-      <BackButton target="back" />
-      <h1 style={styles.pageTitle} className="gradient-text">Course Content</h1>
-      <p style={styles.subtitle}>Select a lesson to begin your self-development journey</p>
+    <div className="ml-page">
+      {back ? (
+        <Link href={back} className="ml-back">
+          <ArrowLeft size={16} aria-hidden="true" /> {category.name}
+        </Link>
+      ) : (
+        <button type="button" className="ml-back" onClick={() => router.back()}>
+          <ArrowLeft size={16} aria-hidden="true" /> Back
+        </button>
+      )}
 
-      <div style={styles.videoGrid} className="ml-playlist-video-grid">
-        {videos.map((video, index) => (
-          <a
-            key={video.id}
-            href={`/micro-learning/video/${video.id}?list=${playlistId}`}
-            style={styles.cardLink}
-          >
-            <div
-              className="video-card-item glass-card"
-              style={{
-                ...styles.videoCard,
-                animationDelay: `${300 + index * 100}ms`,
-              }}
-            >
-              <div style={styles.thumbnailContainer}>
-                <img
-                  src={video.snippet.thumbnails.medium?.url}
-                  style={styles.thumbnail}
-                  alt={video.snippet.title}
-                />
-                <div style={styles.thumbnailOverlay} className="ml-thumb-overlay" />
-                <span style={styles.duration}>
-                  {formatYouTubeDuration(video.contentDetails.duration)}
-                </span>
-              </div>
-
-              <div style={styles.details}>
-                <img
-                  src={channelLogos[video.snippet.channelId] || ""}
-                  alt="channel logo"
-                  style={styles.avatar}
-                />
-                <div style={styles.textContainer}>
-                  <h3 style={styles.videoTitle}>{video.snippet.title}</h3>
-                  <p style={styles.channelText}>{video.snippet.channelTitle}</p>
-                  <p style={styles.metaText}>
-                    {parseInt(video.statistics.viewCount || 0).toLocaleString()} views •{" "}
-                    {formatDistanceToNow(new Date(video.snippet.publishedAt))} ago
-                  </p>
-                </div>
-              </div>
-            </div>
-          </a>
+      <header className={styles.head}>
+        <div className={styles.about}>
+          <h1 className={styles.title}>{info?.snippet.title ?? "Your lessons"}</h1>
+          {info && <p className={styles.teacher}>{info.snippet.channelTitle}</p>}
+          {way && total > 0 && (
+            <p className={styles.count}>
+              {doneCount} of {total} lesson{total === 1 ? "" : "s"} done
+            </p>
+          )}
+        </div>
+        {way && (href ? (
+          <Link href={href} className="ml-button">
+            {action}
+            <span className="sr-only">: {target.snippet.title}</span>
+          </Link>
+        ) : (
+          !error && total > 0 && <button type="button" className="ml-button" disabled>{action}</button>
         ))}
-      </div>
+      </header>
 
-      <style>{`
-        @keyframes cardEntrance {
-          from { opacity: 0; transform: translateY(30px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes headerEntrance {
-          from { opacity: 0; transform: translateY(20px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .video-card-item {
-          animation: cardEntrance 1s cubic-bezier(0.23, 1, 0.32, 1) forwards;
-          opacity: 0;
-          background: var(--ml-card-bg) !important;
-          border: 1px solid var(--ml-card-border) !important;
-        }
-        .video-card-item:hover {
-          transform: scale(1.03) translateY(-5px) !important;
-          border-color: var(--ml-primary) !important;
-          box-shadow: 0 10px 40px -10px rgba(144, 103, 198, 0.3) !important;
-        }
-        .video-card-item:hover h3 {
-          color: var(--ml-primary) !important;
-        }
-        .ml-thumb-overlay {
-           background: linear-gradient(to top, rgba(0,0,0,0.6), transparent 70%);
-        }
-        .light .ml-thumb-overlay {
-           background: linear-gradient(to top, rgba(255,255,255,0.4), transparent 70%);
-        }
-        @media (max-width: 1024px) {
-          .ml-playlist-video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-        @media (max-width: 640px) {
-          .ml-playlist-video-grid { grid-template-columns: 1fr; }
-        }
-      `}</style>
+      {!started && !error && (
+        <div role="status">
+          <p className="sr-only">Loading the lessons</p>
+          <span className="ml-quiet" style={{ height: 130, margin: "24px 0" }} />
+          {[1, 2, 3, 4].map((n) => (
+            <span key={n} className="ml-quiet" style={{ height: 64, marginTop: 12 }} />
+          ))}
+        </div>
+      )}
+
+      {error && !videos.length && (
+        <div className="ml-note" role="alert">
+          <p>{error}</p>
+          <button
+            type="button"
+            className="ml-button"
+            onClick={() => {
+              setAttempt((n) => n + 1);
+              loadMore();
+            }}
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {started && !more && !videos.length && !error && (
+        <div className="ml-note">
+          <p>This course has no lessons yet.</p>
+        </div>
+      )}
+
+      {way && videos.length > 0 && (
+        <>
+          <Recording
+            videos={videos}
+            total={total}
+            size={size}
+            page={page}
+            onPage={setChosen}
+            stateOf={stateOf}
+            next={finished ? -1 : nextIndex}
+            fresh={fresh}
+            playlistId={playlistId}
+          />
+
+          <div className={styles.listTop}>
+            <h2>Lessons</h2>
+            {total > 50 && (
+              <form
+                className={styles.jump}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const wanted = Math.min(total, Math.max(1, Math.round(Number(number)) || 0));
+                  if (number) setGoTo(wanted);
+                }}
+              >
+                <label htmlFor="go-to-lesson">Go to lesson</label>
+                <input id="go-to-lesson" type="number" min="1" max={total} inputMode="numeric" value={number} onChange={(event) => setNumber(event.target.value)} />
+                <button type="submit" disabled={goTo > 0}>Go</button>
+              </form>
+            )}
+          </div>
+          <ol className={styles.list} aria-label="Lessons">
+            {videos.map((video, i) => (
+              <Fragment key={video.id}>
+                {total > 50 && i % 50 === 0 && (
+                  <li className={styles.group}>
+                    <h3>Lessons {i + 1}–{Math.min(i + 50, total)}</h3>
+                  </li>
+                )}
+                <li>
+                  <Lesson video={video} index={i} playlistId={playlistId} state={stateOf(video)} next={!finished && i === nextIndex} />
+                </li>
+              </Fragment>
+            ))}
+          </ol>
+        </>
+      )}
+
+      {started && more && (
+        <div ref={end} className={styles.more}>
+          {error && videos.length > 0 && <p role="alert">{error}</p>}
+          <button type="button" className="ml-button" onClick={loadMore}>Load more</button>
+        </div>
+      )}
     </div>
   );
 }
 
-const styles = {
-  container: {
-    backgroundColor: "transparent",
-    minHeight: "100vh",
-    padding: "80px 4% 40px 4%",
-    color: "var(--ml-text-primary)",
-    position: "relative",
-    overflow: "hidden",
-  },
-  pageTitle: {
-    textAlign: "center",
-    fontSize: "2.5rem",
-    marginBottom: "10px",
-    fontWeight: "800",
-    letterSpacing: "-0.02em",
-    position: "relative",
-    zIndex: 10,
-    animation: "headerEntrance 0.8s ease-out forwards",
-  },
-  subtitle: {
-    textAlign: "center",
-    color: "var(--ml-text-muted)",
-    marginBottom: "50px",
-    fontSize: "1.1rem",
-    fontWeight: "500",
-    position: "relative",
-    zIndex: 10,
-    animation: "headerEntrance 0.8s ease-out 0.15s forwards",
-    opacity: 0,
-  },
-  videoGrid: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(4, 1fr)',
-    gap: '20px',
-    width: '100%',
-    maxWidth: '1400px',
-    margin: '0 auto',
-    position: "relative",
-    zIndex: 10,
-  },
-  cardLink: {
-    textDecoration: "none",
-    color: "inherit",
-    display: "block",
-  },
-  videoCard: {
-    width: "100%",
-    cursor: "pointer",
-    background: "var(--ml-card-bg)",
-    border: "1px solid var(--ml-card-border)",
-    WebkitBackdropFilter: "blur(12px)",
-    borderRadius: "16px",
-    padding: "12px",
-    display: "flex",
-    flexDirection: "column",
-    height: "100%",
-    transition: "all 0.4s cubic-bezier(0.23, 1, 0.32, 1)",
-  },
-  thumbnailContainer: {
-    position: "relative",
-    width: "100%",
-    aspectRatio: "16/9",
-    borderRadius: "12px",
-    overflow: "hidden",
-    marginBottom: "16px",
-    backgroundColor: "rgba(0,0,0,0.1)",
-  },
-  thumbnail: {
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
-    transition: "transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)",
-  },
-  thumbnailOverlay: {
-    position: "absolute",
-    inset: 0,
-    pointerEvents: "none",
-    borderRadius: "inherit",
-  },
-  duration: {
-    position: "absolute",
-    bottom: "8px",
-    right: "8px",
-    background: "rgba(0, 0, 0, 0.7)",
-    backdropFilter: "blur(4px)",
-    WebkitBackdropFilter: "blur(4px)",
-    border: "1px solid rgba(255, 255, 255, 0.1)",
-    color: "#fff",
-    padding: "4px 8px",
-    borderRadius: "6px",
-    fontSize: "12px",
-    fontWeight: "700",
-  },
-  details: {
-    display: "flex",
-    gap: "12px",
-  },
-  avatar: {
-    width: "40px",
-    height: "40px",
-    borderRadius: "50%",
-    objectFit: "cover",
-    flexShrink: 0,
-    border: "2px solid var(--ml-primary)",
-  },
-  textContainer: {
-    flex: 1,
-    display: "flex",
-    flexDirection: "column",
-  },
-  videoTitle: {
-    fontSize: "14px",
-    fontWeight: "600",
-    lineHeight: "1.4",
-    display: "-webkit-box",
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: "vertical",
-    overflow: "hidden",
-    marginBottom: "4px",
-    color: "var(--ml-text-primary)",
-    transition: "color 0.3s ease",
-  },
-  channelText: {
-    color: "var(--ml-text-muted)",
-    fontSize: "12px",
-    margin: "0 0 2px 0",
-  },
-  metaText: {
-    color: "var(--ml-text-muted)",
-    fontSize: "11px",
-    margin: 0,
-  },
-};
+function PlaylistPage() {
+  const { playlistId } = useParams();
+  return <Course key={playlistId} playlistId={playlistId} />;
+}
+
+export default function PlaylistVideos() {
+  return (
+    <Suspense fallback={null}>
+      <PlaylistPage />
+    </Suspense>
+  );
+}

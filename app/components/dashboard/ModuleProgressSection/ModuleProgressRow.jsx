@@ -55,7 +55,7 @@ export default function ModuleProgressRow({ submodule, parentModule }) {
             // Fallback — go to video if we have one, else categories
             window.location.href = submodule.videoId
               ? `/micro-learning/video/${submodule.videoId}?sessionId=${submodule.sessionId}`
-              : '/micro-learning/categories';
+              : '/micro-learning';
           }
           return;
         }

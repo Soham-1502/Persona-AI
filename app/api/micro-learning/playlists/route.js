@@ -14,6 +14,7 @@ export const GET = route(async (request) => {
   if (!apiKey) throw new Error('YOUTUBE_API_KEY is not set');
 
   const results = [];
+  let failed = 0;
 
   // Batch in groups of 50 (YouTube limit for 'playlists' endpoint)
   for (let i = 0; i < ids.length; i += 50) {
@@ -27,6 +28,7 @@ export const GET = route(async (request) => {
 
       if (!res.ok) {
         console.error(`YouTube API error for batch ${i}: ${res.status} ${res.statusText}`);
+        failed++;
         continue; // Skip failed batch, continue with others
       }
 
@@ -37,9 +39,13 @@ export const GET = route(async (request) => {
       }
     } catch (error) {
       console.error(`Fetch error for batch ${i}:`, error);
+      failed++;
       // Continue to next batch instead of failing whole request
     }
   }
+
+  // An empty list would read as "there are no playlists"
+  if (failed && !results.length) throw new Error('YouTube did not answer for the playlists');
 
   // Return clean array of playlist objects
   return NextResponse.json(results);
