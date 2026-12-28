@@ -1,0 +1,74 @@
+.answers {
+  margin-top: 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.answer {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 18px 14px;
+  border: 1px solid transparent;
+  border-top-color: var(--line);
+  cursor: pointer;
+  transition: background-color 0.3s, border-color 0.3s;
+}
+
+.answers:disabled .answer {
+  cursor: default;
+}
+
+/* The radio button is there for the keyboard and screen readers; the row shows its state */
+.answer input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.answers:not(:disabled) .answer:hover {
+  background: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+
+.answer:has(input:checked) {
+  border-color: var(--primary);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.answer:has(input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.answer[data-right] {
+  border-color: #3f9c79;
+  border-radius: 12px;
+  background: color-mix(in srgb, #3f9c79 12%, transparent);
+}
+
+.answer[data-wrong] {
+  border-color: #c2607a;
+  background: color-mix(in srgb, #c2607a 12%, transparent);
+}
+
+.letter {
+  flex: none;
+  width: 1.2em;
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.words {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.verdict {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--quiet);
+}

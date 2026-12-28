@@ -1,0 +1,137 @@
+.line {
+  display: flex;
+  margin-top: 24px;
+}
+
+.line li {
+  flex: 1;
+  min-width: 0;
+}
+
+.line button,
+.line li > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.line button {
+  cursor: pointer;
+}
+
+.line button:disabled {
+  cursor: default;
+}
+
+.line svg {
+  display: block;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+}
+
+.line path {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  stroke-opacity: 0.32;
+  vector-effect: non-scaling-stroke;
+  transition: stroke-opacity 0.3s;
+}
+
+:global(.light) .line path {
+  stroke-opacity: 0.48;
+}
+
+.line li[data-state="answered"] path {
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+
+.line li[data-state="skipped"] path {
+  stroke-dasharray: 3 4;
+  stroke-opacity: 0.7;
+}
+
+.line li[data-state="right"] path {
+  stroke: #3f9c79;
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+
+.line li[data-state="wrong"] path {
+  stroke: #c2607a;
+  stroke-opacity: 1;
+  stroke-width: 2;
+}
+
+.line li[data-current] path {
+  stroke: var(--strong);
+  stroke-opacity: 1;
+  stroke-width: 2;
+  filter: drop-shadow(0 0 6px var(--primary));
+}
+
+.line button:not(:disabled):hover path {
+  stroke-opacity: 1;
+}
+
+.line path.echo {
+  opacity: 0.35;
+}
+
+.line li[data-state="right"] :global(svg.lucide) {
+  color: #3f9c79;
+}
+
+.line li[data-state="wrong"] :global(svg.lucide) {
+  color: #c2607a;
+}
+
+.line :global(svg.lucide) {
+  width: 14px;
+  height: 14px;
+  color: var(--quiet);
+}
+
+.question {
+  margin-top: 24px;
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--strong);
+  overflow-wrap: anywhere;
+}
+
+.question:focus {
+  outline: none;
+}
+
+.review {
+  margin-top: 40px;
+  border-bottom: 1px solid var(--line);
+}
+
+.review li {
+  padding: 20px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.review h2 {
+  font-weight: 500;
+  color: var(--strong);
+}
+
+.review p {
+  margin-top: 6px;
+  font-size: 0.9375rem;
+  color: var(--quiet);
+}
+
+.review strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
