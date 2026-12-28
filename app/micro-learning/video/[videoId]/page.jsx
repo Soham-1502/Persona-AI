@@ -8,6 +8,7 @@ import { authFetch } from "@/lib/auth-client";
 import { CATEGORIES, categoryOfPlaylist, isCatalogPlaylist } from "@/lib/skill-catalog";
 import { usePlaylist } from "@/lib/use-playlist";
 import { useNotes } from "@/lib/use-notes";
+import { clockTime } from "@/lib/duration";
 import { around, clock } from "@/lib/video-lesson";
 import Lesson from "../../Lesson";
 import About from "./About";
@@ -27,7 +28,7 @@ const KEEPS_ITS_KEYS = [
 ].join(", ");
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-const TABS = [["lessons", "Lessons"], ["notes", "Notes"], ["about", "About"]];
+const TABS = [["lessons", "Lessons"], ["notes", "Notes"]];
 
 function saveWatched(videoId, playlistId) {
   authFetch("/api/micro-learning/journey", {
@@ -70,6 +71,7 @@ function VideoLesson({ videoId, playlistId }) {
   const total = started && !more ? videos.length : Math.max(videos.length, info?.contentDetails?.itemCount ?? 0);
   const next = index >= 0 ? videos[index + 1] : null;
   const nextHref = next && `/micro-learning/video/${next.id}?list=${playlistId}`;
+  const nextPicture = next && (next.snippet.thumbnails?.high?.url || next.snippet.thumbnails?.medium?.url);
   const quizHref = `/micro-learning/quiz?videoId=${videoId}${playlistId ? `&list=${encodeURIComponent(playlistId)}` : ""}`;
 
   const quiz = useQuizPreparation(player, videoId);
@@ -167,78 +169,79 @@ function VideoLesson({ videoId, playlistId }) {
   const nextLesson = (className) => nextHref && <Link href={nextHref} className={className}>Next lesson</Link>;
 
   return (
-    <div className="ml-page">
-      <div className={styles.column}>
-        <div className={styles.top}>
-          <Link href={playlistId ? `/micro-learning/playlist/${playlistId}` : "/micro-learning"} className="ml-back">
-            <ArrowLeft size={16} aria-hidden="true" />
-            <span>{playlistId ? (info?.snippet.title ?? "Back to the course") : "Micro-Learning"}</span>
-          </Link>
-          {index >= 0 && total > 0 && <p>Lesson {index + 1} of {total}</p>}
-        </div>
+    <div className={`ml-page ${styles.page}`}>
+      <div className={styles.top}>
+        <Link href={playlistId ? `/micro-learning/playlist/${playlistId}` : "/micro-learning"} className="ml-back">
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>{playlistId ? (info?.snippet.title ?? "Back to the course") : "Micro-Learning"}</span>
+        </Link>
+        {index >= 0 && total > 0 && <p>Lesson {index + 1} of {total}</p>}
+      </div>
 
-        <div className={styles.stage} data-over={ended || broken || undefined}>
-          {/* YouTube's own controls stay usable: nothing lies over the player */}
-          <div ref={hostRef} className={styles.player} />
-          {broken ? (
-            <div className={styles.end} role="alert">
-              <h2>This video can&apos;t be played here</h2>
-              <div className={styles.actions}>
-                <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="ml-button">
-                  Watch on YouTube
-                </a>
-                {nextLesson(styles.ghost)}
-              </div>
+      <div className={styles.stage} data-over={ended || broken || undefined}>
+        {/* YouTube's own controls stay usable: nothing lies over the player */}
+        <div ref={hostRef} className={styles.player} />
+        {broken ? (
+          <div className={styles.end} role="alert">
+            <h2>This video can&apos;t be played here</h2>
+            <div className={styles.actions}>
+              <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noopener noreferrer" className="ml-button">
+                Watch on YouTube
+              </a>
+              {nextLesson(styles.ghost)}
             </div>
-          ) : (
-            ended && (
-              <div className={styles.end}>
+          </div>
+        ) : (
+          ended && (
+            <div className={styles.end} data-next={nextHref ? true : undefined}>
+              <div className={styles.over}>
                 <h2>Lesson finished</h2>
                 <p>{quizLine}</p>
                 {quiz.failed && quiz.canRetry && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
                 <div className={styles.actions}>
                   {takeQuiz}
-                  {nextLesson(styles.ghost)}
                   <button type="button" className={styles.ghost} onClick={() => goTo(0)}>Watch again</button>
                 </div>
               </div>
-            )
-          )}
-        </div>
-
-        {!broken && (
-          <Timeline
-            player={player}
-            playing={playing}
-            voice={(category ?? CATEGORIES[0]).voice}
-            notes={book.notes}
-            onSeek={seek}
-            onToggle={toggle}
-            onAddNote={addNote}
-          />
+              {nextHref && (
+                <Link href={nextHref} className={styles.upNext}>
+                  <span>Next lesson</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a YouTube thumbnail, as in the lesson lists */}
+                  {nextPicture && <img src={nextPicture} alt="" />}
+                  <strong>{next.snippet.title}</strong>
+                  <small>{clockTime(next.contentDetails?.duration)}</small>
+                </Link>
+              )}
+            </div>
+          )
         )}
+      </div>
 
-        {resumed > 0 && !hideResumed && (
-          <p className={styles.resumed} role="status">
-            Continued at {clock(resumed)}
-            <button
-              type="button"
-              className={styles.link}
-              onClick={() => {
-                goTo(0);
-                setHideResumed(true);
-              }}
-            >
-              Start from the beginning
-            </button>
-          </p>
-        )}
+      {!broken && (
+        <Timeline
+          player={player}
+          playing={playing}
+          voice={(category ?? CATEGORIES[0]).voice}
+          notes={book.notes}
+          onSeek={seek}
+          onToggle={toggle}
+          onAddNote={addNote}
+        />
+      )}
 
-        <header className={styles.head}>
-          <div className={styles.about}>
+      <div className={styles.below}>
+        <div className={styles.main}>
+          <header>
             <h1 className={styles.title}>{title || "Loading the lesson…"}</h1>
             {teacher && <p className={styles.teacher}>{teacher}</p>}
+          </header>
+
+          <div className={styles.quizLine}>
+            {/* Read out once when it changes. After the video it is shown on the end page. */}
+            <p aria-live="polite" className={ended ? "sr-only" : undefined}>{quizLine}</p>
+            {quiz.failed && quiz.canRetry && !ended && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
           </div>
+
           {/* Once the video has ended, its end page holds these */}
           {!ended && !broken && (
             <div className={styles.actions}>
@@ -246,73 +249,86 @@ function VideoLesson({ videoId, playlistId }) {
               {takeQuiz}
             </div>
           )}
-        </header>
 
-        <div className={styles.quizLine}>
-          {/* Read out once when it changes. After the video it is shown on the end page. */}
-          <p aria-live="polite" className={ended ? "sr-only" : undefined}>{quizLine}</p>
-          {quiz.failed && quiz.canRetry && !ended && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
-        </div>
-
-        <div className={styles.tabs} role="tablist" aria-label="About this lesson" ref={tabsRef} onKeyDown={tabKeys}>
-          {TABS.map(([key, name]) => (
-            <button
-              key={key}
-              id={`tab-${key}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              aria-controls={`panel-${key}`}
-              tabIndex={tab === key ? 0 : -1}
-              onClick={() => setTab(key)}
-            >
-              {name}
-              {key === "notes" && book.notes.length > 0 && ` (${book.notes.length})`}
-            </button>
-          ))}
-        </div>
-
-        {/* All three stay on the page, so that a text being written isn't lost */}
-        <section id="panel-lessons" role="tabpanel" aria-labelledby="tab-lessons" hidden={tab !== "lessons"} className={styles.panel}>
-          {!playlistId && <p className={styles.quiet}>This lesson isn&apos;t part of a course.</p>}
-          {playlistId && !started && !listError && <p className={styles.quiet} role="status">Loading the lessons…</p>}
-          {listError && (
-            <p className={styles.quiet} role="alert">
-              {listError} <button type="button" className={styles.link} onClick={loadMore}>Try again</button>
+          {resumed > 0 && !hideResumed && (
+            <p className={styles.resumed} role="status">
+              Continued at {clock(resumed)}
+              <button
+                type="button"
+                className={styles.link}
+                onClick={() => {
+                  goTo(0);
+                  setHideResumed(true);
+                }}
+              >
+                Start from the beginning
+              </button>
             </p>
           )}
-          {videos.length > 0 && (
-            <ol className={styles.lessons} aria-label="Lessons">
-              {videos.slice(range.start, range.end).map((video, i) => (
-                <li key={video.id}>
-                  <Lesson
-                    video={video}
-                    index={range.start + i}
-                    playlistId={playlistId}
-                    state={done.has(video.id) ? "done" : watched.has(video.id) ? "watched" : "new"}
-                    playing={video.id === videoId}
-                  />
-                </li>
-              ))}
-            </ol>
-          )}
-          <div className={styles.listMore}>
-            {(videos.length > 5 || more) && videos.length > 0 && (
-              <button type="button" className={styles.link} aria-expanded={all} onClick={() => setAll(!all)}>
-                {all ? "Show fewer lessons" : "Show all lessons"}
+
+          <section className={styles.description} aria-labelledby="about">
+            <h2 id="about">About</h2>
+            <About description={details && details.description} onSeek={goTo} />
+          </section>
+        </div>
+
+        <div className={styles.side}>
+          <div className={styles.tabs} role="tablist" aria-label="About this lesson" ref={tabsRef} onKeyDown={tabKeys}>
+            {TABS.map(([key, name]) => (
+              <button
+                key={key}
+                id={`tab-${key}`}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                aria-controls={`panel-${key}`}
+                tabIndex={tab === key ? 0 : -1}
+                onClick={() => setTab(key)}
+              >
+                {name}
+                {key === "notes" && book.notes.length > 0 && ` (${book.notes.length})`}
               </button>
-            )}
-            {all && more && <button type="button" className={styles.ghost} onClick={loadMore}>Load more</button>}
+            ))}
           </div>
-        </section>
 
-        <section id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden={tab !== "notes"} className={styles.panel}>
-          <Notes videoId={videoId} title={title} book={book} player={player} now={now} onSeek={goTo} fieldRef={fieldRef} />
-        </section>
+          {/* Both stay on the page, so that a text being written isn't lost */}
+          <section id="panel-lessons" role="tabpanel" aria-labelledby="tab-lessons" hidden={tab !== "lessons"} className={styles.panel}>
+            {!playlistId && <p className={styles.quiet}>This lesson isn&apos;t part of a course.</p>}
+            {playlistId && !started && !listError && <p className={styles.quiet} role="status">Loading the lessons…</p>}
+            {listError && (
+              <p className={styles.quiet} role="alert">
+                {listError} <button type="button" className={styles.link} onClick={loadMore}>Try again</button>
+              </p>
+            )}
+            {videos.length > 0 && (
+              <ol className={styles.lessons} aria-label="Lessons">
+                {videos.slice(range.start, range.end).map((video, i) => (
+                  <li key={video.id}>
+                    <Lesson
+                      video={video}
+                      index={range.start + i}
+                      playlistId={playlistId}
+                      state={done.has(video.id) ? "done" : watched.has(video.id) ? "watched" : "new"}
+                      playing={video.id === videoId}
+                    />
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className={styles.listMore}>
+              {(videos.length > 5 || more) && videos.length > 0 && (
+                <button type="button" className={styles.link} aria-expanded={all} onClick={() => setAll(!all)}>
+                  {all ? "Show fewer lessons" : "Show all lessons"}
+                </button>
+              )}
+              {all && more && <button type="button" className={styles.ghost} onClick={loadMore}>Load more</button>}
+            </div>
+          </section>
 
-        <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden={tab !== "about"} className={styles.panel}>
-          <About description={details && details.description} onSeek={goTo} shown={tab === "about"} />
-        </section>
+          <section id="panel-notes" role="tabpanel" aria-labelledby="tab-notes" hidden={tab !== "notes"} className={styles.panel}>
+            <Notes videoId={videoId} title={title} book={book} player={player} now={now} onSeek={goTo} fieldRef={fieldRef} />
+          </section>
+        </div>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 // Pip floats over the page, so it steps out of the way whenever it would lie over a control.
-const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="radio"]';
+// An embedded player has its own controls in its corners, which can't be seen from outside
+const CONTROLS = 'button, a[href], input, select, textarea, iframe, [role="button"], [role="radio"]';
 
 const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
