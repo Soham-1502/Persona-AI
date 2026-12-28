@@ -276,7 +276,7 @@
 .leaving .word[data-leaving] {
   z-index: 2;
   color: var(--strong);
-  transform: translate(var(--to-x), var(--to-y)) scale(1.35);
+  transform: translate(var(--to-x), var(--to-y)) scale(var(--to-scale));
   transform-origin: left top;
   transition: transform 0.45s cubic-bezier(0.4, 0, 0.2, 1), color 0.3s;
 }

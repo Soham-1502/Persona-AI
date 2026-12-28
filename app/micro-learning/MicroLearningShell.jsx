@@ -20,11 +20,11 @@ export default function MicroLearningShell({ children }) {
 
     const isLight = resolvedTheme === 'light';
     const pathname = usePathname();
-    // The voice lines stay mounted here, so that they keep flowing from page to page
-    const lines = pathname === '/micro-learning';
-    // The skill and course pages still draw their own background
-    const ownSky = /^\/micro-learning\/(category|playlist)\//.test(pathname);
-    const plain = lines || ownSky;
+    // The voice lines stay mounted here, so that they keep flowing from the start page to a skill
+    const start = pathname === '/micro-learning';
+    const skill = pathname.startsWith('/micro-learning/category/');
+    // These three pages have a plain, calm background
+    const plain = start || skill || pathname.startsWith('/micro-learning/playlist/');
 
     // Ambient orb colors
     const orbColors = isLight ? {
@@ -45,9 +45,16 @@ export default function MicroLearningShell({ children }) {
 
     return (
         <ProtectedRoute>
-        <div className={lines ? undefined : 'ml-mesh-bg'} style={{ position: 'relative', minHeight: '100vh', isolation: plain ? 'isolate' : undefined, background: lines ? 'var(--background)' : undefined }}>
-            {lines && (
-                <div style={{ position: 'sticky', top: 0, height: '100vh', marginBottom: '-100vh', zIndex: -1, pointerEvents: 'none' }}>
+        <div className={plain ? undefined : 'ml-mesh-bg'} style={{ position: 'relative', minHeight: '100vh', isolation: plain ? 'isolate' : undefined, background: plain ? 'var(--background)' : undefined }}>
+            {(start || skill) && (
+                <div style={{
+                    zIndex: -1,
+                    pointerEvents: 'none',
+                    // On a skill page: lower, quieter and only behind the title
+                    ...(start
+                        ? { position: 'sticky', top: 0, height: '100vh', marginBottom: '-100vh' }
+                        : { position: 'absolute', top: 64, left: 0, right: 0, height: 340, opacity: 0.55, maskImage: 'linear-gradient(#000 60%, transparent)' }),
+                }}>
                     <VoiceLines />
                 </div>
             )}

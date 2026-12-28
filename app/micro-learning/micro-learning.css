@@ -9,10 +9,6 @@
   --ml-text-primary: #ffffff;
   --ml-text-muted: #94A3B8;
   --ml-input-bg: rgba(255, 255, 255, 0.04);
-  /* For the skill and course pages */
-  --ml-glass: rgba(30, 18, 60, 0.72);
-  --ml-solid: #1a1133;
-  --ml-halo: #0d0820;
 }
 
 .light {
@@ -23,9 +19,6 @@
   --ml-text-primary: #242038;
   --ml-text-muted: #655A7C;
   --ml-input-bg: rgba(144, 103, 198, 0.03);
-  --ml-glass: rgba(255, 255, 255, 0.7);
-  --ml-solid: #ffffff;
-  --ml-halo: #ffffff;
 }
 
 /* ----------------------------------------
@@ -283,7 +276,7 @@
 .ml-ambient-orb-pulse {
   animation: ml-pulse-glow 2s ease-in-out infinite;
 }
-/* The start page: the site's violet family only */
+/* The start, skill and course pages: the site's violet family only */
 :root {
   --strong: #ffffff;
   --dim: #a7a1c2;
@@ -298,4 +291,72 @@
   --quiet: #565073;
   --line: rgba(36, 32, 56, 0.16);
   --glass: color-mix(in srgb, var(--card) 78%, transparent);
+}
+
+/* Shared by the skill and course pages */
+.ml-page {
+  position: relative;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px clamp(20px, 4vw, 56px) 112px;
+  color: var(--foreground);
+  font-family: var(--font-dm);
+}
+
+.ml-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+  cursor: pointer;
+  transition: color 0.3s;
+}
+
+.ml-back:hover {
+  color: var(--strong);
+}
+
+.ml-button {
+  display: inline-block;
+  padding: 10px 30px;
+  border-radius: 999px;
+  background: var(--primary-strong);
+  color: #fff;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.3s;
+}
+
+.ml-button:hover {
+  filter: brightness(1.1);
+}
+
+.ml-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ml-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 40px 0;
+  font-size: 1.125rem;
+  color: var(--quiet);
+}
+
+.ml-quiet {
+  display: block;
+  border-radius: 6px;
+  background: var(--line);
+}
+
+.ml-page a:focus-visible,
+.ml-page button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
 }

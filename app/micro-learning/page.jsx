@@ -95,8 +95,9 @@ function Start() {
     setLeaving({
       slug: category.slug,
       href: hrefOf(category),
-      x: page.left + Math.max(20, page.width * 0.04) - from.left,
-      y: 110 - from.top,
+      x: page.left + Math.min(56, Math.max(20, window.innerWidth * 0.04)) - from.left,
+      y: 128 - from.top,
+      scale: Math.min(64, Math.max(40, window.innerWidth * 0.05)) / parseFloat(getComputedStyle(word).fontSize),
     });
   };
 
@@ -133,7 +134,7 @@ function Start() {
   return (
     <div
       className={`${styles.page} ${leaving ? styles.leaving : ""}`}
-      style={leaving ? { "--to-x": `${leaving.x}px`, "--to-y": `${leaving.y}px` } : undefined}
+      style={leaving ? { "--to-x": `${leaving.x}px`, "--to-y": `${leaving.y}px`, "--to-scale": leaving.scale } : undefined}
     >
       <div className={styles.top}>
         <h1 className={styles.heading}>What do you want to master?</h1>

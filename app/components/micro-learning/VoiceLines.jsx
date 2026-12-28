@@ -88,6 +88,8 @@ export default function VoiceLines({ className }) {
     let slowFrames = 0;
     let drawn = 0;
     let scrolled = -Infinity;
+    // The page gets ready first; the lines start moving a moment later
+    const moveFrom = performance.now() + 900;
 
     const draw = () => {
       const { width, height } = canvas;
@@ -157,6 +159,7 @@ export default function VoiceLines({ className }) {
           slowFrames = 0;
         }
       }
+      if (now <= moveFrom) return;
       glide(now);
       // Added up, not multiplied, so that a change of speed never makes the lines jump
       if (shown) phase += (Math.min(elapsed, 100) / 1000) * shown.speed;
