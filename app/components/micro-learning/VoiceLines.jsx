@@ -59,8 +59,15 @@ function lineColours(hexColours) {
   });
 }
 
-/** Fills its parent. Without graphics support the page simply keeps its plain background. */
-export default function VoiceLines({ className }) {
+/**
+ * Fills its parent. Without graphics support the page simply keeps its plain background.
+ *
+ * `live` makes the lines answer to a voice: a ref that holds null while there is nothing to hear,
+ * and the lines rest, or { level() } while recording. level() is the loudness from 0 to 1, or null
+ * if it can't be measured, and the lines then just move.
+ * `even` draws them equally clear from side to side, for a place with no words in front.
+ */
+export default function VoiceLines({ className, live, even }) {
   const canvasRef = useRef(null);
   const light = useTheme().resolvedTheme === 'light';
 
@@ -89,12 +96,17 @@ export default function VoiceLines({ className }) {
     let drawn = 0;
     let scrolled = -Infinity;
     // The page gets ready first; the lines start moving a moment later
-    const moveFrom = performance.now() + 900;
+    const moveFrom = performance.now() + (live ? 0 : 900);
+    let loud = 0; // smoothed loudness of the voice being heard
+    let gain = 1; // how much higher or lower than usual the lines are
+    let heard = false; // whether the last drawing answered to a voice
 
     const draw = () => {
       const { width, height } = canvas;
       context.clearRect(0, 0, width, height);
       if (!shown) return;
+      // While a voice is heard even the flattest one has to show it
+      const lines = heard ? { ...shown, amp: Math.max(shown.amp, 0.07) * gain, hump: shown.hump * gain, hit: shown.hit * gain } : shown;
       const scale = scales[quality];
       const points = Math.min(200, Math.max(90, Math.round(width / scale / 6)));
       const strokes = quality === scales.length - 1 ? STROKES[theme].slice(1) : STROKES[theme];
@@ -105,7 +117,7 @@ export default function VoiceLines({ className }) {
         const path = new Path2D();
         for (let p = 0; p <= points; p++) {
           const u = p / points;
-          const y = (1 - heightAt(shown, i, u, phase, width / height)) * height;
+          const y = (1 - heightAt(lines, i, u, phase, width / height)) * height;
           if (p) path.lineTo(u * width, y);
           else path.moveTo(0, y);
         }
@@ -125,7 +137,7 @@ export default function VoiceLines({ className }) {
       const narrow = canvas.clientWidth < 700;
       canvas.width = Math.max(1, Math.round(canvas.clientWidth * scales[quality]));
       canvas.height = Math.max(1, Math.round(canvas.clientHeight * scales[quality]));
-      const [behind, all] = narrow ? [0.25, 0.55] : [0.07, 1];
+      const [behind, all] = even ? [0.85, 0.85] : narrow ? [0.25, 0.55] : [0.07, 1];
       paints = colours.map((colour) => {
         const paint = context.createLinearGradient(0, 0, canvas.width, 0);
         paint.addColorStop(0, `rgba(${colour},${behind})`);
@@ -161,8 +173,21 @@ export default function VoiceLines({ className }) {
       }
       if (now <= moveFrom) return;
       glide(now);
+      let pace = 1;
+      if (live) {
+        const voice = live.current;
+        const level = voice ? voice.level() : null;
+        heard = level !== null;
+        if (heard) {
+          loud += (level - loud) * 0.2;
+          gain = 0.3 + loud * 2;
+          pace = 0.6 + loud * 2.5;
+        }
+        // Nothing to hear: they rest
+        if (!voice && !from) return;
+      }
       // Added up, not multiplied, so that a change of speed never makes the lines jump
-      if (shown) phase += (Math.min(elapsed, 100) / 1000) * shown.speed;
+      if (shown) phase += (Math.min(elapsed, 100) / 1000) * shown.speed * pace;
       // While the page scrolls, the lines wait, so that scrolling stays smooth
       if (now - drawn >= DRAW_EVERY_MS && now - scrolled > 120) {
         drawn = now;
@@ -209,7 +234,7 @@ export default function VoiceLines({ className }) {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('scroll', onScroll, { capture: true });
     };
-  }, [light]);
+  }, [light, live, even]);
 
   return <canvas ref={canvasRef} className={className} style={{ display: 'block', width: '100%', height: '100%' }} aria-hidden="true" />;
 }

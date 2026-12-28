@@ -1,0 +1,81 @@
+.lesson {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 8px 12px 14px;
+  border-top: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  scroll-margin: 96px 0;
+}
+
+.lesson[data-next] {
+  border-left-color: var(--primary);
+}
+
+.number {
+  flex: none;
+  min-width: 2ch;
+  font-family: var(--font-display);
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.lesson img,
+.blank {
+  flex: none;
+  width: 112px;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.what {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.what strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  transition: color 0.3s;
+}
+
+.what small {
+  font-size: 0.8125rem;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.lesson:hover strong {
+  color: var(--primary);
+}
+
+.state {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  min-width: 4.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+@media (max-width: 767px) {
+  .lesson {
+    gap: 10px;
+    padding-left: 8px;
+    padding-right: 0;
+  }
+
+  .lesson img,
+  .blank {
+    width: 76px;
+  }
+
+  .state {
+    min-width: 3.5rem;
+  }
+}

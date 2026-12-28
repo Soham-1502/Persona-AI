@@ -1,998 +1,315 @@
-'use client'
+"use client";
 
-import { useEffect, useState, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { useTheme } from 'next-themes';
+import Link from "next/link";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
+import { toast } from "sonner";
+import SessionRewards from "@/app/components/pip/SessionRewards";
 import { authFetch, isAuthenticated } from "@/lib/auth-client";
-import { toast } from 'sonner';
-import BackButton from '@/app/components/micro-learning/BackButton';
-import SessionRewards from '@/app/components/pip/SessionRewards';
-import { pipSay } from '@/lib/pip';
-import { 
-  Brain, 
-  Lock, 
-  Check, 
-  ArrowLeft, 
-  ArrowRight, 
-  CheckCircle, 
-  Target, 
-  BarChart2, 
-  AlertTriangle,
-  XCircle,
-  FastForward,
-  Loader2
-} from 'lucide-react';
+import { pipSay } from "@/lib/pip";
+import { quizState, restoreQuiz } from "@/lib/quiz-session";
+import Question from "../Question";
+import flow from "../flow.module.css";
+import QuestionLine from "./QuestionLine";
+import styles from "./quiz.module.css";
 
-function QuizContent() {
+const SESSION = "/api/micro-learning/active-session";
+const newSessionId = () => `ml_q_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+
+// One save after the other, so that an older state can never arrive last
+function postQuiz(queue, quiz) {
+  if (!isAuthenticated()) return;
+  const videoTitle = localStorage.getItem("ml_videoTitle") || "Micro-Learning Quiz";
+  const body = JSON.stringify({
+    sessionId: quiz.sessionId,
+    gameType: "mcq",
+    title: videoTitle,
+    questions: quiz.questions,
+    questionsAnswered: Object.keys(quiz.answers).length + quiz.skipped.size,
+    quizState: quizState({ ...quiz, videoTitle }),
+  });
+  queue.current = queue.current
+    .then(() => authFetch(SESSION, { method: "POST", headers: { "Content-Type": "application/json" }, body }))
+    .catch((error) => console.error("Failed to save the quiz:", error));
+}
+
+function Quiz() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  const [videoId, setVideoId] = useState(() => searchParams.get('videoId'));
-  const [playlistId, setPlaylistId] = useState(() => searchParams.get('list'));
-  const [results, setResults] = useState([]);
-  const [xpEarned, setXpEarned] = useState(0);
-  const [startTime] = useState(() => Date.now());
-
-  const [mcqs, setMcqs] = useState([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState({});
-  const [submitted, setSubmitted] = useState(false);
+  const [quiz, setQuiz] = useState(() => ({
+    videoId: searchParams.get("videoId"),
+    playlistId: searchParams.get("list"),
+    sessionId: newSessionId(),
+    questions: [],
+    answers: {},
+    skipped: new Set(),
+    currentIndex: 0,
+    maxReached: 0,
+  }));
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [skipped, setSkipped] = useState(new Set());
-  const [maxReached, setMaxReached] = useState(0);
-  const [sessionId, setSessionId] = useState(() => `ml_q_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
-  const [isSaving, setIsSaving] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [results, setResults] = useState(null); // { list, xp } once the server has graded
+  const [sending, setSending] = useState(false);
+  const [startTime] = useState(() => Date.now());
+  const saving = useRef(Promise.resolve());
+  const heading = useRef(null);
+  const moved = useRef(false);
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const { videoId, playlistId, sessionId, questions, answers, skipped, currentIndex, maxReached } = quiz;
 
-  const isLight = resolvedTheme === 'light';
+  const save = (next) => postQuiz(saving, next);
 
-  // Theme constants
-  const t = {
-    bg: 'transparent',
-    accent: isLight ? '#643e99' : '#bb9af7',
-    button: isLight ? '#8257b8' : '#8a45e6',
-    accentEnd: isLight ? '#4338CA' : '#4338CA',
-    glass: isLight ? 'rgba(144, 103, 198, 0.05)' : 'rgba(147, 76, 240, 0.05)',
-    border: isLight ? 'rgba(144, 103, 198, 0.15)' : 'rgba(255, 255, 255, 0.1)',
-    success: '#10b981',
-    error: '#f43f5e',
-    warning: '#eab308',
-    textPrimary: isLight ? '#242038' : '#ffffff',
-    textMuted: isLight ? '#655A7C' : '#94a3b8',
+  const change = (changes) => {
+    const next = { ...quiz, ...changes };
+    setQuiz(next);
+    save(next);
   };
 
-  // Helper to sync state to backend
-  const saveActiveSession = async (
-    currentMcqs = mcqs,
-    answers = selectedAnswers,
-    skipSet = skipped,
-    idx = currentIndex,
-    maxAcc = maxReached
-  ) => {
-    try {
-      if (!isAuthenticated()) return;
-
-      const answeredCount = Object.keys(answers).length + skipSet.size;
-      // Carry over title/videoId from localStorage if stored by video page
-      const videoTitle = localStorage.getItem('ml_videoTitle') || 'Micro-Learning Quiz';
-
-      await authFetch('/api/micro-learning/active-session', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          sessionId,
-          gameType: 'mcq',
-          title: videoTitle,
-          questions: currentMcqs,
-          questionsAnswered: answeredCount,
-          quizState: {
-            stage: 'quiz',
-            selectedAnswers: answers,
-            skipped: Array.from(skipSet),
-            currentIndex: idx,
-            maxReached: maxAcc,
-            videoId: videoId,
-            playlistId,
-            videoTitle
-          }
-        })
-      });
-    } catch (err) {
-      console.error('Failed to save active session:', err);
-    }
-  };
-
+  // Go on with the saved quiz, otherwise get a new one
   useEffect(() => {
-    async function initSession() {
-      // 1. Check for URL session ID (Resume from dashboard)
-      const urlSessionId = searchParams.get('sessionId');
-      if (urlSessionId) {
-        // We could explicitly set it, but we'll try to load the latest microLearning session
-        // Assuming there's only one active microLearning session per user
-      }
-
-      // 2. Try to load existing active session
+    let current = true;
+    const asked = searchParams.get("videoId");
+    const load = async () => {
       try {
         if (isAuthenticated()) {
-          const res = await authFetch('/api/micro-learning/active-session');
-          const data = await res.json();
-          if (data?.session) {
-            const s = data.session;
-            // Restore state
-            const sameVideo = !videoId || !s.quizState?.videoId || s.quizState.videoId === videoId;
-            if (sameVideo && s.questions && s.questions.length > 0) {
-              setMcqs(s.questions);
-              if (s.quizState) {
-                setSelectedAnswers(s.quizState.selectedAnswers || {});
-                setSkipped(new Set(s.quizState.skipped || []));
-                setCurrentIndex(s.quizState.currentIndex || 0);
-                setMaxReached(s.quizState.maxReached || 0);
-              }
-              // Keep the same session, so the finished quiz is scored once
-              setSessionId(s.sessionId);
-              if (s.quizState?.videoId) setVideoId(s.quizState.videoId);
-              if (s.quizState?.playlistId) setPlaylistId(s.quizState.playlistId);
-              setLoading(false);
-              return; // Successfully restored, don't fetch new
-            }
+          const data = await (await authFetch(SESSION)).json();
+          const saved = restoreQuiz(data?.session, asked);
+          if (saved) {
+            if (current) setQuiz((held) => ({ ...held, ...saved, playlistId: saved.playlistId ?? held.playlistId }));
+            return;
           }
         }
-      } catch (err) {
-        console.error('Failed to load active session:', err);
+      } catch (error) {
+        console.error("Failed to load the saved quiz:", error);
       }
+      if (!asked) throw new Error("Open a lesson first to get its quiz.");
+      const res = await authFetch(`/api/micro-learning/mcq?videoId=${encodeURIComponent(asked)}`);
+      const data = await res.json();
+      if (!data.success || !data.mcqs?.length) throw new Error(data.message);
+      if (!current) return;
+      const fresh = {
+        videoId: asked,
+        playlistId: searchParams.get("list"),
+        sessionId: newSessionId(),
+        questions: data.mcqs,
+        answers: {},
+        skipped: new Set(),
+        currentIndex: 0,
+        maxReached: 0,
+      };
+      setQuiz(fresh);
+      // Saved at once, so that it can be taken up again before anything is answered
+      postQuiz(saving, fresh);
+    };
+    load()
+      .catch((error) => {
+        console.error("Quiz fetch error:", error);
+        if (current) setProblem(error.message || "Your questions couldn't be loaded.");
+      })
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
+    };
+  }, [searchParams, attempt]);
 
-      // 3. If no active session, fetch a new quiz
-      if (!videoId) {
-        setError('No videoId found in URL or Active Session');
-        setLoading(false);
-        return;
-      }
+  // After moving, the new question is read out
+  useEffect(() => {
+    if (moved.current) heading.current?.focus();
+    moved.current = false;
+  }, [currentIndex]);
 
-      try {
-        const res = await authFetch(`/api/micro-learning/mcq?videoId=${videoId}`);
-        const data = await res.json();
-
-        if (data.success && data.mcqs?.length > 0) {
-          setMcqs(data.mcqs);
-          // Initial save of the new session
-          saveActiveSession(data.mcqs, {}, [], 0, 0);
-        } else {
-          setError(data.message || 'No quiz data available');
-        }
-      } catch (err) {
-        console.error('Quiz fetch error:', err);
-        setError('Failed to load quiz');
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    initSession();
-  }, []);
-
-  const handleOptionSelect = (questionIndex, option) => {
-    if (submitted) return;
-    setSelectedAnswers(prev => {
-      const nextAnswers = { ...prev, [questionIndex]: option };
-
-      setSkipped(prevSkipped => {
-        const nextSkipped = new Set(prevSkipped);
-        nextSkipped.delete(questionIndex);
-
-        // Save immediately with next state
-        saveActiveSession(mcqs, nextAnswers, nextSkipped, currentIndex, maxReached);
-
-        return nextSkipped;
-      });
-
-      return nextAnswers;
-    });
+  const choose = (option) => {
+    const nextSkipped = new Set(skipped);
+    nextSkipped.delete(currentIndex);
+    change({ answers: { ...answers, [currentIndex]: option }, skipped: nextSkipped });
   };
 
-  const handlePrevious = () => {
-    if (currentIndex > 0) {
-      const nextIdx = currentIndex - 1;
-      setCurrentIndex(nextIdx);
-      saveActiveSession(mcqs, selectedAnswers, skipped, nextIdx, maxReached);
-    }
+  const goTo = (index, leaving = skipped) => {
+    moved.current = true;
+    change({ currentIndex: index, maxReached: Math.max(maxReached, index), skipped: leaving });
   };
 
-  const handleNext = () => {
-    let nextSkipped = new Set(skipped);
-    if (!selectedAnswers.hasOwnProperty(currentIndex)) {
-      nextSkipped = new Set(skipped).add(currentIndex);
-      setSkipped(nextSkipped);
-    }
-    if (currentIndex < mcqs.length - 1) {
-      const nextIdx = currentIndex + 1;
-      const nextMax = Math.max(maxReached, nextIdx);
-      setCurrentIndex(nextIdx);
-      setMaxReached(nextMax);
-      saveActiveSession(mcqs, selectedAnswers, nextSkipped, nextIdx, nextMax);
-    }
-  };
+  const goOn = () => goTo(currentIndex + 1, Object.hasOwn(answers, currentIndex) ? skipped : new Set(skipped).add(currentIndex));
 
-  const handleSubmit = async () => {
-    // Mark any unanswered as skipped
-    const finalSkipped = new Set(skipped);
-    mcqs.forEach((_, idx) => {
-      if (!selectedAnswers.hasOwnProperty(idx)) {
-        finalSkipped.add(idx);
-      }
-    });
-    setIsSaving(true);
-
-    // The server grades the quiz, saves it, and only then sends back the right answers
+  // The server grades the quiz, saves it, and only then sends back the right answers
+  const finish = async () => {
+    const unanswered = new Set(skipped);
+    questions.forEach((_, i) => Object.hasOwn(answers, i) || unanswered.add(i));
+    setSending(true);
     try {
-      const res = await authFetch('/api/micro-learning/attempt', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          videoId,
-          playlistId,
-          sessionId,
-          answers: selectedAnswers,
-          timeTaken: Math.round((Date.now() - startTime) / 1000),
-        })
+      const res = await authFetch("/api/micro-learning/attempt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ videoId, playlistId, sessionId, answers, timeTaken: Math.round((Date.now() - startTime) / 1000) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
 
-      setSkipped(finalSkipped);
-      setResults(data.results);
-      setXpEarned(data.xpEarned);
-      setSubmitted(true);
-      pipSay(`${data.correctCount} of ${data.results.length} right. Read the explanations below, then say it back in your own words.`, { mood: 'cheer' });
-      // For the articulation-results page
-      localStorage.setItem('mainMcqPoints', data.xpEarned.toString());
-
-      // ─── CLEAR ACTIVE SESSION ON COMPLETION ───
-      try {
-        if (isAuthenticated()) {
-          await authFetch('/api/micro-learning/active-session', {
-            method: 'DELETE',
-          });
-        }
-      } catch (err) {
-        console.error('Failed to clear active session:', err);
-      }
-    } catch (err) {
-      console.error('Failed to submit quiz:', err);
-      toast.error(err.message || 'Could not submit the quiz. Please try again.');
+      setQuiz((held) => ({ ...held, skipped: unanswered }));
+      setResults({ list: data.results, xp: data.xpEarned });
+      window.scrollTo(0, 0);
+      pipSay(`${data.correctCount} of ${data.results.length} right. Read the explanations below, then say it back in your own words.`, { mood: "cheer" });
+      // For the speaking round's result page
+      localStorage.setItem("mainMcqPoints", String(data.xpEarned));
+      // A finished quiz is no longer in progress. Waits for the last save, which would bring it back.
+      await saving.current;
+      if (isAuthenticated()) await authFetch(SESSION, { method: "DELETE" }).catch((error) => console.error("Failed to clear the saved quiz:", error));
+    } catch (error) {
+      console.error("Failed to submit quiz:", error);
+      toast.error(error.message || "Could not send your answers. Please try again.");
     } finally {
-      setIsSaving(false);
+      setSending(false);
     }
   };
 
-  if (!mounted) return null;
+  const speak = () => {
+    localStorage.setItem("ml_sessionId", sessionId);
+    localStorage.setItem("ml_videoId", videoId);
+    localStorage.setItem("ml_playlistId", playlistId || "");
+    router.push("/micro-learning/articulation-round");
+  };
 
-  // ─── Loading State ───
+  const lesson = videoId ? `/micro-learning/video/${videoId}${playlistId ? `?list=${encodeURIComponent(playlistId)}` : ""}` : "/micro-learning";
+  const back = (
+    <Link href={lesson} className="ml-back">
+      <ArrowLeft size={16} aria-hidden="true" /> {videoId ? "Back to the lesson" : "Micro-Learning"}
+    </Link>
+  );
+
   if (loading) {
     return (
-      <div style={{
-        display: 'flex',
-        height: '100vh',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'transparent',
-        color: t.textPrimary,
-        position: 'relative',
-        overflow: 'hidden',
-      }}>
-        <div style={{ textAlign: 'center', position: 'relative', zIndex: 10 }}>
-          <Loader2 size={40} className="animate-spin" style={{ margin: '0 auto 20px', color: t.accent }} />
-          <p style={{ fontSize: '1.1rem', fontWeight: '600' }}>Initializing Neural Assessment...</p>
+      <div className="ml-page">
+        <div className={flow.column}>
+          {back}
+          <p className="ml-note" role="status">Getting your questions…</p>
         </div>
       </div>
     );
   }
 
-  // ─── Error State ───
-  if (error) {
+  if (problem) {
     return (
-      <div style={{
-        display: 'flex',
-        height: '100vh',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'transparent',
-        color: t.textPrimary,
-        position: 'relative',
-        overflow: 'hidden',
-      }}>
-        <div style={{ textAlign: 'center', position: 'relative', zIndex: 10 }}>
-          <p style={{ marginBottom: '20px', color: t.error, fontWeight: '700', fontSize: '1.2rem' }}>{error}</p>
-          <button
-            onClick={() => router.back()}
-            style={{
-              padding: '14px 28px', borderRadius: '16px',
-              background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
-              color: '#fff', border: 'none', fontWeight: '800', cursor: 'pointer',
-              boxShadow: isLight ? '0 10px 25px rgba(144, 103, 198, 0.2)' : '0 10px 25px rgba(67, 56, 202, 0.3)',
-            }}
-          >
-            Go Back
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const currentQ = mcqs[currentIndex];
-  const answeredOrSkipped = Object.keys(selectedAnswers).length + skipped.size;
-  const progress = mcqs.length > 0 ? (answeredOrSkipped / mcqs.length) * 100 : 0;
-
-  // Results calculations
-  const correctCount = results.filter((r) => r.isCorrect).length;
-  const attemptedCount = Object.keys(selectedAnswers).length;
-  const accuracy = mcqs.length > 0 ? Math.round((correctCount / mcqs.length) * 100) : 0;
-  const skippedCount = skipped.size;
-
-  // ─── Results View ───
-  if (submitted) {
-    return (
-      <div style={{
-        backgroundColor: 'transparent',
-        minHeight: '100vh',
-        color: t.textPrimary,
-        padding: '40px',
-        position: 'relative',
-        minHeight: '100vh',
-      }}>
-        <div style={{ maxWidth: '960px', margin: '0 auto', position: 'relative', zIndex: 10 }}>
-          {/* Results Header */}
-          <h2 style={{
-            fontSize: '2rem',
-            fontWeight: '800',
-            marginBottom: '32px',
-            letterSpacing: '-0.02em',
-          }} className="gradient-text">
-            Neural Performance Stats
-          </h2>
-
-          {/* Stats Grid */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '20px',
-            marginBottom: '48px',
-          }}>
-            {[
-              { label: 'Correct', value: `${correctCount}/${mcqs.length}`, color: t.success, icon: CheckCircle },
-              { label: 'Attempted', value: `${attemptedCount}/${mcqs.length}`, color: t.accent, icon: Target },
-              { label: 'Accuracy', value: `${accuracy}%`, color: isLight ? '#2563eb' : '#60a5fa', icon: BarChart2 },
-              { label: 'Skipped', value: skippedCount, color: t.warning, icon: AlertTriangle },
-            ].map((stat, i) => (
-              <div
-                key={stat.label}
-                className="glass-card"
-                style={{
-                  background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                  border: `1px solid ${t.border}`,
-                  borderTop: `4px solid ${stat.color}`,
-                  borderRadius: '16px',
-                  padding: '32px',
-                  textAlign: 'center',
-                  animation: `cardEntrance 0.8s cubic-bezier(0.23, 1, 0.32, 1) ${i * 150}ms forwards`,
-                  opacity: 0,
-                }}
-              >
-                  <div style={{ color: stat.color, marginBottom: '12px', display: 'flex', justifyContent: 'center' }}>
-                    <stat.icon size={24} />
-                  </div>
-                  <p style={{
-                    color: t.textMuted,
-                    fontSize: '10px',
-                    fontWeight: '800',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.15em',
-                    marginBottom: '8px',
-                  }}>{stat.label}</p>
-                <p style={{
-                  fontSize: '2.5rem',
-                  fontWeight: '900',
-                  color: t.textPrimary,
-                  margin: 0,
-                }}>{stat.value}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* XP Bar */}
-          <div className="glass-card" style={{
-            background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-            border: `1px solid ${t.border}`,
-            borderRadius: '16px',
-            padding: '24px',
-            marginBottom: '32px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}>
-            <span style={{ fontSize: '0.9rem', fontWeight: '700', color: t.textMuted }}>XP Earned</span>
-            <span style={{
-              fontSize: '1.5rem',
-              fontWeight: '900',
-              color: t.accent,
-            }}>{xpEarned > 0 ? `+${xpEarned} XP` : 'Already earned for this video'}</span>
-          </div>
-
-          <SessionRewards className="mb-8" />
-
-          {/* Detailed Review */}
-          <h3 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '16px' }}>Detailed Review</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginBottom: '40px' }}>
-            {mcqs.map((q, idx) => {
-              const userAnswer = selectedAnswers[idx];
-              const { isCorrect, answer, explanation } = results[idx] ?? {};
-              const isSkippedQ = skipped.has(idx);
-              let statusLabel, statusColor, statusBg, StatusIcon;
-              if (isSkippedQ) {
-                statusLabel = 'SKIPPED'; statusColor = t.warning; StatusIcon = AlertTriangle; statusBg = isLight ? 'rgba(234, 179, 8, 0.05)' : 'rgba(234, 179, 8, 0.1)';
-              } else if (isCorrect) {
-                 statusLabel = 'CORRECT'; statusColor = t.success; StatusIcon = CheckCircle; statusBg = isLight ? 'rgba(16, 185, 129, 0.05)' : 'rgba(16, 185, 129, 0.1)';
-              } else {
-                statusLabel = 'INCORRECT'; statusColor = t.error; StatusIcon = XCircle; statusBg = isLight ? 'rgba(244, 63, 94, 0.05)' : 'rgba(244, 63, 94, 0.1)';
-              }
-
-              return (
-                <div
-                  key={idx}
-                  className="glass-card"
-                  style={{
-                    background: isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                    border: `1px solid ${t.border}`,
-                    borderRadius: '16px',
-                    padding: '24px',
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    justifyContent: 'space-between',
-                    gap: '16px',
-                    animation: `cardEntrance 0.8s cubic-bezier(0.23, 1, 0.32, 1) ${idx * 100}ms forwards`,
-                    opacity: 0,
-                  }}
-                >
-                  <div style={{ flex: 1 }}>
-                    <p style={{ fontSize: '1rem', fontWeight: '700', marginBottom: '10px', lineHeight: '1.4' }}>
-                      Q{idx + 1}: {q.question}
-                    </p>
-
-                    {isSkippedQ ? (
-                      <div style={{ fontSize: '0.85rem' }}>
-                        <p style={{ color: t.warning, margin: '0 0 4px 0', fontWeight: '700' }}>⚠ SKIPPED</p>
-                        <p style={{ color: t.success, margin: 0, fontWeight: '600' }}>
-                          Correct Answer: <span style={{ color: t.textPrimary }}>{answer}</span>
-                        </p>
-                      </div>
-                    ) : isCorrect ? (
-                      <div style={{ fontSize: '0.85rem' }}>
-                        <p style={{ color: t.success, margin: '0 0 4px 0', fontWeight: '700' }}>✓ CORRECT</p>
-                        <p style={{ color: t.textMuted, margin: 0 }}>{explanation}</p>
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '0.85rem' }}>
-                        <p style={{ color: t.error, margin: '0 0 4px 0', fontWeight: '700' }}>✗ INCORRECT</p>
-                        <p style={{ color: t.error, margin: '0 0 4px 0' }}>
-                          Your Answer: <span style={{ color: isLight ? '#ef4444' : '#fca5a5' }}>{userAnswer}</span>
-                        </p>
-                        <p style={{ color: t.success, margin: '0 0 4px 0', fontWeight: '600' }}>
-                          Correct Answer: <span style={{ color: t.textPrimary }}>{answer}</span>
-                        </p>
-                        {explanation && <p style={{ color: t.textMuted, margin: 0, marginTop: '8px' }}>{explanation}</p>}
-                      </div>
-                    )}
-                  </div>
-                  <span style={{
-                    padding: '4px 12px',
-                    borderRadius: '999px',
-                    fontSize: '10px',
-                    fontWeight: '900',
-                    background: statusBg,
-                    color: statusColor,
-                    border: `1px solid ${statusColor}44`,
-                    textTransform: 'uppercase',
-                    whiteSpace: 'nowrap',
-                    flexShrink: 0,
-                  }}>
-                    <StatusIcon size={14} style={{ marginRight: '6px' }} />
-                    {statusLabel}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Proceed Button */}
-          <button
-            onClick={() => {
-              localStorage.setItem('ml_sessionId', sessionId);
-              localStorage.setItem('ml_videoId', videoId);
-              localStorage.setItem('ml_playlistId', playlistId || '');
-              router.push('/micro-learning/articulation-round');
-            }}
-            style={{
-              width: '100%',
-              padding: '20px',
-              borderRadius: '16px',
-              background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
-              color: '#fff',
-              border: 'none',
-              fontWeight: '900',
-              fontSize: '1rem',
-              cursor: 'pointer',
-              boxShadow: isLight ? '0 10px 40px rgba(144, 103, 198, 0.3)' : '0 10px 40px rgba(67, 56, 202, 0.3)',
-              transition: 'transform 0.2s, box-shadow 0.2s',
-              letterSpacing: '0.05em',
-            }}
-            onMouseEnter={e => {
-              e.currentTarget.style.transform = 'scale(1.02)';
-              e.currentTarget.style.boxShadow = isLight ? '0 15px 50px rgba(144, 103, 198, 0.5)' : '0 15px 50px rgba(67, 56, 202, 0.5)';
-            }}
-            onMouseLeave={e => {
-              e.currentTarget.style.transform = 'scale(1)';
-              e.currentTarget.style.boxShadow = isLight ? '0 10px 40px rgba(144, 103, 198, 0.3)' : '0 10px 40px rgba(67, 56, 202, 0.3)';
-            }}
-          >
-            Proceed to Neural Articulation Round <ArrowRight size={20} style={{ marginLeft: '10px' }} />
-          </button>
-        </div>
-
-        <style>{`
-          @keyframes cardEntrance {
-            from { opacity: 0; transform: translateY(30px); }
-            to { opacity: 1; transform: translateY(0); }
-          }
-          @keyframes spin {
-            to { transform: rotate(360deg); }
-          }
-          .animate-spin {
-            animation: spin 1s linear infinite;
-          }
-        `}</style>
-      </div>
-    );
-  }
-
-  // ─── Quiz View ───
-  return (
-    <div
-      className="ml-quiz-root"
-      style={{
-        display: 'flex',
-        flexDirection: 'row',
-        minHeight: '100vh',
-        width: '100%',
-        maxWidth: '100%',
-        backgroundColor: t.bg,
-        color: t.textPrimary,
-        position: 'relative',
-      }}
-    >
-      <BackButton target={`/micro-learning/video/${videoId}`} />
-      {/* ── Sidebar ── */}
-      <aside
-        className="ml-quiz-sidebar quiz-sidebar-scroll"
-        style={{
-          width: '280px',
-          margin: '16px',
-          marginRight: 0,
-          background: isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
-          border: `1px solid ${t.border}`,
-          borderRadius: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          padding: '24px',
-          position: 'relative',
-          zIndex: 10,
-          flexShrink: 0,
-        }}
-      >
-        {/* Sidebar Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '40px' }}>
-            <Brain size={20} color="#fff" strokeWidth={2.5} />
-          <h2 style={{ fontSize: '1.15rem', fontWeight: '700', letterSpacing: '-0.01em', margin: 0 }}>
-            Progress Board
-          </h2>
-        </div>
-
-        {/* Progress Bar */}
-        <div style={{ marginBottom: '32px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: '12px' }}>
-            <p style={{
-              fontSize: '10px', fontWeight: '900', letterSpacing: '0.1em',
-              color: isLight ? '#643e99' : '#a5b4fc', textTransform: 'uppercase', margin: 0,
-            }}>Assessment Neural Path</p>
-            <span style={{ fontSize: '12px', fontWeight: '700', color: t.accent }}>
-              {Math.round(progress)}%
-            </span>
-          </div>
-          <div style={{
-            width: '100%', height: '6px',
-            background: isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(0,0,0,0.3)', borderRadius: '999px', overflow: 'hidden',
-          }}>
-            <div style={{
-              height: '100%', borderRadius: '999px',
-              background: t.accent,
-              boxShadow: `0 0 10px ${t.accent}`,
-              width: `${progress}%`,
-              transition: 'width 0.5s ease',
-            }} />
-          </div>
-        </div>
-
-        {/* Segment Nav */}
-        <nav
-          className="custom-scrollbar-area"
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '12px',
-            paddingRight: '8px',
-          }}
-        >
-          {mcqs.map((_, idx) => {
-            const isActive = idx === currentIndex;
-            const isAnswered = selectedAnswers.hasOwnProperty(idx);
-            const isSkippedItem = skipped.has(idx);
-            const isAccessible = idx <= maxReached;
-
-            return (
+      <div className="ml-page">
+        <div className={flow.column}>
+          {back}
+          <div className="ml-note" role="alert">
+            <p>{problem}</p>
+            {videoId && (
               <button
-                key={idx}
                 type="button"
-                disabled={!isAccessible}
-                aria-current={isActive ? 'step' : undefined}
-                onClick={() => setCurrentIndex(idx)}
-                className={isAccessible ? 'segment-item' : ''}
-                style={{
-                  width: '100%',
-                  font: 'inherit',
-                  textAlign: 'left',
-                  background: isActive
-                    ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.1)')
-                    : isLight ? 'rgba(255, 255, 255, 0.4)' : t.glass,
-                  border: `1px solid ${isActive ? t.accent : t.border}`,
-                  borderRadius: '16px',
-                  padding: '16px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  cursor: isAccessible ? 'pointer' : 'not-allowed',
-                  transition: 'all 0.3s ease',
-                  opacity: !isAccessible ? 0.4 : (!isActive && !isAnswered ? 0.7 : 1),
+                className="ml-button"
+                onClick={() => {
+                  setProblem("");
+                  setLoading(true);
+                  setAttempt((n) => n + 1);
                 }}
               >
-                <span style={{
-                  fontSize: '0.875rem',
-                  fontWeight: '600',
-                  color: isActive || isAnswered ? t.textPrimary : t.textMuted,
-                }}>
-                  Segment {String(idx + 1).padStart(2, '0')}
-                </span>
-                {isAnswered ? (
-                  <Check size={14} color={t.success} strokeWidth={3} />
-                ) : isSkippedItem ? (
-                  <FastForward size={14} color={t.warning} strokeWidth={2.5} />
-                ) : isActive ? (
-                  <div style={{
-                    width: '8px', height: '8px', borderRadius: '50%',
-                    background: t.accent, animation: 'pulse 2s infinite',
-                  }} />
-                ) : (
-                  <Lock size={14} color={t.textMuted} strokeWidth={2} />
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </aside>
-
-      {/* ── Main Content ── */}
-      <div
-        style={{
-          flex: 1,
-          padding: '24px',
-          paddingTop: '32px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          position: 'relative',
-          zIndex: 10,
-        }}
-        className="quiz-main-scroll custom-scrollbar-area"
-      >
-        <div style={{ width: '100%', maxWidth: '900px', paddingTop: '40px', paddingBottom: '80px' }}>
-          {/* Question Header */}
-          <div style={{ marginBottom: '48px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
-              <span style={{
-                padding: '4px 12px',
-                background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass,
-                border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(147, 76, 240, 0.3)'}`,
-                borderRadius: '16px',
-                fontSize: '10px',
-                fontWeight: '700',
-                color: t.accent,
-              }}>CORE LOGIC</span>
-              <span style={{
-                fontSize: '10px',
-                color: t.textMuted,
-                fontWeight: '700',
-                textTransform: 'uppercase',
-                letterSpacing: '0.15em',
-              }}>
-                Question {String(currentIndex + 1).padStart(2, '0')} of {String(mcqs.length).padStart(2, '0')}
-              </span>
-            </div>
-            <h1 style={{
-              fontSize: '1.8rem',
-              fontWeight: '800',
-              lineHeight: '1.3',
-              letterSpacing: '-0.02em',
-              margin: 0,
-              color: t.textPrimary,
-            }}>
-              {currentQ?.question}
-            </h1>
-          </div>
-
-          {/* Options */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr',
-            gap: '16px',
-            marginBottom: '64px',
-          }}>
-            {currentQ?.options?.map((option, optIdx) => {
-              const isSelected = selectedAnswers[currentIndex] === option;
-              const labels = ['A', 'B', 'C', 'D'];
-
-              return (
-                <button
-                  key={optIdx}
-                  onClick={() => handleOptionSelect(currentIndex, option)}
-                  className="option-btn glass-card"
-                  style={{
-                    background: isSelected
-                      ? (isLight ? 'rgba(144, 103, 198, 0.1)' : 'rgba(147, 76, 240, 0.15)')
-                      : isLight ? 'rgba(255, 255, 255, 0.6)' : t.glass,
-                    border: `1px solid ${isSelected ? t.accent : t.border}`,
-                    borderRadius: '16px',
-                    padding: '24px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '20px',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    color: t.textPrimary,
-                    transition: 'all 0.3s ease',
-                    boxShadow: isSelected
-                      ? `0 0 30px ${isLight ? 'rgba(144, 103, 198, 0.2)' : 'rgba(147, 76, 240, 0.4)'}`
-                      : 'none',
-                  }}
-                >
-                  <div style={{
-                    width: '40px',
-                    height: '40px',
-                    background: isSelected ? t.button : (isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass),
-                    border: `1px solid ${t.border}`,
-                    borderRadius: '16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: '700',
-                    fontSize: '0.9rem',
-                    flexShrink: 0,
-                    transition: 'all 0.3s ease',
-                    color: isSelected ? '#fff' : t.textPrimary,
-                  }}>
-                    {labels[optIdx]}
-                  </div>
-                  <span style={{
-                    fontSize: '1.05rem',
-                    fontWeight: '500',
-                    color: isSelected ? t.textPrimary : t.textMuted,
-                    lineHeight: '1.5',
-                  }}>
-                    {option}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Navigation */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            width: '100%'
-          }}>
-            {currentIndex > 0 ? (
-              <button
-                onClick={handlePrevious}
-                style={{
-                  padding: '16px 32px',
-                  background: isLight ? 'rgba(144, 103, 198, 0.1)' : t.glass,
-                  border: `1px solid ${isLight ? 'rgba(144, 103, 198, 0.3)' : 'rgba(100, 116, 139, 0.3)'}`,
-                  borderRadius: '16px',
-                  color: t.textPrimary,
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  transition: 'all 0.2s',
-                  fontSize: '0.9rem',
-                }}
-              >
-                <ArrowLeft size={18} /> Previous
-              </button>
-            ) : <div />}
-
-            {currentIndex === mcqs.length - 1 ? (
-              <button
-                onClick={handleSubmit}
-                disabled={isSaving}
-                style={{
-                  padding: '16px 40px',
-                  background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
-                  borderRadius: '16px',
-                  color: '#fff',
-                  fontWeight: '900',
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: isLight ? '0 10px 25px rgba(144, 103, 198, 0.3)' : '0 10px 25px rgba(67, 56, 202, 0.3)',
-                  transition: 'transform 0.2s, box-shadow 0.2s',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '0.95rem',
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.transform = 'scale(1.05)';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.transform = 'scale(1)';
-                }}
-              >
-                {isSaving ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle size={18} />}
-                Submit Assessment
-              </button>
-            ) : (
-              <button
-                onClick={handleNext}
-                style={{
-                  padding: '16px 40px',
-                  background: `linear-gradient(135deg, ${t.button}, ${t.accentEnd})`,
-                  borderRadius: '16px',
-                  color: '#fff',
-                  fontWeight: '900',
-                  border: 'none',
-                  cursor: 'pointer',
-                  boxShadow: isLight ? '0 10px 25px rgba(144, 103, 198, 0.3)' : '0 10px 25px rgba(67, 56, 202, 0.3)',
-                  transition: 'transform 0.2s, box-shadow 0.2s',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '0.95rem',
-                }}
-                onMouseEnter={e => {
-                  e.currentTarget.style.transform = 'scale(1.05)';
-                }}
-                onMouseLeave={e => {
-                  e.currentTarget.style.transform = 'scale(1)';
-                }}
-              >
-                Next Segment <ArrowRight size={18} />
+                Try again
               </button>
             )}
           </div>
         </div>
       </div>
+    );
+  }
 
-      {/* Scoped CSS */}
-      <style>{`
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-        @keyframes pulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.4; }
-        }
-        @keyframes cardEntrance {
-          from { opacity: 0; transform: translateY(30px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
+  if (results) {
+    const right = results.list.filter((result) => result.isCorrect).length;
+    return (
+      <div className="ml-page">
+        <div className={flow.column}>
+          {back}
+          <h1 className={flow.title}>{right} of {results.list.length} right</h1>
+          <QuestionLine states={results.list.map((result, i) => (skipped.has(i) ? "skipped" : result.isCorrect ? "right" : "wrong"))} />
+          <p className={flow.lead}>{results.xp > 0 ? `You earned ${results.xp} XP.` : "You've already earned the XP for this video."}</p>
+          <SessionRewards className="mt-4 !border-0 !bg-transparent !p-0" />
 
-        /* Layout responsiveness */
-        .ml-quiz-root {
-          flex-direction: column;
-        }
+          <ol className={styles.review} aria-label="Your answers">
+            {questions.map((q, i) => {
+              const { isCorrect, answer, explanation } = results.list[i] ?? {};
+              return (
+                <li key={i}>
+                  <h2>{i + 1}. {q.question}</h2>
+                  {skipped.has(i) ? (
+                    <p>Skipped. The right answer: <strong>{answer}</strong></p>
+                  ) : isCorrect ? (
+                    <p>Right: <strong>{answer}</strong></p>
+                  ) : (
+                    <>
+                      <p>Wrong. Your answer: <strong>{answers[i]}</strong></p>
+                      <p>The right answer: <strong>{answer}</strong></p>
+                    </>
+                  )}
+                  {explanation && <p>{explanation}</p>}
+                </li>
+              );
+            })}
+          </ol>
 
-        @media (min-width: 1024px) {
-          .ml-quiz-root {
-            flex-direction: row;
-          }
-          .ml-quiz-sidebar {
-            width: 280px;
-            height: calc(100vh - 32px);
-            margin: 16px;
-            margin-right: 0;
-            border-right: none;
-            border-radius: 16px 0 0 16px;
-          }
-          .quiz-main-scroll {
-            padding: 32px;
-          }
-        }
+          <div className={flow.next}>
+            <button type="button" className="ml-button" onClick={speak}>Say it in your own words</button>
+            <p className={flow.quiet}>Next, explain the lesson aloud or in writing and get feedback.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
-        @media (max-width: 1023px) {
-          .ml-quiz-root {
-            flex-direction: column !important;
-          }
-          .ml-quiz-sidebar {
-            width: auto !important;
-            height: auto;
-            margin: 64px 16px 0 !important;
-            border-right: 1px solid ${t.border};
-            border-bottom: none;
-            border-radius: 16px;
-          }
-        }
+  const question = questions[currentIndex];
+  const last = currentIndex === questions.length - 1;
+  const answered = Object.hasOwn(answers, currentIndex);
+  const unanswered = questions.filter((_, i) => !Object.hasOwn(answers, i)).length;
 
-        .custom-scrollbar-area::-webkit-scrollbar {
-          width: 4px;
-        }
-        .ml-quiz-sidebar::-webkit-scrollbar {
-          width: 2px;
-        }
-        .custom-scrollbar-area::-webkit-scrollbar-track {
-          background: transparent;
-        }
-        .custom-scrollbar-area::-webkit-scrollbar-thumb {
-          background: ${isLight ? 'rgba(144, 103, 198, 0.2)' : 'rgba(255, 255, 255, 0.1)'};
-          border-radius: 10px;
-        }
-        .option-btn:hover {
-          box-shadow: 0 0 20px ${isLight ? 'rgba(144, 103, 198, 0.2)' : 'rgba(147, 76, 240, 0.2)'};
-          border-color: ${t.accent} !important;
-        }
-        .option-btn:hover div:first-child {
-          background: ${t.button} !important;
-          color: #fff !important;
-        }
-        .segment-item:hover {
-          background: ${isLight ? 'rgba(144, 103, 198, 0.08)' : 'rgba(147, 76, 240, 0.08)'} !important;
-        }
-      `}</style>
+  return (
+    <div className="ml-page">
+      <div className={flow.column}>
+        {back}
+        <QuestionLine
+          states={questions.map((_, i) => (Object.hasOwn(answers, i) ? "answered" : skipped.has(i) ? "skipped" : "new"))}
+          current={currentIndex}
+          reached={maxReached}
+          onChoose={(i) => goTo(i)}
+        />
+        <p className={flow.quiet}>Question {currentIndex + 1} of {questions.length}</p>
+        <h1 ref={heading} tabIndex={-1} className={styles.question}>{question.question}</h1>
+        <Question
+          key={currentIndex}
+          name={`question-${currentIndex}`}
+          label={question.question}
+          options={question.options.map((option) => [option, option])}
+          value={answers[currentIndex]}
+          onChoose={choose}
+        />
+        {last && unanswered > 0 && (
+          <p className={flow.quiet} role="status">
+            {unanswered} question{unanswered === 1 ? " has" : "s have"} no answer. You can finish anyway.
+          </p>
+        )}
+        <div className={flow.row}>
+          {currentIndex > 0 ? (
+            <button type="button" className={flow.ghost} onClick={() => goTo(currentIndex - 1)}>Previous</button>
+          ) : (
+            <span />
+          )}
+          {last ? (
+            <button type="button" className="ml-button" onClick={finish} disabled={sending}>
+              {sending ? "Checking your answers…" : "Finish quiz"}
+            </button>
+          ) : (
+            <button type="button" className={answered ? "ml-button" : flow.ghost} onClick={goOn}>{answered ? "Next" : "Skip"}</button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
 export default function QuizPage() {
   return (
-    <Suspense fallback={
-      <div style={{
-        display: 'flex',
-        height: '100vh',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: 'transparent',
-        color: '#fff',
-      }}>
-        <p style={{ fontSize: '1.1rem', fontWeight: '600' }}>Loading Assessment...</p>
-      </div>
-    }>
-      <QuizContent />
+    <Suspense fallback={<p className="ml-page ml-note" role="status">Getting your questions…</p>}>
+      <Quiz />
     </Suspense>
   );
 }

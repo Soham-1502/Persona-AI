@@ -1,0 +1,39 @@
+.mark {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline wavy var(--primary);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.marks {
+  margin-top: 12px;
+  font-size: 0.875rem;
+  color: var(--quiet);
+}
+
+.tips {
+  margin-top: 12px;
+  list-style: decimal;
+  padding-left: 1.4em;
+  line-height: 1.7;
+}
+
+.tips li {
+  margin-top: 8px;
+  padding-left: 6px;
+}
+
+.tips li::marker {
+  font-family: var(--font-display);
+  color: var(--primary);
+}
+
+.extra h3 {
+  margin-top: 32px;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--strong);
+}
