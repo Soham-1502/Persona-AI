@@ -154,7 +154,7 @@ function VideoLesson({ videoId, playlistId }) {
   const range = all || index < 0 ? { start: 0, end: all ? videos.length : Math.min(5, videos.length) } : around(videos.length, index);
 
   const quizLine = quiz.failed
-    ? `The quiz couldn't be prepared. ${quiz.error}`
+    ? quiz.error
     : quiz.preparing
       ? "We're preparing your quiz. This can take a few minutes."
       : !finished
@@ -195,7 +195,7 @@ function VideoLesson({ videoId, playlistId }) {
               <div className={styles.end}>
                 <h2>Lesson finished</h2>
                 <p>{quizLine}</p>
-                {quiz.failed && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
+                {quiz.failed && quiz.canRetry && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
                 <div className={styles.actions}>
                   {takeQuiz}
                   {nextLesson(styles.ghost)}
@@ -251,7 +251,7 @@ function VideoLesson({ videoId, playlistId }) {
         <div className={styles.quizLine}>
           {/* Read out once when it changes. After the video it is shown on the end page. */}
           <p aria-live="polite" className={ended ? "sr-only" : undefined}>{quizLine}</p>
-          {quiz.failed && !ended && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
+          {quiz.failed && quiz.canRetry && !ended && <button type="button" className={styles.link} onClick={quiz.retry}>Try again</button>}
         </div>
 
         <div className={styles.tabs} role="tablist" aria-label="About this lesson" ref={tabsRef} onKeyDown={tabKeys}>
